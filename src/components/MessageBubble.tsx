@@ -308,7 +308,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
               <GifImage text={text} />
             ) : kind === 'sticker' ? (
               isSticker(text) ? (
-                <Sticker id={text} play={fresh} className="h-36 w-36" />
+                <Sticker id={text} play={fresh} className="h-44 w-44" />
               ) : (
                 <span className="on-scene mb-1 rounded-2xl px-4 py-3 text-sm">New sticker. Reload Hike to see it.</span>
               )

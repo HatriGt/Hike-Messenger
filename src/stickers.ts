@@ -47,6 +47,24 @@ export const STICKERS = [
   { id: 'eid', label: 'Eid Mubarak' },
   { id: 'xmas', label: 'Merry Christmas' },
   { id: 'kite', label: 'Kai po che!' },
+  { id: 'dogyes', label: 'Yes yes!' },
+  { id: 'dogthanks', label: 'Thank you' },
+  { id: 'dogsorry', label: 'I’m sorry' },
+  { id: 'dogmiss', label: 'Miss you' },
+  { id: 'dogsleepy', label: 'So sleepy' },
+  { id: 'doghungry', label: 'Khana kahan?' },
+  { id: 'morning', label: 'Good morning' },
+  { id: 'wakeup', label: 'Uth ja!' },
+  { id: 'howru', label: 'Kaise ho?' },
+  { id: 'whatever', label: 'Whatever' },
+  { id: 'gossip', label: 'Phir kya hua?' },
+  { id: 'letsgo', label: 'Let’s go!' },
+  { id: 'jaan', label: 'Meri jaan' },
+  { id: 'bunny', label: 'Honey bunny' },
+  { id: 'hero', label: 'My hero' },
+  { id: 'cutie', label: 'Cutie pie' },
+  { id: 'queen', label: 'Drama queen' },
+  { id: 'shona', label: 'Mera shona' },
 ] as const;
 
 export type StickerId = (typeof STICKERS)[number]['id'];
@@ -66,10 +84,13 @@ export interface Pack {
 }
 
 export const PACKS: Pack[] = [
-  { id: 'utsav', name: 'Utsav', about: 'A wish for every festival', cover: 'newyear', sky: ['#7a1fa2', '#c2255c'], starter: true, isNew: true, stickers: ['newyear', 'xmas', 'kite', 'holi', 'eid', 'diya'] },
-  { id: 'billi', name: 'Billi', about: 'The cat runs this chat', cover: 'purr', sky: ['#b0470c', '#cf6a12'], starter: true, isNew: true, stickers: ['purr', 'meow', 'nap', 'judge', 'hiss', 'feed'] },
-  { id: 'tadka', name: 'Desi Tadka', about: 'Served extra hot', cover: 'samosa', sky: ['#0b6e4f', '#3c8c2e'], isNew: true, stickers: ['samosa', 'auto', 'cooker', 'laddoo', 'mirchi', 'mango'] },
-  { id: 'cricket', name: 'Cricket Fever', about: 'For every match day', cover: 'champion', sky: ['#12489c', '#0b7fab'], isNew: true, stickers: ['howzat', 'six', 'champion', 'out', 'toss', 'batting'] },
+  { id: 'bruno', name: 'Bruno', about: 'A very good boy', cover: 'dogyes', sky: ['#a8480a', '#c96a12'], starter: true, isNew: true, stickers: ['dogyes', 'dogthanks', 'dogsorry', 'dogmiss', 'dogsleepy', 'doghungry'] },
+  { id: 'bolo', name: 'Bolo Bolo', about: 'Say it out loud', cover: 'morning', sky: ['#0b63c9', '#0a86c4'], starter: true, isNew: true, stickers: ['morning', 'wakeup', 'howru', 'gossip', 'whatever', 'letsgo'] },
+  { id: 'names', name: 'Pet Names', about: 'What you really call them', cover: 'jaan', sky: ['#c2185b', '#d8446a'], starter: true, isNew: true, stickers: ['jaan', 'bunny', 'hero', 'cutie', 'queen', 'shona'] },
+  { id: 'utsav', name: 'Utsav', about: 'A wish for every festival', cover: 'newyear', sky: ['#7a1fa2', '#c2255c'], starter: true, stickers: ['newyear', 'xmas', 'kite', 'holi', 'eid', 'diya'] },
+  { id: 'billi', name: 'Billi', about: 'The cat runs this chat', cover: 'purr', sky: ['#b0470c', '#cf6a12'], starter: true, stickers: ['purr', 'meow', 'nap', 'judge', 'hiss', 'feed'] },
+  { id: 'tadka', name: 'Desi Tadka', about: 'Served extra hot', cover: 'samosa', sky: ['#0b6e4f', '#3c8c2e'], stickers: ['samosa', 'auto', 'cooker', 'laddoo', 'mirchi', 'mango'] },
+  { id: 'cricket', name: 'Cricket Fever', about: 'For every match day', cover: 'champion', sky: ['#12489c', '#0b7fab'], stickers: ['howzat', 'six', 'champion', 'out', 'toss', 'batting'] },
   { id: 'everyday', name: 'Everyday', about: 'Hi, thanks and chai', cover: 'hi', sky: ['#0b63c9', '#0a86c4'], starter: true, stickers: ['hi', 'thanks', 'done', 'chai', 'sorry', 'night'] },
   { id: 'moods', name: 'Big Moods', about: 'When words fall short', cover: 'lol', sky: ['#5b3cc4', '#8b3fd1'], starter: true, stickers: ['lol', 'cool', 'party', 'omg', 'angry', 'cry'] },
   { id: 'love', name: 'Love Life', about: 'For the one you text first', cover: 'love', sky: ['#c2185b', '#d8446a'], stickers: ['love', 'kiss', 'hug', 'miss', 'rose', 'broken'] },
@@ -78,7 +99,7 @@ export const PACKS: Pack[] = [
 
 /** What people type when they mean a sticker, in English and Hinglish, the closest first. Matching ignores case and punctuation. */
 const WORDS: Record<StickerId, string> = {
-  hi: 'hi, hello, hey, hii, hola, namaste, yo, good morning, gm, 👋, 🙏',
+  hi: 'hi, hello, hey, hii, hola, namaste, yo, 👋, 🙏',
   thanks: 'thanks, thank you, thank u, thx, ty, tysm, shukriya, dhanyawad, 🙏',
   done: 'done, ok, okay, yes, haan, theek hai, thik hai, sure, got it, ho gaya, perfect, 👍, ✅, 👌',
   chai: 'chai, tea, coffee, cutting, chai pe, ☕, 🍵',
@@ -87,7 +108,7 @@ const WORDS: Record<StickerId, string> = {
   lol: 'lol, haha, lmao, rofl, hehe, funny, mazak, 😂, 🤣, 😆',
   cool: 'cool, nice, swag, mast, awesome, great, badhiya, 😎',
   party: 'party, woohoo, yay, celebrate, hurray, lets go, weekend, 🎉, 🥳, 🎊, happy birthday, hbd, congrats',
-  omg: 'omg, wow, what, no way, kya, oh my god, arre, really, 😱, 😮, 🤯',
+  omg: 'omg, wow, what, no way, oh my god, arre, really, 😱, 😮, 🤯',
   angry: 'angry, gussa, grr, hate, annoying, irritating, 😡, 😠, 🤬',
   cry: 'sad, cry, crying, dukhi, rona, unhappy, 😭, 😢, ☹',
   love: 'love, love you, love u, love it, i love you, ily, pyaar, pyar, ❤, 😍, 🥰',
@@ -126,6 +147,24 @@ const WORDS: Record<StickerId, string> = {
   eid: 'eid mubarak, eid, ramadan, ramzan, 🕌',
   xmas: 'merry christmas, christmas, xmas, merry xmas, santa, 🎄, 🎅',
   kite: 'kai po che, kite, patang, uttarayan, sankranti, makar sankranti, 🪁',
+  dogyes: 'yes, yes yes, yess, haan, haanji, yep, yeah, 🐶, 🐕',
+  dogthanks: 'thank you, thanks, thank u, thx, ty',
+  dogsorry: 'sorry, im sorry, maaf, my bad, 🥺',
+  dogmiss: 'miss you, miss u, missing you, yaad',
+  dogsleepy: 'sleepy, so sleepy, neend, tired, sleep, 🥱, 😴',
+  doghungry: 'khana, khana kahan, bhook, bhookh, hungry, food, dinner, lunch',
+  morning: 'good morning, gm, morning, suprabhat, subah, ☀, 🌞, 🌅',
+  wakeup: 'wake up, uth ja, utho, uth, still sleeping, alarm, ⏰',
+  howru: 'how are you, how r u, kaise ho, kaisi ho, kaisa hai, wassup, whats up, sup, hru, kya haal hai',
+  whatever: 'whatever, jo bhi, i dont care, idc, fine, 🙄',
+  gossip: 'phir kya hua, phir, aur bata, aur batao, gossip, then what, tell me, batao',
+  letsgo: 'lets go, chalo, chal, lets do it, lessgo, ready, 🔥, 💪',
+  jaan: 'jaan, meri jaan, jaanu, darling, sweetheart, ❤, 💕',
+  bunny: 'honey, honey bunny, bunny, baby, babe, 🐰',
+  hero: 'hero, my hero, saved me, superman, legend, 🦸',
+  cutie: 'cute, cutie, cutie pie, so cute, sweet, 🥧',
+  queen: 'drama, drama queen, queen, nautanki, 👸, 👑',
+  shona: 'shona, mera shona, babu, baby, sweetu, 🥰',
 };
 
 /** The words and emoji in a text, one by one: "Hiii!! 😂😂" is hi and 😂. */

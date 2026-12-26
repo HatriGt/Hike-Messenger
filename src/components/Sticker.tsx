@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
 import { labelOf, type StickerId } from '../stickers';
 import { Arm, type Art, Eyes, Grin, HappyEyes, Heart, INK, line, PACK_ART, Smile } from './stickerArt';
+import { LETTER_ART } from './letterArt';
+import StickerWords, { twoLines } from './StickerWords';
 
 const BLUE = { body: '#2bb8ff', limb: '#0b8fdc' };
 
@@ -304,6 +306,7 @@ const ART: Record<StickerId, Art> = {
     ),
   },
   ...PACK_ART,
+  ...LETTER_ART,
 };
 
 interface StickerProps {
@@ -318,8 +321,10 @@ interface StickerProps {
 const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare = false }) => {
   const { body, limb, move, behind, shape, face } = ART[id];
   const label = labelOf(id);
+  // With words around it, the drawing gets smaller to make room.
+  const place = bare ? undefined : twoLines(label)[0] ? 'translate(24 29) scale(.7)' : 'translate(10 -4) scale(.875)';
   const drawing = (
-    <>
+    <g transform={place}>
       <g className={move}>
         {behind}
         {shape ?? (
@@ -335,12 +340,7 @@ const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w
         )}
         {face}
       </g>
-      {!bare && (
-        <text x="80" y="154" textAnchor="middle" fontSize={Math.min(27, 276 / label.length)} fontWeight="700" fill={INK}>
-          {label}
-        </text>
-      )}
-    </>
+    </g>
   );
 
   return (
@@ -353,8 +353,12 @@ const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w
       style={{ '--limb': limb } as React.CSSProperties}
     >
       {/* The white cut-out edge: the same drawing, all white and a little fatter. Far cheaper than a filter. */}
-      <g className="sticker-edge">{drawing}</g>
+      <g className="sticker-edge">
+        {drawing}
+        {!bare && <StickerWords id={id} label={label} edge />}
+      </g>
       {drawing}
+      {!bare && <StickerWords id={id} label={label} />}
     </svg>
   );
 };

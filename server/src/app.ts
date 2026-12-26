@@ -46,7 +46,7 @@ const CSP = [
   "media-src 'self' blob:",
   "connect-src 'self' https://api.giphy.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
+  "font-src 'self' https://fonts.gstatic.com",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

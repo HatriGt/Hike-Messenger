@@ -6,7 +6,7 @@ import Dialog from './Dialog';
 import Sticker from './Sticker';
 
 /** The big card on top: the festivals pack, while its season lasts. */
-const HERO = PACKS[0];
+const HERO = PACKS.find((pack) => pack.id === 'utsav')!;
 
 const skyOf = ({ sky: [from, to] }: Pack) => `radial-gradient(circle at 80% 15%, rgb(255 255 255 / .22), transparent 45%), linear-gradient(150deg, ${from}, ${to})`;
 

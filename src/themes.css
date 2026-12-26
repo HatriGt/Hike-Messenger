@@ -3,8 +3,8 @@
  * panels follow along. --a1 to --a4 colour the drawing in ThemeScene.tsx.
  */
 .chat-theme {
-  --bubble: #1a73e8;
-  --bubble-end: #1458bd;
+  --bubble: #0a8fe8;
+  --bubble-end: #007fd6;
   --their: #ffffff;
   --sky: linear-gradient(#cfeaff, #eaf6ff 60%, #f6fbff);
   --a1: #ffffff;
@@ -20,6 +20,12 @@
   --a2: #172740;
   --a3: #26405e;
   --a4: #4f7ba5;
+}
+
+/* The send button is brighter than the bubbles: there are no words on it to read. */
+.chat-theme[data-theme='sky'] {
+  --send: #2bbcff;
+  --send-end: #009dfa;
 }
 
 .chat-theme[data-theme='love'] {

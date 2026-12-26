@@ -23,7 +23,7 @@ export const previewText = ({ kind, text, uid, file }: Omit<Reply, 'id'>, myUid:
 export const LINK = /(https?:\/\/[^\s<>"]+[^\s<>".,!?;:)\]}'])/g;
 export const linksIn = (text: string) => text.match(LINK) ?? [];
 
-const COLORS = ['#1a73e8', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
+const COLORS = ['#0277bd', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
 /** Everyone without a picture keeps the same colour. */
 export const colorFor = (name: string) => COLORS[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % COLORS.length];
 
