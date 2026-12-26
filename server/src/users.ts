@@ -28,14 +28,14 @@ export const toContact = (user: UserRow) => ({
 /** What only the person themselves may see. */
 export const toMe = (user: UserRow) => ({ ...toContact(user), email: user.email, phone: user.phone ?? '', pickUsername: user.username_suggested });
 
-/** Everyone this person has exchanged messages with. */
+/** Everyone this person has exchanged messages with, except where one has blocked the other. */
 export async function contactIds(db: Db, userId: string) {
   const { rows } = await db.query<{ id: string }>(
     `select them.user_id as id
      from chat_members me
        join chats c on c.id = me.chat_id and c.last_seq is not null
        join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
-     where me.user_id = $1`,
+     where me.user_id = $1 and not me.blocked and not them.blocked`,
     [userId]
   );
   return rows.map((row) => row.id);
@@ -48,9 +48,17 @@ export async function announce(db: Db, hub: Hub, user: UserRow) {
 }
 
 export async function listContacts(db: Db, userId: string) {
-  const { rows } = await db.query<UserRow>('select * from users where id = any($1)', [
-    [userId, ...(await contactIds(db, userId))],
-  ]);
+  // Someone blocked still has a name and a picture, but not when they were last here.
+  const { rows } = await db.query<UserRow>(
+    `select u.*, case when not me.blocked and not them.blocked then u.last_seen end as last_seen
+     from chat_members me
+       join chats c on c.id = me.chat_id and c.last_seq is not null
+       join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
+       join users u on u.id = them.user_id
+     where me.user_id = $1
+     union all select u.*, u.last_seen from users u where id = $1`,
+    [userId]
+  );
   return rows.map(toContact);
 }
 

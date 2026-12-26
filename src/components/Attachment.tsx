@@ -60,6 +60,32 @@ export const Picture: React.FC<{ file: SentFile; video: boolean; children?: Reac
   );
 };
 
+/** A small square of a photo or video, for grids. */
+export const MediaTile: React.FC<{ file: SentFile; video: boolean; about: string }> = ({ file, video, about }) => {
+  const [viewing, setViewing] = useState<HTMLImageElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => (video ? setPlaying(true) : setViewing(imageRef.current))}
+        aria-label={`${video ? 'Play video' : 'Open photo'} from ${about}`}
+        className="relative block aspect-square w-full overflow-hidden bg-soft outline-offset-[-4px] transition duration-200 active:brightness-75"
+      >
+        <img ref={imageRef} src={filePreview(file.id)} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" />
+        {video && (
+          <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-4 text-xs font-medium tabular-nums text-white">
+            <Play size={12} fill="currentColor" /> {formatLength(file.seconds ?? 0)}
+          </span>
+        )}
+      </button>
+      {viewing && <PhotoViewer from={viewing} src={fileSrc(file.id)} name={file.name} alt={`Photo from ${about}`} onClose={() => setViewing(null)} />}
+      {playing && <VideoScreen file={file} onClose={() => setPlaying(false)} />}
+    </>
+  );
+};
+
 /** A sheet of paper with a folded corner and the file's ending on it. */
 export const Paper: React.FC<{ name: string; className?: string }> = ({ name, className = 'h-11 w-9' }) => {
   const ending = endingOf(name);

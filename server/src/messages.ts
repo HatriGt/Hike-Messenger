@@ -65,12 +65,15 @@ const EXTRAS = `(select json_object_agg(user_id, emoji) from reactions where mes
 /** Same id for both people, whoever asks. */
 export const chatIdFor = (a: string, b: string) => [a, b].sort().join('_');
 
+/** Leaves out what person $2 has deleted from chat $1. */
+const KEPT = `seq > coalesce((select cleared_seq from chat_members where chat_id = $1 and user_id = $2), 0)`;
+
 /** Every chat this person is in, each with its newest messages, oldest first. */
 export async function listChats(db: Db, userId: string) {
   const [chats, messages] = await Promise.all([
-    db.query<{ id: string; theme: string; contact: string; my_delivered: string; my_read: string; delivered: string; read: string; first_seq: string | null }>(
-      `select c.id, c.theme, them.user_id as contact, me.delivered_seq as my_delivered, me.read_seq as my_read, them.delivered_seq as delivered, them.read_seq as read,
-              (select min(seq) from messages where chat_id = c.id) as first_seq
+    db.query<{ id: string; theme: string; contact: string; muted: boolean; blocked: boolean; my_delivered: string; my_read: string; delivered: string; read: string; first_seq: string | null }>(
+      `select c.id, c.theme, them.user_id as contact, me.muted, me.blocked, me.delivered_seq as my_delivered, me.read_seq as my_read, them.delivered_seq as delivered, them.read_seq as read,
+              (select min(seq) from messages where chat_id = c.id and seq > me.cleared_seq) as first_seq
        from chat_members me
          join chats c on c.id = me.chat_id
          join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
@@ -82,11 +85,11 @@ export async function listChats(db: Db, userId: string) {
        from chat_members me
          cross join lateral (
            select count(*) as unread from (
-             select 1 from messages where chat_id = me.chat_id and seq > me.read_seq and sender_id <> $1 limit ${MOST_UNREAD}
+             select 1 from messages where chat_id = me.chat_id and seq > greatest(me.read_seq, me.cleared_seq) and sender_id <> $1 limit ${MOST_UNREAD}
            ) counted
          ) u
          cross join lateral (
-           select * from messages where chat_id = me.chat_id order by seq desc limit ${PAGE} + u.unread
+           select * from messages where chat_id = me.chat_id and seq > me.cleared_seq order by seq desc limit ${PAGE} + u.unread
          ) m
        where me.user_id = $1 order by m.seq`,
       [userId]
@@ -98,6 +101,8 @@ export async function listChats(db: Db, userId: string) {
     return {
       contact: chat.contact,
       theme: chat.theme,
+      muted: chat.muted,
+      blocked: chat.blocked,
       myDelivered: Number(chat.my_delivered),
       myRead: Number(chat.my_read),
       delivered: Number(chat.delivered),
@@ -109,20 +114,50 @@ export async function listChats(db: Db, userId: string) {
 }
 
 /** One page of a chat's older messages, oldest first. */
-export async function listOlder(db: Db, chatId: string, before: number) {
+export async function listOlder(db: Db, chatId: string, me: string, before: number) {
   const { rows } = await db.query<MessageRow>(
-    `select m.*, ${EXTRAS} from messages m where chat_id = $1 and seq < $2 order by seq desc limit ${PAGE + 1}`,
-    [chatId, before]
+    `select m.*, ${EXTRAS} from messages m where chat_id = $1 and seq < $3 and ${KEPT} order by seq desc limit ${PAGE + 1}`,
+    [chatId, me, before]
   );
   return { messages: rows.slice(0, PAGE).reverse().map(toMessage), hasOlder: rows.length > PAGE };
 }
 
+/** Two characters after it, as in the app, so that every match is something to tap. */
+const LINK = `'https?://[^[:space:]<>"]{2}'`;
+/** The things people look for later, apart from words. */
+const SHARED = {
+  media: `kind in ('photo', 'video')`,
+  files: `kind = 'file'`,
+  links: `kind = 'text' and text ~ ${LINK}`,
+  places: `kind = 'location'`,
+};
+export type SharedKind = keyof typeof SHARED;
+export const SHARED_KINDS = Object.keys(SHARED) as SharedKind[];
+
+/** One page of what was shared in a chat, newest first. */
+export async function listShared(db: Db, chatId: string, me: string, kind: SharedKind, before: number) {
+  const { rows } = await db.query<MessageRow>(
+    `select m.*, ${EXTRAS} from messages m where chat_id = $1 and seq < $3 and ${SHARED[kind]} and ${KEPT} order by seq desc limit ${PAGE + 1}`,
+    [chatId, me, before]
+  );
+  return { messages: rows.slice(0, PAGE).map(toMessage), hasOlder: rows.length > PAGE };
+}
+
+export async function countShared(db: Db, chatId: string, me: string) {
+  const { rows } = await db.query<Record<SharedKind, number>>(
+    // One message can hold several links.
+    `select ${SHARED_KINDS.map((kind) => `coalesce(sum(${kind === 'links' ? `regexp_count(text, ${LINK})` : 1}) filter (where ${SHARED[kind]}), 0)::int as ${kind}`).join(', ')} from messages where chat_id = $1 and ${KEPT}`,
+    [chatId, me]
+  );
+  return rows[0];
+}
+
 /** The newest messages in a chat that contain some words, oldest first. */
-export async function searchChat(db: Db, chatId: string, words: string) {
+export async function searchChat(db: Db, chatId: string, me: string, words: string) {
   const { rows } = await db.query<MessageRow>(
     `select m.*, ${EXTRAS} from messages m
-     where chat_id = $1 and kind = 'text' and position(lower($2) in lower(text)) > 0 order by seq desc limit 100`,
-    [chatId, words]
+     where chat_id = $1 and kind = 'text' and position(lower($3) in lower(text)) > 0 and ${KEPT} order by seq desc limit 100`,
+    [chatId, me, words]
   );
   return rows.reverse().map(toMessage);
 }
@@ -177,6 +212,12 @@ export const saveMessage = (db: Db, { id, from, to, kind, text, replyTo = null, 
     await client.query('update chat_members set last_sent_at = $3 where chat_id = $1 and user_id = $2', [chat.id, from, saved.created_at]);
     return { message: toMessage(saved), isNew: true, firstInChat: chat.isNew };
   });
+
+/** True if one of a chat's two people has blocked the other. */
+export async function isBlocked(db: Db, chatId: string) {
+  const { rowCount } = await db.query('select 1 from chat_members where chat_id = $1 and blocked limit 1', [chatId]);
+  return !!rowCount;
+}
 
 /** Moves a person's own positions forward, never back and never past the newest message. */
 export async function markSeen(db: Db, chatId: string, userId: string, seq: number, read: boolean) {

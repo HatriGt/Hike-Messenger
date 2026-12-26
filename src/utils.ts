@@ -16,6 +16,9 @@ export const previewText = ({ kind, text, uid, file }: Omit<Reply, 'id'>, myUid:
   return kind === 'sticker' ? `${labelOf(text)} (sticker)` : text;
 };
 
+export const LINK = /(https?:\/\/[^\s<>"]+[^\s<>".,!?;:)\]}'])/g;
+export const linksIn = (text: string) => text.match(LINK) ?? [];
+
 export const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const formatTime = (date: Date) =>
@@ -41,6 +44,13 @@ export const formatDay = (date: Date, now = new Date()) => {
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   return formatDate(date, now);
+};
+
+/** For groups of older things: This month, November, December 2025. */
+export const formatMonth = (date: Date, now = new Date()) => {
+  const sameYear = date.getFullYear() === now.getFullYear();
+  if (sameYear && date.getMonth() === now.getMonth()) return 'This month';
+  return date.toLocaleDateString([], { month: 'long', ...(!sameYear && { year: 'numeric' }) });
 };
 
 /** Short, for lists: Now, 5 min, 2 hr, Wed, 12 Jan. */

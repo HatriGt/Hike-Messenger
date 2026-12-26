@@ -18,7 +18,7 @@ const STYLES = ['sky', 'candy', 'sunset', 'mint', 'night', 'gold'];
  */
 const VISIBLE = `(p.author_id = $1 or exists (
     select 1 from chat_members me join chat_members them using (chat_id)
-    where me.user_id = $1 and them.user_id = p.author_id and them.last_sent_at is not null))
+    where me.user_id = $1 and them.user_id = p.author_id and them.last_sent_at is not null and not me.blocked and not them.blocked))
   and (p.expires_at is null or p.expires_at > now())`;
 
 const PERSON = `json_build_object('id', u.id, 'displayName', u.display_name, 'photoURL', u.photo_url) as author`;
@@ -110,7 +110,7 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
       if (rowCount) {
         const { rows } = await db.query<{ id: string }>(
           `select them.user_id as id from chat_members me join chat_members them using (chat_id)
-           where me.user_id = $1 and me.last_sent_at is not null and them.user_id <> $1`,
+           where me.user_id = $1 and me.last_sent_at is not null and them.user_id <> $1 and not me.blocked and not them.blocked`,
           [me]
         );
         hub.send([me, ...rows.map((row) => row.id)], { type: 'timeline', by: me, about: 'post' });
