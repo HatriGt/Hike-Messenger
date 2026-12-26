@@ -50,8 +50,15 @@ export const sendResetLink = (email: string) => api('POST', '/auth/forgot', { em
 export const choosePassword = async (token: string, password: string) =>
   enter(await api<User>('POST', '/auth/reset', { token, password }));
 
-export const saveProfile = async (changes: { name?: string; username?: string; phone?: string }) =>
-  enter(await api<User>('PATCH', '/me', changes));
+export async function saveProfile(changes: { name?: string; username?: string; phone?: string }) {
+  const user = await api<User>('PATCH', '/me', changes);
+  enter(user);
+  return user;
+}
+
+/** Takes a JPEG as base64. */
+export const setPicture = async (data: string) => enter(await api<User>('PUT', '/me/photo', { data }, 60_000));
+export const removePicture = async () => enter(await api<User>('DELETE', '/me/photo'));
 
 /** Whether nobody has this username yet. Fails with `bad-username` if it can't be one. */
 export const isUsernameFree = async (username: string) =>

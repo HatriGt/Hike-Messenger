@@ -51,7 +51,7 @@ type LiveEvent =
 
 export interface TimelineChange {
   by: string;
-  about: 'post' | 'delete' | 'like' | 'unlike' | 'comment' | 'view';
+  about: 'post' | 'delete' | 'like' | 'unlike' | 'comment' | 'view' | 'person';
 }
 
 let me = '';
@@ -239,8 +239,14 @@ function handle(event: LiveEvent) {
       // Anyone can send this, so ignore people there is no chat with.
       if (live.get().chats?.[event.from]) changeChat(event.from, () => ({ typingAt: event.typing ? Date.now() : 0 }));
       break;
-    case 'contact':
+    case 'contact': {
+      const before = live.get().contacts?.[event.contact.id];
       live.set({ contacts: { ...live.get().contacts, [event.contact.id]: toContact(event.contact) } });
+      // Posts and stories carry their author's name and picture.
+      if (before && (before.photoURL !== event.contact.photoURL || before.displayName !== event.contact.displayName)) {
+        timelineListeners.forEach((listener) => listener({ by: event.contact.id, about: 'person' }));
+      }
+    }
   }
 }
 

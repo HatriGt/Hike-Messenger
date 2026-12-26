@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { Db } from './db.ts';
+import type { Hub } from './hub.ts';
 
 export interface UserRow {
   id: string;
@@ -38,6 +39,12 @@ export async function contactIds(db: Db, userId: string) {
     [userId]
   );
   return rows.map((row) => row.id);
+}
+
+/** Shows a person's new details to the people they chat with. Returns what they see themselves. */
+export async function announce(db: Db, hub: Hub, user: UserRow) {
+  hub.send([user.id, ...(await contactIds(db, user.id))], { type: 'contact', contact: toContact(user) });
+  return toMe(user);
 }
 
 export async function listContacts(db: Db, userId: string) {

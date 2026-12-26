@@ -15,6 +15,16 @@ export const HiMark: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
+/** A smiling sticker with one corner peeling off. */
+export const StickerFace: React.FC<{ size?: number }> = ({ size }) => (
+  <Icon size={size}>
+    <path d="M24.500 14.500V10A6.500 6.500 0 0 0 18 3.500h-8A6.500 6.500 0 0 0 3.500 10v8a6.500 6.500 0 0 0 6.500 6.500h4.500" />
+    <path d="M14.500 24.500c1.200 0 2.100-.4 3-1.300l5.700-5.700c.9-.9 1.300-1.800 1.300-3h-4.500a5.500 5.500 0 0 0-5.500 5.500Z" fill="currentColor" fillOpacity=".18" />
+    <path d="M10 10v.8M18 10v.8" strokeWidth="2.600" />
+    <path d="M9.200 15c.8 1.300 1.900 2.100 3.300 2.400" />
+  </Icon>
+);
+
 /** Tab icons fill in when their tab is open. */
 interface TabIconProps {
   active: boolean;

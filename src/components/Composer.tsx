@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, SendHorizontal, Smile, Sticker as StickerIcon, WifiOff } from 'lucide-react';
+import { Keyboard, SendHorizontal, Smile, WifiOff } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
-import { rememberSticker } from '../hooks/usePacks';
-import { sendSticker, sendText, setTyping } from '../services/chat';
+import { remember } from '../hooks/useRecents';
+import { sendGif, sendSticker, sendText, setTyping } from '../services/chat';
 import type { StickerId } from '../stickers';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
+import { StickerFace } from './Icons';
 import { NudgeIcon } from './Nudge';
 
 /** Unsent text per chat, kept while the app is open. */
@@ -88,11 +89,19 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const handleSticker = (id: StickerId) => {
     if (!online) return;
     onError('');
-    rememberSticker(id);
+    remember('stickers', id);
     sendSticker(contactId, id).catch(() => onError('Your sticker wasn’t sent. Try again.'));
   };
 
+  const handleGif = (gif: string) => {
+    if (!online) return;
+    onError('');
+    remember('gifs', gif);
+    sendGif(contactId, gif).catch(() => onError('Your GIF wasn’t sent. Try again.'));
+  };
+
   const addEmoji = (emoji: string) => {
+    remember('emoji', emoji);
     const input = inputRef.current;
     const at = input?.selectionStart ?? text.length;
     const end = input?.selectionEnd ?? at;
@@ -100,8 +109,10 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     requestAnimationFrame(() => input?.setSelectionRange(at + emoji.length, at + emoji.length));
   };
 
-  const toggle = (tab: PanelTab) => {
-    if (panel === tab) {
+  /** The left button opens everything used lately, the right one the stickers. Each stays lit for the tabs next to it. */
+  const side = panel && (panel === 'stickers' ? 'stickers' : 'recent');
+  const toggle = (tab: 'recent' | 'stickers') => {
+    if (side === tab) {
       setPanel(null);
       inputRef.current?.focus();
       return;
@@ -110,16 +121,16 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     if (isTouch()) inputRef.current?.blur();
     setPanel(tab);
   };
-  const toggleButton = (tab: PanelTab, Icon: typeof Smile, label: string) => (
+  const toggleButton = (tab: 'recent' | 'stickers', icon: React.ReactNode, label: string) => (
     <button
       type="button"
       className="icon-button aria-expanded:text-link"
       onClick={() => toggle(tab)}
-      aria-expanded={panel === tab}
-      aria-label={panel === tab ? 'Back to typing' : label}
-      title={panel === tab ? 'Back to typing' : label}
+      aria-expanded={side === tab}
+      aria-label={side === tab ? 'Back to typing' : label}
+      title={side === tab ? 'Back to typing' : label}
     >
-      {panel === tab ? <Keyboard size={22} /> : <Icon size={22} />}
+      {side === tab ? <Keyboard size={22} /> : icon}
     </button>
   );
 
@@ -141,7 +152,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
         className={`flex items-end gap-2 px-2.5 pt-1 md:px-5 ${panel ? 'pb-2.5' : 'pb-[max(0.625rem,env(safe-area-inset-bottom))] md:pb-4'}`}
       >
         <div className="flex min-h-[3.125rem] min-w-0 flex-1 items-end rounded-[1.5625rem] bg-surface p-[0.1875rem] shadow-card ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-[var(--bubble)]">
-          {toggleButton('emoji', Smile, 'Add emoji')}
+          {toggleButton('recent', <Smile size={23} />, 'Emoji, GIFs and more')}
           <textarea
             ref={inputRef}
             rows={1}
@@ -161,7 +172,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             aria-label={`Message ${contactName}`}
             className="block min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none placeholder:text-muted"
           />
-          {toggleButton('stickers', StickerIcon, 'Send a sticker')}
+          {toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
         </div>
         <button
           type={ready ? 'submit' : 'button'}
@@ -179,7 +190,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
           {ready ? <SendHorizontal key="send" size={22} className="pop-in" /> : <NudgeIcon size={27} />}
         </button>
       </form>
-      {panel && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onTab={setPanel} />}
+      {panel && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={setPanel} />}
     </footer>
   );
 };

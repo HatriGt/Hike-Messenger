@@ -9,7 +9,7 @@ export class ApiError extends Error {
 /** The server can't be reached right now, so trying again later may work. */
 export const isOffline = (error: unknown) => error instanceof ApiError && error.code === 'offline';
 
-export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = void>(method: string, path: string, body?: unknown, timeout = 20_000): Promise<T> {
   let response: Response;
   let text: string;
   try {
@@ -17,7 +17,7 @@ export async function api<T = void>(method: string, path: string, body?: unknown
       method,
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeout),
     });
     text = await response.text();
   } catch {

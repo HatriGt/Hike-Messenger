@@ -5,7 +5,7 @@ import { inTransaction } from './db.ts';
 import type { GoogleProfile } from './google.ts';
 import { checkPassword, hashPassword } from './passwords.ts';
 import { createSession, endSession, extendSession, hashToken, newToken, SESSION_DAYS, sessionId } from './sessions.ts';
-import { cleanPhone, cleanUsername, contactIds, toContact, toMe, withUsername, type UserRow } from './users.ts';
+import { announce, cleanPhone, cleanUsername, toMe, withUsername, type UserRow } from './users.ts';
 
 const GOOGLE_COOKIE = 'hike_google';
 const EMAIL = { type: 'string', maxLength: 254, pattern: '^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$' };
@@ -49,13 +49,7 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
     await leave(request);
     setSession(reply, await createSession(db, userId));
     const { rows } = await db.query<UserRow>('update users set last_seen = now() where id = $1 returning *', [userId]);
-    return announce(await withUsername(db, rows[0]));
-  }
-
-  /** Shows a person's new details to the people they chat with. */
-  async function announce(user: UserRow) {
-    hub.send([user.id, ...(await contactIds(db, user.id))], { type: 'contact', contact: toContact(user) });
-    return toMe(user);
+    return announce(db, hub, await withUsername(db, rows[0]));
   }
 
   app.get('/api/options', async () => ({ google: !!google, reset: !!mail }));
@@ -150,7 +144,7 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
            where id = $1 returning *`,
           [user.id, name, username, phone, body.username !== undefined]
         );
-        return announce(rows[0]);
+        return announce(db, hub, rows[0]);
       } catch (error) {
         const code = takenCode(error);
         if (!code) throw error;

@@ -48,7 +48,7 @@ const fakeGoogle = createServer(async (request, response) => {
 
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'hike-test-'));
-  postgres = await startPostgres(join(folder, 'db'), 5435);
+  postgres = await startPostgres(join(folder, 'db'), Number(process.env.TEST_DB_PORT ?? 5435));
   db = connect(postgres.url);
   await migrate(db);
   await migrate(db); // Running it again must be harmless.
@@ -216,6 +216,12 @@ test('nothing is available when signed out', async () => {
     ['PUT', '/api/posts/x/like', { liked: true }],
     ['DELETE', '/api/posts/x'],
     ['DELETE', '/api/comments/x'],
+    ['PUT', '/api/me/photo', { data: 'x' }],
+    ['DELETE', '/api/me/photo'],
+    ['GET', '/api/photos/x'],
+    ['POST', '/api/gifs', { data: 'x' }],
+    ['GET', '/api/gifs/x'],
+    ['GET', '/api/gif-search'],
   ] as const) {
     assert.equal((await nobody.call(method, path, body)).status, 401, `${method} ${path}`);
   }
@@ -381,6 +387,55 @@ test('renaming and being active show up for others', async () => {
   for (const junk of ['', 'null', '[]', '{"type":"typing","to":5}']) annLive.socket.send(junk);
   annLive.socket.send('{"type":"typing","to":"' + bob.id + '","typing":true}');
   await bobLive.next('typing');
+});
+
+test('profile pictures can be changed and removed, and others see it', async () => {
+  const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  await send(ann, bob.id, 'hi');
+  const bobLive = await live(bob);
+  const base64 = (hex: string) => Buffer.from(hex, 'hex').toString('base64');
+  const put = (data: string) => ann.call('PUT', '/api/me/photo', { data });
+  const first = await put(base64('ffd8ff01'));
+  assert.match(first.data.photoURL, /^\/api\/photos\/[0-9a-f-]{36}$/);
+  await bobLive.next('contact', (event) => event.contact.photoURL === first.data.photoURL);
+  const open = (path: string) => fetch(base + path, { headers: { cookie: bob.cookie } });
+  const picture = await open(first.data.photoURL);
+  assert.deepEqual([picture.headers.get('content-type'), Buffer.from(await picture.arrayBuffer()).toString('hex')], ['image/jpeg', 'ffd8ff01']);
+
+  const second = await put(base64('ffd8ff02'));
+  assert.notEqual(second.data.photoURL, first.data.photoURL);
+  assert.equal((await open(first.data.photoURL)).status, 404, 'the old picture is gone');
+  assert.equal((await put(base64('89504e47'))).data.code, 'bad-photo');
+  assert.equal((await put(base64('ffd8ff' + '00'.repeat(512 * 1024)))).data.code, 'bad-photo');
+
+  assert.equal((await ann.call('DELETE', '/api/me/photo')).data.photoURL, '');
+  await bobLive.next('contact', (event) => event.contact.photoURL === '' && event.contact.id === ann.id);
+  assert.equal((await open(second.data.photoURL)).status, 404);
+  assert.equal((await db.query('select 1 from user_photos where user_id = $1', [ann.id])).rowCount, 0);
+});
+
+test('GIFs can be uploaded and sent, and only from known places', async () => {
+  const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  const bobLive = await live(bob);
+  const upload = (bytes: Buffer) => ann.call('POST', '/api/gifs', { data: bytes.toString('base64') });
+  const gif = Buffer.concat([Buffer.from('GIF89a'), Buffer.from([0x40, 1, 0xf0, 0, 0, 0, 0, 0x3b])]);
+  const { data } = await upload(gif);
+  assert.match(data.text, /^\/api\/gifs\/[0-9a-f-]{36}#320x240$/);
+  const sendGif = (text: string) => ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, kind: 'gif', text });
+  assert.equal((await sendGif(data.text)).status, 200);
+  const got = await bobLive.next('message');
+  assert.deepEqual([got.message.kind, got.message.text], ['gif', data.text]);
+  const opened = await fetch(base + data.text.split('#')[0], { headers: { cookie: bob.cookie } });
+  assert.deepEqual([opened.headers.get('content-type'), Buffer.from(await opened.arrayBuffer())], ['image/gif', gif]);
+
+  assert.equal((await upload(Buffer.from('<svg onload=alert(1)>'))).data.code, 'bad-gif');
+  assert.equal((await upload(Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(20)]))).data.code, 'bad-gif', 'no size');
+  assert.equal((await upload(Buffer.concat([gif, Buffer.alloc(5 * 1024 * 1024)]))).data.code, 'gif-too-big');
+  assert.equal((await sendGif('https://static.klipy.com/ii/a/b.webp?x=1#200x200')).status, 200);
+  for (const text of ['', 'https://evil.example/a.gif#1x1', 'https://static.klipy.com.evil.example/a#1x1', 'https://static.klipy.com/a.gif', `${data.text}\n`, '/api/me#1x1', 'javascript:alert(1)#1x1']) {
+    assert.equal((await sendGif(text)).status, 400, text);
+  }
+  assert.deepEqual((await ann.call('GET', '/api/gif-search')).data, { key: '' });
 });
 
 test('people are found by exact username, phone or email, and strangers stay hidden', async () => {

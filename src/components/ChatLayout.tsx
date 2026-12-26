@@ -11,7 +11,7 @@ import { previewText } from '../utils';
 import ChatWindow from './ChatWindow';
 import FindPeople from './FindPeople';
 import Home from './Home';
-import ProfileDialog from './ProfileDialog';
+import ProfilePage from './ProfilePage';
 import Sticker from './Sticker';
 import UsernameDialog from './UsernameDialog';
 
@@ -49,7 +49,8 @@ function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen:
 const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
   const uid = user.id;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'people' | 'profile' | null>(null);
+  const [dialog, setDialog] = useState<'people' | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
   const [dark, toggleDark] = useDarkMode();
   const [muted, toggleMuted] = useMuted();
   const online = useOnline();
@@ -68,7 +69,8 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
   const closeChat = useCallback(() => setSelectedId(null), []);
   useBack(!!selectedId, closeChat);
   const openPeople = useCallback(() => setDialog('people'), []);
-  const openProfile = useCallback(() => setDialog('profile'), []);
+  const openProfile = useCallback(() => setShowProfile(true), []);
+  const closeProfile = useCallback(() => setShowProfile(false), []);
   const closeDialog = useCallback(() => setDialog(null), []);
 
   return (
@@ -82,7 +84,10 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
 
         <main className="flex min-h-0 flex-1">
           <div className={selectedId ? 'hidden md:contents' : 'contents'}>
-            <Home me={user} selectedId={selectedId} hasUnread={unread > 0} onSelect={setSelectedId} onNewChat={openPeople} onOpenProfile={openProfile} />
+            {showProfile && (
+              <ProfilePage me={user} dark={dark} muted={muted} onToggleDark={toggleDark} onToggleMuted={toggleMuted} onClose={closeProfile} />
+            )}
+            <Home hidden={showProfile} me={user} selectedId={selectedId} hasUnread={unread > 0} onSelect={setSelectedId} onNewChat={openPeople} onOpenProfile={openProfile} />
           </div>
           {contact ? (
             <ChatWindow key={contact.id} myUid={uid} contact={contact} online={online} dark={dark} onBack={closeChat} />
@@ -106,9 +111,6 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
             setDialog(null);
           }}
         />
-      )}
-      {dialog === 'profile' && (
-        <ProfileDialog me={user} dark={dark} muted={muted} onToggleDark={toggleDark} onToggleMuted={toggleMuted} onClose={closeDialog} />
       )}
       {user.pickUsername && !dialog && <UsernameDialog me={user} />}
     </div>

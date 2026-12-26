@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { fail, type Context } from './app.ts';
+import { readJpeg } from './media.ts';
 
 const PAGE = 20;
 const NEW_ID = { type: 'string', pattern: '^[A-Za-z0-9-]{20,64}$' };
@@ -90,8 +91,8 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
     async (request, reply) => {
       const me = request.user.id;
       const { id, text = '', photo, story = false, style = STYLES[0] } = request.body;
-      const bytes = photo ? Buffer.from(photo, 'base64') : null;
-      if (bytes && (bytes.length > MAX_PHOTO || bytes.toString('hex', 0, 3) !== 'ffd8ff')) return fail(reply, 400, 'bad-photo');
+      const bytes = photo ? readJpeg(photo, MAX_PHOTO) : null;
+      if (photo && !bytes) return fail(reply, 400, 'bad-photo');
       const words = text.replaceAll('\0', '').trim();
       if ((!bytes && !words) || (story && words.length > MAX_STORY)) return fail(reply, 400, 'invalid');
       await db.query('delete from posts where expires_at < now()');
