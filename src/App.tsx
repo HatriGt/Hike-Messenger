@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import WelcomePopup from './components/WelcomePopup';
 import SkeletonLoader from './components/ChatWindowSkeletonLoader';
 import { checkSession, session } from './services/account';
@@ -14,7 +13,8 @@ const App: React.FC = () => {
 
   useEffect(() => {
     checkSession();
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+    // There is only one page, so tidy up any other address.
+    if (window.location.hash || window.location.pathname !== '/') window.history.replaceState(window.history.state, '', '/');
   }, []);
 
   if (loading) {
@@ -30,25 +30,19 @@ const App: React.FC = () => {
     );
   }
 
-  return (
-    <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  if (user && !resetToken) {
+    return (
       <Suspense fallback={<SkeletonLoader />}>
-        <Routes>
-          <Route path="/" element={
-              user && !resetToken ? (
-                <ChatLayout key={user.id} user={user} />
-              ) : (
-                <WelcomePopup
-                  resetToken={resetToken}
-                  googleFailed={link.has('error')}
-                  onResetDone={() => setLink(new URLSearchParams())}
-                />
-              )
-            } />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <ChatLayout key={user.id} user={user} />
       </Suspense>
-    </Router>
+    );
+  }
+  return (
+    <WelcomePopup
+      resetToken={resetToken}
+      googleFailed={link.has('error')}
+      onResetDone={() => setLink(new URLSearchParams())}
+    />
   );
 };
 

@@ -1,25 +1,24 @@
-import type { Contact, Message, Room, ThemeName } from '../types';
-import { roomIdFor } from '../utils';
+import type { Chat, Contact, Message, MessageKind } from '../types';
 import { checkSession } from './account';
 import { api, isOffline } from './api';
 import { createStore } from './store';
 
-const PAGE = 500;
 const PENDING = Number.MAX_SAFE_INTEGER;
 const SIGNED_OUT = 4401;
 
-export const EMPTY_ROOM: Room = { typing: {}, reactions: {}, theme: 'sky' };
+export const EMPTY_CHAT: Chat = { messages: [], hasOlder: false, theme: 'sky', myRead: 0, delivered: 0, read: 0, typingAt: 0 };
 
 interface LiveState {
   connected: boolean;
-  contacts: Contact[] | null;
-  /** Newest messages from all chats, oldest first. */
-  messages: Message[] | null;
-  hasOlder: boolean;
-  rooms: Record<string, Room>;
+  /** People by id. */
+  contacts: Record<string, Contact> | null;
+  /** Chats by the other person's id. A change to one leaves the others untouched, so only its own views redraw. */
+  chats: Record<string, Chat> | null;
+  /** People found by searching, until a first message makes them contacts. */
+  found: Record<string, Contact>;
 }
 
-const EMPTY: LiveState = { connected: false, contacts: null, messages: null, hasOlder: false, rooms: {} };
+const EMPTY: LiveState = { connected: false, contacts: null, chats: null, found: {} };
 
 export const live = createStore(EMPTY);
 
@@ -27,27 +26,24 @@ interface WireMessage {
   id: string;
   seq: number;
   from: string;
-  to: string;
+  kind: MessageKind;
   text: string;
   at: string;
-  delivered: boolean;
-  read: boolean;
   reactions: Record<string, string>;
 }
 type WireContact = Omit<Contact, 'lastSeen'> & { lastSeen: string | null };
+type WireChat = Omit<Chat, 'messages' | 'typingAt'> & { contact: string; myDelivered: number; messages: WireMessage[] };
 
+/** Both people in the chat that an event is about. */
+interface Between {
+  between: string[];
+}
 type LiveEvent =
-  | {
-      type: 'snapshot';
-      contacts: WireContact[];
-      messages: WireMessage[];
-      hasOlder: boolean;
-      themes: { id: string; theme: ThemeName }[];
-    }
-  | { type: 'message'; message: WireMessage }
-  | { type: 'marked'; ids: string[]; read: boolean }
-  | { type: 'reaction'; room: string; messageId: string; userId: string; emoji: string | null }
-  | { type: 'theme'; room: string; theme: ThemeName }
+  | { type: 'snapshot'; contacts: WireContact[]; chats: WireChat[] }
+  | ({ type: 'message'; message: WireMessage } & Between)
+  | ({ type: 'seen'; by: string; delivered: number; read: number } & Between)
+  | ({ type: 'reaction'; messageId: string; by: string; emoji: string | null } & Between)
+  | ({ type: 'theme'; theme: Chat['theme'] } & Between)
   | { type: 'typing'; from: string; typing: boolean }
   | { type: 'contact'; contact: WireContact }
   | ({ type: 'timeline' } & TimelineChange)
@@ -55,7 +51,7 @@ type LiveEvent =
 
 export interface TimelineChange {
   by: string;
-  about: 'post' | 'delete' | 'like' | 'unlike' | 'comment';
+  about: 'post' | 'delete' | 'like' | 'unlike' | 'comment' | 'view';
 }
 
 let me = '';
@@ -67,6 +63,7 @@ let retries = 0;
 let deadline: number | undefined;
 
 interface Unsent {
+  to: string;
   message: Message;
   done: () => void;
   failed: (error: unknown) => void;
@@ -75,6 +72,7 @@ let outbox: Unsent[] = [];
 let sending = false;
 
 const incomingListeners = new Set<(message: Message) => void>();
+/** Calls the listener for each new message from someone else. */
 export const onIncoming = (listener: (message: Message) => void) => {
   incomingListeners.add(listener);
   return () => {
@@ -98,149 +96,157 @@ const toContact = (contact: WireContact): Contact => ({
 const toMessage = (wire: WireMessage): Message => ({
   id: wire.id,
   seq: wire.seq,
+  kind: wire.kind,
   text: wire.text,
   createdAt: new Date(wire.at),
   uid: wire.from,
-  displayName: live.get().contacts?.find((contact) => contact.id === wire.from)?.displayName ?? '',
-  recipientUid: wire.to,
-  participants: [wire.from, wire.to],
-  delivered: wire.delivered,
-  read: wire.read,
+  reactions: wire.reactions,
   pending: false,
 });
 
-/** Adds messages, or replaces the copies we have. Ticks only ever go forward. */
+/** Adds messages, or replaces the copies we have. */
 function merge(current: Message[], added: Message[]) {
+  const last = current[current.length - 1];
+  const first = added[0];
+  // Almost every message simply goes at the end.
+  if (added.length === 1 && (!last || last.seq < first.seq) && !current.some((m) => m.id === first.id)) return [...current, first];
   const byId = new Map(current.map((message) => [message.id, message]));
-  added.forEach((message) => {
-    const old = byId.get(message.id);
-    byId.set(message.id, {
-      ...message,
-      delivered: message.delivered || !!old?.delivered,
-      read: message.read || !!old?.read,
-    });
-  });
+  added.forEach((message) => byId.set(message.id, message));
   return [...byId.values()].sort((a, b) => a.seq - b.seq);
 }
 
-function changeRoom(rooms: Record<string, Room>, id: string, change: (room: Room) => Partial<Room>) {
-  const room = rooms[id] ?? EMPTY_ROOM;
-  return { ...rooms, [id]: { ...room, ...change(room) } };
+const newestSeq = (messages: Message[]) => messages.reduce((newest, m) => (m.pending ? newest : Math.max(newest, m.seq)), 0);
+
+function changeChat(contactId: string, change: (chat: Chat) => Partial<Chat>) {
+  const chats = live.get().chats ?? {};
+  const chat = chats[contactId] ?? EMPTY_CHAT;
+  live.set({ chats: { ...chats, [contactId]: { ...chat, ...change(chat) } } });
 }
 
-function withReaction(room: Room, messageId: string, userId: string, emoji: string | null) {
-  const reactions = { ...room.reactions[messageId] };
-  if (emoji) reactions[userId] = emoji;
-  else delete reactions[userId];
-  return { reactions: { ...room.reactions, [messageId]: reactions } };
-}
+export const applyReaction = (contactId: string, messageId: string, by: string, emoji: string | null) =>
+  changeChat(contactId, (chat) => ({
+    messages: chat.messages.map((message) => {
+      if (message.id !== messageId) return message;
+      const reactions = { ...message.reactions };
+      if (emoji) reactions[by] = emoji;
+      else delete reactions[by];
+      return { ...message, reactions };
+    }),
+  }));
 
-function addReactions(rooms: Record<string, Room>, messages: WireMessage[]) {
-  const next = { ...rooms };
-  messages.forEach((message) => {
-    if (!Object.keys(message.reactions).length) return;
-    const id = roomIdFor(message.from, message.to);
-    const room = next[id] ?? EMPTY_ROOM;
-    next[id] = { ...room, reactions: { ...room.reactions, [message.id]: message.reactions } };
+export const applyTheme = (contactId: string, theme: Chat['theme']) => changeChat(contactId, () => ({ theme }));
+
+/** Positions waiting to be reported. A burst of messages becomes one request. */
+const unreported = new Map<string, { delivered: number; read: number }>();
+
+/** Tells the sender that everything up to a message has arrived, or has been read. */
+export function reportSeen(contactId: string, seq: number, read: boolean) {
+  const waiting = unreported.get(contactId) ?? { delivered: 0, read: 0 };
+  if (!unreported.size) setTimeout(sendReports, 40);
+  unreported.set(contactId, {
+    delivered: Math.max(waiting.delivered, seq),
+    read: read ? Math.max(waiting.read, seq) : waiting.read,
   });
-  return next;
+  if (read) changeChat(contactId, (chat) => ({ myRead: Math.max(chat.myRead, seq) }));
 }
 
-export function applyMarks(ids: string[], read: boolean) {
-  const marked = new Set(ids);
+function sendReports() {
+  const reports = [...unreported];
+  unreported.clear();
+  reports.forEach(([contactId, { delivered, read }]) => {
+    const tellServer = (seq: number, isRead: boolean) =>
+      // If this fails, the next snapshot shows the old position and it is reported again.
+      api('POST', `/chats/${encodeURIComponent(contactId)}/seen`, { seq, read: isRead }).catch(() => undefined);
+    if (read) tellServer(read, true);
+    if (delivered > read) tellServer(delivered, false);
+  });
+}
+
+function announce(messages: Message[]) {
+  messages.forEach((message) => incomingListeners.forEach((listener) => listener(message)));
+}
+
+function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[] }) {
+  snapshots++;
+  retries = 0;
+  const before = live.get().chats;
+  const chats: Record<string, Chat> = {};
+  const fresh: Message[] = [];
+  const arrived: [string, number][] = [];
+  wire.chats.forEach(({ contact, myDelivered, messages, ...rest }) => {
+    const old = before?.[contact];
+    const page = messages.map(toMessage);
+    const known = newestSeq(old?.messages ?? []);
+    // Keep older pages that were already loaded, unless there is now a gap between them and this one.
+    const joins = old && page.length > 0 && page[0].seq <= known;
+    const kept = joins ? old.messages : (old?.messages.filter((m) => m.pending) ?? []);
+    chats[contact] = {
+      ...rest,
+      typingAt: 0,
+      messages: merge(kept, page),
+      hasOlder: joins && old.messages[0].seq < page[0].seq ? old.hasOlder : rest.hasOlder,
+    };
+    const theirs = page.filter((m) => m.uid !== me);
+    if (before) fresh.push(...theirs.filter((m) => m.seq > known && m.seq > rest.myRead));
+    const newest = newestSeq(theirs);
+    if (newest > myDelivered) arrived.push([contact, newest]);
+  });
+  // A first message that is still waiting to be sent has no chat on the server yet.
+  outbox.forEach(({ to }) => {
+    if (!chats[to] && before?.[to]) chats[to] = before[to];
+  });
   live.set({
-    messages:
-      live.get().messages?.map((m) => (marked.has(m.id) ? { ...m, delivered: true, read: m.read || read } : m)) ?? null,
+    connected: true,
+    contacts: Object.fromEntries(wire.contacts.map((contact) => [contact.id, toContact(contact)])),
+    chats,
   });
-}
-
-export const applyReaction = (room: string, messageId: string, userId: string, emoji: string | null) =>
-  live.set({ rooms: changeRoom(live.get().rooms, room, (r) => withReaction(r, messageId, userId, emoji)) });
-
-export const applyTheme = (room: string, theme: ThemeName) =>
-  live.set({ rooms: changeRoom(live.get().rooms, room, () => ({ theme })) });
-
-/** Announces new messages and tells their senders that they arrived. */
-function receive(messages: Message[], announce: boolean) {
-  const mine = messages.filter((message) => message.recipientUid === me);
-  if (announce) {
-    mine.filter((m) => !m.read).forEach((m) => incomingListeners.forEach((listener) => listener(m)));
-  }
-  const undelivered = mine.filter((message) => !message.delivered).map((message) => message.id);
-  if (undelivered.length) {
-    markOnServer(undelivered, false).catch((e) => console.error('Could not mark messages as delivered:', e));
-  }
-}
-
-export async function markOnServer(ids: string[], read: boolean) {
-  for (let i = 0; i < ids.length; i += 500) {
-    const part = ids.slice(i, i + 500);
-    await api('POST', '/messages/mark', { ids: part, read });
-    applyMarks(part, read);
-  }
+  arrived.forEach(([contact, seq]) => reportSeen(contact, seq, false));
+  announce(fresh);
+  sendOutbox();
 }
 
 function handle(event: LiveEvent) {
-  const state = live.get();
+  const other = 'between' in event ? (event.between.find((id) => id !== me) ?? '') : '';
   switch (event.type) {
-    case 'snapshot': {
-      snapshots++;
-      retries = 0;
-      live.set({ contacts: event.contacts.map(toContact) });
-      const messages = event.messages.map(toMessage);
-      const themes = Object.fromEntries(event.themes.map(({ id, theme }) => [id, { ...EMPTY_ROOM, theme }]));
-      const known = new Set(state.messages?.map((message) => message.id));
-      const newest = Math.max(0, ...(state.messages ?? []).filter((m) => !m.pending).map((m) => m.seq));
-      const arrived = new Set(messages.map((message) => message.id));
-      live.set({
-        connected: true,
-        messages: [...messages, ...outbox.map((item) => item.message).filter((m) => !arrived.has(m.id))],
-        hasOlder: event.hasOlder,
-        rooms: addReactions(themes, event.messages),
-      });
-      const fresh = messages.filter((message) => message.seq > newest && !known.has(message.id));
-      receive(messages.filter((message) => !fresh.includes(message)), false);
-      receive(fresh, state.messages !== null);
-      sendOutbox();
+    case 'snapshot':
+      handleSnapshot(event);
       break;
-    }
     case 'message': {
       const message = toMessage(event.message);
-      const isNew = !state.messages?.some((m) => m.id === message.id);
-      live.set({ messages: merge(state.messages ?? [], [message]) });
-      if (isNew) receive([message], true);
+      const isNew = !live.get().chats?.[other]?.messages.some((m) => m.id === message.id);
+      const mine = message.uid === me;
+      changeChat(other, (chat) => ({ messages: merge(chat.messages, [message]), typingAt: mine ? chat.typingAt : 0 }));
+      if (!isNew || mine) break;
+      reportSeen(other, message.seq, false);
+      announce([message]);
       break;
     }
-    case 'marked':
-      applyMarks(event.ids, event.read);
+    case 'seen':
+      changeChat(other, () =>
+        event.by === me ? { myRead: event.read } : { delivered: event.delivered, read: event.read }
+      );
       break;
     case 'reaction':
-      applyReaction(event.room, event.messageId, event.userId, event.emoji);
+      applyReaction(other, event.messageId, event.by, event.emoji);
       break;
     case 'theme':
-      applyTheme(event.room, event.theme);
+      applyTheme(other, event.theme);
       break;
     case 'timeline':
       timelineListeners.forEach((listener) => listener(event));
       break;
     case 'typing':
-      live.set({
-        rooms: changeRoom(state.rooms, roomIdFor(me, event.from), (room) => ({
-          typing: { ...room.typing, [event.from]: event.typing ? Date.now() : 0 },
-        })),
-      });
+      // Anyone can send this, so ignore people there is no chat with.
+      if (live.get().chats?.[event.from]) changeChat(event.from, () => ({ typingAt: event.typing ? Date.now() : 0 }));
       break;
-    case 'contact': {
-      const contact = toContact(event.contact);
-      live.set({ contacts: [...(state.contacts ?? []).filter((c) => c.id !== contact.id), contact] });
-    }
+    case 'contact':
+      live.set({ contacts: { ...live.get().contacts, [event.contact.id]: toContact(event.contact) } });
   }
 }
 
 function open() {
   clearTimeout(retry);
-  const count = live.get().messages?.length ?? 0;
-  const address = new URL(`/api/live?limit=${Math.min(5000, Math.max(PAGE, count))}`, window.location.href);
+  const address = new URL('/api/live', window.location.href);
   address.protocol = address.protocol.replace('http', 'ws');
   const current = new WebSocket(address);
   socket = current;
@@ -321,45 +327,43 @@ export function connect(uid: string) {
     clearTimeout(retry);
     outbox.forEach((item) => item.failed(new Error('Signed out')));
     outbox = [];
+    unreported.clear();
     snapshots++;
     live.set(EMPTY);
   };
 }
 
-export async function loadOlder() {
-  const oldest = live.get().messages?.[0];
+/** Loads one more page of a chat's older messages. */
+export async function loadOlder(contactId: string) {
+  const oldest = live.get().chats?.[contactId]?.messages[0];
   if (!oldest || oldest.pending) return;
   const asked = snapshots;
-  const page = await api<{ messages: WireMessage[]; hasOlder: boolean }>('GET', `/messages?before=${oldest.seq}`);
+  const page = await api<{ messages: WireMessage[]; hasOlder: boolean }>(
+    'GET',
+    `/chats/${encodeURIComponent(contactId)}/messages?before=${oldest.seq}`
+  );
   if (asked !== snapshots) return;
-  const { messages, rooms } = live.get();
-  const older = page.messages.map(toMessage);
-  live.set({
-    messages: merge(messages ?? [], older),
-    hasOlder: page.hasOlder,
-    rooms: addReactions(rooms, page.messages),
-  });
-  receive(older, false);
+  changeChat(contactId, (chat) => ({ messages: merge(chat.messages, page.messages.map(toMessage)), hasOlder: page.hasOlder }));
 }
 
+export const searchMessages = async (contactId: string, words: string) =>
+  (await api<WireMessage[]>('GET', `/chats/${encodeURIComponent(contactId)}/search?q=${encodeURIComponent(words)}`)).map(toMessage);
+
 /** Shows the message at once and sends it. If the connection is down, it goes out when it returns. */
-export function queueMessage(text: string, to: string) {
+export function queueMessage(to: string, kind: MessageKind, text: string) {
   const message: Message = {
     id: crypto.randomUUID(),
     seq: PENDING,
+    kind,
     text,
     createdAt: new Date(),
     uid: me,
-    displayName: '',
-    recipientUid: to,
-    participants: [me, to],
-    delivered: false,
-    read: false,
+    reactions: {},
     pending: true,
   };
-  live.set({ messages: [...(live.get().messages ?? []), message] });
+  changeChat(to, (chat) => ({ messages: [...chat.messages, message] }));
   return new Promise<void>((done, failed) => {
-    outbox.push({ message, done, failed });
+    outbox.push({ to, message, done, failed });
     sendOutbox();
   });
 }
@@ -370,12 +374,13 @@ async function sendOutbox() {
   sending = true;
   while (outbox.length) {
     const item = outbox[0];
-    const { id, recipientUid: to, text } = item.message;
+    const { to, message } = item;
+    const { id, kind, text } = message;
     try {
-      const saved = await api<WireMessage>('POST', '/messages', { id, to, text });
+      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text });
       if (outbox[0] !== item) continue;
       outbox.shift();
-      live.set({ messages: merge(live.get().messages ?? [], [toMessage(saved)]) });
+      changeChat(to, (chat) => ({ messages: merge(chat.messages, [toMessage(saved)]) }));
       item.done();
     } catch (error) {
       if (outbox[0] !== item) continue;
@@ -384,7 +389,7 @@ async function sendOutbox() {
         break;
       }
       outbox.shift();
-      live.set({ messages: live.get().messages?.filter((message) => message.id !== id) ?? null });
+      changeChat(to, (chat) => ({ messages: chat.messages.filter((other) => other.id !== id) }));
       item.failed(error);
     }
   }

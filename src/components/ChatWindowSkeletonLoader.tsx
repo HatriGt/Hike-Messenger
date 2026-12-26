@@ -1,11 +1,11 @@
 import React from 'react';
 
 const SkeletonLoader: React.FC = () => (
-  <div className="flex h-dvh items-center justify-center md:p-6" role="status" aria-label="Loading Hike">
-    <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl">
+  <div className="app-frame md:p-5" role="status" aria-label="Loading Hike">
+    <div className="flex h-full w-full max-w-[92rem] flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl">
       <div className="flex flex-1">
-        <div className="brand-sky flex w-full flex-col md:w-[25rem]">
-          <div className="h-[4.75rem] shrink-0" />
+        <div className="brand-sky flex w-full flex-col md:w-[26rem]">
+          <div className="h-[4.25rem] shrink-0" />
           <div className="flex-1 animate-pulse space-y-6 rounded-t-2xl bg-surface px-5 pt-6">
             {[0, 1, 2, 3].map((row) => (
               <div key={row} className="flex items-center gap-3">

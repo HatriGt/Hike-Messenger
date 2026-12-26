@@ -52,6 +52,16 @@
 
   body {
     @apply bg-canvas text-ink antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html,
+  body {
+    /* Pulling down in a chat must not reload the page. */
+    overscroll-behavior: none;
+  }
+  button,
+  label {
+    touch-action: manipulation;
   }
 
   ::selection {
@@ -112,49 +122,26 @@
 
   .dialog {
     @apply m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-surface p-6 text-ink shadow-2xl backdrop:bg-black/50;
+    overscroll-behavior: contain;
+  }
+
+  /* The whole app. Follows the visible part of the screen when a keyboard opens. */
+  .app-frame {
+    @apply fixed inset-x-0 flex justify-center;
+    top: var(--app-top, 0px);
+    height: calc(100dvh - var(--keyboard, 0px));
   }
 }
 
-@property --bubble {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #1a73e8;
-}
-
-/* Chat themes: one colour drives the sent bubbles and tints the background. */
-.chat-theme {
-  --bubble: #1a73e8;
-  transition: --bubble 500ms ease;
-}
-.chat-theme[data-theme='mint'] {
-  --bubble: #0b7a5c;
-}
-.chat-theme[data-theme='sunset'] {
-  --bubble: #c2410c;
-}
-.chat-theme[data-theme='grape'] {
-  --bubble: #7c3aed;
-}
-
-.chat-canvas {
-  background: color-mix(in srgb, var(--bubble) 9%, var(--canvas));
-}
+/* Little drawings on the sign-in page and the empty desktop screen. */
 .doodles::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: var(--doodle, var(--bubble));
+  background: var(--doodle, var(--accent));
   opacity: 0.07;
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M30 26c14 0 22 7 22 17s-8 17-22 17l-6 0-9 5 2-8c-5-3-8-8-8-14 0-10 7-17 21-17zM22 42h.1M30 42h.1M38 42h.1'/%3E%3Cpath d='M122 48c-16-11-12-25-4-25 4 0 4 5 4 5s0-5 4-5c8 0 12 14-4 25z'/%3E%3Cpath d='M184 40l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z'/%3E%3Ccircle cx='74' cy='110' r='15'/%3E%3Cpath d='M69 106v2M79 106v2M67 114q7 7 14 0'/%3E%3Cpath d='M142 100h26l-3 24h-20zM168 105q10 1 6 9-2 3-7 3M150 92q-3-4 0-8M159 92q-3-4 0-8'/%3E%3Cpath d='M26 152v28M26 152l18-5v27'/%3E%3Ccircle cx='20' cy='180' r='6'/%3E%3Ccircle cx='38' cy='174' r='6'/%3E%3Cpath d='M100 164l40 10-24 8-4 18zM140 174l-28 9'/%3E%3Cpath d='M190 160q-10 14 4 24 10 4 16-4-16 0-20-20z'/%3E%3C/svg%3E");
-}
-.dark .chat-canvas.doodles::before {
-  background: color-mix(in srgb, var(--bubble) 55%, white);
-  opacity: 0.06;
-}
-
-.my-bubble {
-  background: linear-gradient(165deg, var(--bubble), color-mix(in srgb, var(--bubble) 86%, black));
 }
 
 /* Movement. Everything settles with the same quick, soft curve. */
@@ -192,6 +179,36 @@
 .chat-enter {
   animation: fade-in 220ms ease-out;
 }
+@media (max-width: 639px) {
+  /* On phones a dialog is a sheet that comes up from the bottom, within reach of a thumb. */
+  .dialog:not(.dialog-full) {
+    width: 100%;
+    max-width: none;
+    max-height: min(88dvh, calc(100dvh - var(--keyboard, 0px) - 1rem));
+    margin: auto 0 var(--keyboard, 0px);
+    padding: 1.75rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+    border-radius: 1.5rem 1.5rem 0 0;
+  }
+  .dialog:not(.dialog-full)::before {
+    content: '';
+    position: absolute;
+    top: 0.6rem;
+    left: 50%;
+    width: 2.5rem;
+    height: 0.25rem;
+    translate: -50%;
+    border-radius: 1rem;
+    background: var(--line);
+  }
+  .dialog:not(.dialog-full)[open] {
+    animation: sheet-in 340ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
 @media (max-width: 767px) {
   .chat-enter,
   .list-enter {
@@ -221,35 +238,75 @@
   }
 }
 
-.nudge-button:not(:disabled) {
-  color: var(--bubble);
+/* The nudge: a finger pokes, and whoever is poked squashes and springs back. */
+.nudge [class^='nudge-'] {
+  transform-box: fill-box;
 }
 @keyframes poke {
-  30% {
-    transform: translateX(-9%);
-  }
-  55% {
-    transform: translateX(7%);
-  }
-}
-@keyframes poke-lines {
   0%,
-  35% {
-    opacity: 0;
+  100% {
+    transform: none;
   }
-  60% {
-    opacity: 1;
+  30% {
+    transform: translateX(-22%);
+  }
+  50% {
+    transform: translateX(5%);
   }
 }
-.nudge[data-play] .nudge-hand {
-  animation: poke 380ms ease-in-out 2;
+@keyframes squash {
+  0%,
+  42% {
+    transform: none;
+  }
+  56% {
+    transform: scale(0.84, 1.08);
+  }
+  74% {
+    transform: scale(1.06, 0.95);
+  }
 }
-.nudge[data-play] .nudge-lines {
-  animation: poke-lines 380ms ease-out 2;
+@keyframes burst {
+  0%,
+  44% {
+    transform: scale(0);
+  }
+  62% {
+    transform: scale(1.25);
+  }
 }
-.nudge-button:hover .nudge-hand,
-.nudge-button:active .nudge-hand {
-  animation: poke 380ms ease-in-out;
+.nudge[data-play] .nudge-hand,
+.nudge:hover .nudge-hand {
+  animation: poke 460ms ease-in-out 2;
+}
+.nudge[data-play] .nudge-blob,
+.nudge:hover .nudge-blob {
+  transform-origin: 100% 60%;
+  animation: squash 460ms ease-out 2;
+}
+.nudge[data-play] .nudge-burst,
+.nudge:hover .nudge-burst {
+  transform-origin: center;
+  animation: burst 460ms ease-out 2;
+}
+@keyframes poke-button {
+  40% {
+    transform: translateX(-3px) rotate(-6deg);
+  }
+  70% {
+    transform: translateX(3px);
+  }
+}
+button:active > .nudge-icon {
+  animation: poke-button 240ms ease-out;
+}
+
+/* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
+@media (pointer: coarse) {
+  [data-message] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
 }
 
 /* Home tabs sit side by side, so a swipe moves between them. */
@@ -271,25 +328,6 @@
   scrollbar-width: none;
 }
 
-/* Opens and closes at its natural height. */
-.collapse-row {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-  transition:
-    grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s 300ms;
-}
-.collapse-row[data-open='true'] {
-  grid-template-rows: 1fr;
-  visibility: visible;
-  transition: grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.collapse-row > * {
-  min-height: 0;
-  overflow: hidden;
-}
-
 .dialog[open] {
   animation: pop-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -300,6 +338,24 @@
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 320ms;
+}
+
+/* The drawing again, underneath, as a plain white shape. */
+.sticker-edge * {
+  fill: #fff !important;
+  stroke: #fff !important;
+  stroke-width: 12px !important;
+  stroke-linejoin: round;
+  opacity: 1 !important;
+}
+.sticker-edge [fill='none'] {
+  fill: none !important;
+}
+.sticker-edge [stroke='var(--limb)'] {
+  stroke-width: 20px !important;
+}
+.sticker-edge text {
+  stroke-width: 8px !important;
 }
 
 /* Stickers rest until they arrive or are hovered. */
@@ -446,6 +502,7 @@
 }
 
 .emoji-picker.epr-main {
+  --epr-emoji-size: 1.75rem;
   --epr-bg-color: var(--surface);
   --epr-category-label-bg-color: var(--surface);
   --epr-search-input-bg-color: var(--soft);
@@ -480,4 +537,21 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  /* This one is a clock: when it ends, the next story opens. */
+  .story-progress {
+    animation-duration: 5s !important;
+  }
+}
+
+.fade-in {
+  animation: fade-in 180ms ease-out;
+}
+@keyframes panel-in {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+.panel-in {
+  animation: panel-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }

@@ -1,30 +1,33 @@
 import type { FastifyInstance } from 'fastify';
 import { fail, type Context } from './app.ts';
-import { listMessages, markMessages, saveMessage } from './messages.ts';
+import { inTransaction } from './db.ts';
+import { chatIdFor, KINDS, listOlder, markSeen, openChat, saveMessage, searchChat, type Kind } from './messages.ts';
 import { findUser, toContact, type UserRow } from './users.ts';
 
-const PAGE = 500;
-const THEMES = ['sky', 'mint', 'sunset', 'grape'];
+export const THEMES = [
+  'sky', 'mint', 'sunset', 'grape', 'midnight', 'ocean', 'monsoon', 'love', 'arcade', 'forest', 'festive', 'snow',
+];
 const ID = { type: 'string', minLength: 1, maxLength: 128 };
-
-/** Same id for both people, whoever asks. */
-const roomIdFor = (a: string, b: string) => [a, b].sort().join('_');
+const SEQ = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 
 export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }: Context) {
   app.addHook('preHandler', requireUser);
 
-  app.get<{ Querystring: { before: number } }>(
-    '/api/messages',
+  app.get<{ Params: { contactId: string }; Querystring: { before: number } }>(
+    '/api/chats/:contactId/messages',
+    { schema: { querystring: { type: 'object', required: ['before'], properties: { before: SEQ } } } },
+    (request) => listOlder(db, chatIdFor(request.user.id, request.params.contactId), request.query.before)
+  );
+
+  app.get<{ Params: { contactId: string }; Querystring: { q: string } }>(
+    '/api/chats/:contactId/search',
     {
       schema: {
-        querystring: {
-          type: 'object',
-          required: ['before'],
-          properties: { before: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } },
-        },
+        querystring: { type: 'object', required: ['q'], properties: { q: { type: 'string', pattern: '\\S', maxLength: 100 } } },
       },
+      config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (r) => `search:${r.user.id}` } },
     },
-    (request) => listMessages(db, request.user.id, PAGE, request.query.before)
+    (request) => searchChat(db, chatIdFor(request.user.id, request.params.contactId), request.query.q.trim().replaceAll('\0', ''))
   );
 
   app.get<{ Querystring: { q: string } }>(
@@ -41,17 +44,18 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     }
   );
 
-  app.post<{ Body: { id: string; to: string; text: string } }>(
+  app.post<{ Body: { id: string; to: string; kind: Kind; text: string } }>(
     '/api/messages',
     {
       schema: {
         body: {
           type: 'object',
-          required: ['id', 'to', 'text'],
+          required: ['id', 'to'],
           properties: {
             id: { type: 'string', pattern: '^[A-Za-z0-9-]{20,64}$' },
             to: ID,
-            text: { type: 'string', pattern: '\\S', maxLength: 2000 },
+            kind: { enum: KINDS, default: 'text' },
+            text: { type: 'string', maxLength: 2000, default: '' },
           },
         },
       },
@@ -61,42 +65,39 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     },
     async (request, reply) => {
       const me = request.user.id;
-      const { id, to, text } = request.body;
-      if (to === me) return fail(reply, 400, 'invalid');
+      const { id, to, kind } = request.body;
+      // Postgres can't store this character.
+      const text = kind === 'nudge' ? '' : request.body.text.replaceAll('\0', '');
+      const fine = { text: /\S/, sticker: /^[a-z0-9-]{1,40}$/, nudge: /^$/ }[kind].test(text);
+      if (to === me || !fine) return fail(reply, 400, 'invalid');
       const { rows } = await db.query<UserRow>('select * from users where id = $1', [to]);
       if (!rows[0]) return fail(reply, 404, 'no-such-user');
-      // Postgres can't store this character.
-      const saved = await saveMessage(db, id, me, to, text.replaceAll('\0', ''));
+      const saved = await saveMessage(db, { id, from: me, to, kind, text });
       if (!saved) return fail(reply, 409, 'invalid');
-      if (saved.isNew) {
+      if (saved.firstInChat) {
         // They may not know each other yet.
         hub.send([to], { type: 'contact', contact: toContact(request.user) });
         hub.send([me], { type: 'contact', contact: toContact(rows[0]) });
-        hub.send([me, to], { type: 'message', message: saved.message });
       }
+      if (saved.isNew) hub.send([me, to], { type: 'message', between: [me, to], message: saved.message });
       return saved.message;
     }
   );
 
-  app.post<{ Body: { ids: string[]; read: boolean } }>(
-    '/api/messages/mark',
+  /** Says that everything up to a message has arrived, or has been read. */
+  app.post<{ Params: { contactId: string }; Body: { seq: number; read: boolean } }>(
+    '/api/chats/:contactId/seen',
     {
       schema: {
-        body: {
-          type: 'object',
-          required: ['ids', 'read'],
-          properties: { ids: { type: 'array', items: ID, maxItems: 500 }, read: { type: 'boolean' } },
-        },
+        body: { type: 'object', required: ['seq', 'read'], properties: { seq: SEQ, read: { type: 'boolean' } } },
       },
     },
     async (request, reply) => {
       const me = request.user.id;
-      const { ids, read } = request.body;
-      const changed = await markMessages(db, me, ids, read);
-      const bySender = Map.groupBy(changed, (row) => row.sender_id);
-      bySender.forEach((rows, sender) =>
-        hub.send([sender, me], { type: 'marked', ids: rows.map((row) => row.id), read })
-      );
+      const between = [me, request.params.contactId];
+      const { seq, read } = request.body;
+      const moved = await markSeen(db, chatIdFor(between[0], between[1]), me, seq, read);
+      if (moved) hub.send(between, { type: 'seen', between, by: me, ...moved });
       return reply.code(204).send();
     }
   );
@@ -116,8 +117,12 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       const me = request.user.id;
       const { id } = request.params;
       const { emoji } = request.body;
-      const { rows } = await db.query<{ sender_id: string; recipient_id: string }>(
-        'select sender_id, recipient_id from messages where id = $1 and $2 in (sender_id, recipient_id)',
+      const { rows } = await db.query<{ between: string[] }>(
+        `select array_agg(them.user_id) as between
+         from messages m
+           join chat_members mine on mine.chat_id = m.chat_id and mine.user_id = $2
+           join chat_members them on them.chat_id = m.chat_id
+         where m.id = $1 group by m.id`,
         [id, me]
       );
       if (!rows[0]) return fail(reply, 404, 'not-found');
@@ -128,14 +133,8 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
           [id, me, emoji]
         );
       } else await db.query('delete from reactions where message_id = $1 and user_id = $2', [id, me]);
-      const { sender_id, recipient_id } = rows[0];
-      hub.send([sender_id, recipient_id], {
-        type: 'reaction',
-        room: roomIdFor(sender_id, recipient_id),
-        messageId: id,
-        userId: me,
-        emoji,
-      });
+      const { between } = rows[0];
+      hub.send(between, { type: 'reaction', between, messageId: id, by: me, emoji });
       return reply.code(204).send();
     }
   );
@@ -149,14 +148,13 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       const me = request.user.id;
       const { contactId } = request.params;
       const { theme } = request.body;
-      const room = roomIdFor(me, contactId);
-      const { rowCount } = await db.query(
-        `insert into rooms (id, user_a, user_b, theme) select $1, $2, id, $4 from users where id = $3 and id <> $2
-         on conflict (id) do update set theme = excluded.theme`,
-        [room, me, contactId, theme]
-      );
+      const { rowCount } = await db.query('select 1 from users where id = $1 and id <> $2', [contactId, me]);
       if (!rowCount) return fail(reply, 404, 'no-such-user');
-      hub.send([me, contactId], { type: 'theme', room, theme });
+      await inTransaction(db, async (client) => {
+        const chat = await openChat(client, me, contactId);
+        await client.query('update chats set theme = $2 where id = $1', [chat.id, theme]);
+      });
+      hub.send([me, contactId], { type: 'theme', between: [me, contactId], theme });
       return reply.code(204).send();
     }
   );

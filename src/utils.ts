@@ -1,7 +1,5 @@
-import { stickerIn } from './stickers';
+import { labelOf } from './stickers';
 import type { Contact, Message } from './types';
-
-export const NUDGE = ':nudge:';
 
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u;
 
@@ -9,16 +7,10 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoj
 export const isOnlyEmojis = (text: string) =>
   text.trim().length > 0 && text.length <= 24 && EMOJI_ONLY.test(text);
 
-export const previewText = (message: Message, myUid: string) => {
-  const mine = message.uid === myUid;
-  if (message.text === NUDGE) return mine ? 'You sent a nudge' : 'Nudged you';
-  const sticker = stickerIn(message.text);
-  return sticker ? `${sticker.label} (sticker)` : message.text;
+export const previewText = ({ kind, text, uid }: Message, myUid: string) => {
+  if (kind === 'nudge') return uid === myUid ? 'You sent a nudge' : 'Nudged you';
+  return kind === 'sticker' ? `${labelOf(text)} (sticker)` : text;
 };
-
-/** What chat search looks through. Nudges have no words to find. */
-export const searchableText = (text: string) =>
-  text === NUDGE ? '' : (stickerIn(text)?.label ?? text).toLowerCase();
 
 export const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -69,5 +61,3 @@ export const formatPresence = (contact: Contact, now: Date) => {
   if (daysAgo(contact.lastSeen, now) <= 0) return `Last seen at ${formatTime(contact.lastSeen)}`;
   return `Last seen ${formatDay(contact.lastSeen, now).replace('Yesterday', 'yesterday')}`;
 };
-
-export const roomIdFor = (a: string, b: string) => [a, b].sort().join('_');

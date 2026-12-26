@@ -1,0 +1,187 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Keyboard, SendHorizontal, Smile, Sticker as StickerIcon, WifiOff } from 'lucide-react';
+import { useBack } from '../hooks/useBack';
+import { rememberSticker } from '../hooks/usePacks';
+import { sendSticker, sendText, setTyping } from '../services/chat';
+import type { StickerId } from '../stickers';
+import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
+import { NudgeIcon } from './Nudge';
+
+/** Unsent text per chat, kept while the app is open. */
+const drafts = new Map<string, string>();
+
+interface ComposerProps {
+  myUid: string;
+  contactId: string;
+  contactName: string;
+  online: boolean;
+  dark: boolean;
+  error: string;
+  onError: (message: string) => void;
+  onNudge: () => void;
+}
+
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
+
+/** The message box. Its round button nudges while the box is empty, and sends once there is something to send. */
+const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge }) => {
+  const draftKey = `${myUid}_${contactId}`;
+  const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
+  const [panel, setPanel] = useState<PanelTab | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const typingSentAt = useRef(0);
+  const sentAt = useRef(0);
+  const ready = !!text.trim();
+
+  const closePanel = useCallback(() => setPanel(null), []);
+  useBack(!!panel, closePanel);
+  useEffect(() => {
+    if (!panel) return;
+    const escape = (e: KeyboardEvent) => e.key === 'Escape' && closePanel();
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [panel, closePanel]);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 132)}px`;
+    input.style.overflowY = input.scrollHeight > 132 ? 'auto' : 'hidden';
+  }, [text]);
+
+  const stopTyping = useCallback(() => {
+    if (!typingSentAt.current) return;
+    typingSentAt.current = 0;
+    setTyping(contactId, false);
+  }, [contactId]);
+  useEffect(() => stopTyping, [stopTyping]);
+
+  const updateText = (value: string) => {
+    setText(value);
+    drafts.set(draftKey, value);
+    if (!value.trim()) stopTyping();
+    else if (Date.now() - typingSentAt.current > 3000) {
+      typingSentAt.current = Date.now();
+      setTyping(contactId, true);
+    }
+  };
+
+  const handleSend = async () => {
+    const body = text.trim();
+    if (!body || !online) return;
+    sentAt.current = Date.now();
+    updateText('');
+    onError('');
+    try {
+      await sendText(contactId, body);
+    } catch (e) {
+      console.error('Could not send message:', e);
+      onError('Your message wasn’t sent. Try again.');
+      // Put the text back, unless they have started typing something new.
+      setText((current) => current || body);
+      if (!drafts.get(draftKey)) drafts.set(draftKey, body);
+    }
+  };
+
+  const handleSticker = (id: StickerId) => {
+    if (!online) return;
+    onError('');
+    rememberSticker(id);
+    sendSticker(contactId, id).catch(() => onError('Your sticker wasn’t sent. Try again.'));
+  };
+
+  const addEmoji = (emoji: string) => {
+    const input = inputRef.current;
+    const at = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? at;
+    updateText(text.slice(0, at) + emoji + text.slice(end));
+    requestAnimationFrame(() => input?.setSelectionRange(at + emoji.length, at + emoji.length));
+  };
+
+  const toggle = (tab: PanelTab) => {
+    if (panel === tab) {
+      setPanel(null);
+      inputRef.current?.focus();
+      return;
+    }
+    // The panel takes the keyboard's place.
+    if (isTouch()) inputRef.current?.blur();
+    setPanel(tab);
+  };
+  const toggleButton = (tab: PanelTab, Icon: typeof Smile, label: string) => (
+    <button
+      type="button"
+      className="icon-button aria-expanded:text-link"
+      onClick={() => toggle(tab)}
+      aria-expanded={panel === tab}
+      aria-label={panel === tab ? 'Back to typing' : label}
+      title={panel === tab ? 'Back to typing' : label}
+    >
+      {panel === tab ? <Keyboard size={22} /> : <Icon size={22} />}
+    </button>
+  );
+
+  return (
+    <footer ref={rootRef} className="relative z-[6] shrink-0">
+      {(!online || error) && (
+        <p role={online ? 'alert' : 'status'} className="pb-2 text-center text-sm font-medium text-danger">
+          <span className="pop-in inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 shadow-card">
+            {!online && <WifiOff size={16} />}
+            {online ? error : 'No connection. Reconnecting…'}
+          </span>
+        </p>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSend();
+        }}
+        className={`flex items-end gap-2 px-2.5 pt-1 md:px-5 ${panel ? 'pb-2.5' : 'pb-[max(0.625rem,env(safe-area-inset-bottom))] md:pb-4'}`}
+      >
+        <div className="flex min-h-[3.125rem] min-w-0 flex-1 items-end rounded-[1.5625rem] bg-surface p-[0.1875rem] shadow-card ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-[var(--bubble)]">
+          {toggleButton('emoji', Smile, 'Add emoji')}
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={text}
+            maxLength={2000}
+            enterKeyHint="send"
+            onChange={(e) => updateText(e.target.value)}
+            onFocus={() => isTouch() && closePanel()}
+            onBlur={stopTyping}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder="Message"
+            aria-label={`Message ${contactName}`}
+            className="block min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none placeholder:text-muted"
+          />
+          {toggleButton('stickers', StickerIcon, 'Send a sticker')}
+        </div>
+        <button
+          type={ready ? 'submit' : 'button'}
+          // Keeps the keyboard open while sending.
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => {
+            // A second quick tap on "send" isn't meant as a nudge.
+            if (!ready && Date.now() - sentAt.current > 600) onNudge();
+          }}
+          className="my-bubble flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white shadow-card transition duration-200 ease-out-expo hover:brightness-110 active:scale-90 disabled:opacity-60"
+          disabled={!online}
+          aria-label={ready ? 'Send message' : 'Send a nudge'}
+          title={ready ? 'Send message' : 'Send a nudge'}
+        >
+          {ready ? <SendHorizontal key="send" size={22} className="pop-in" /> : <NudgeIcon size={27} />}
+        </button>
+      </form>
+      {panel && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onTab={setPanel} />}
+    </footer>
+  );
+};
+
+export default Composer;

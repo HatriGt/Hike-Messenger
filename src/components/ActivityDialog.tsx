@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useNow } from '../hooks/useNow';
 import { loadActivity } from '../services/timeline';
 import type { Activity } from '../types';
 import { formatListTime } from '../utils';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
 
-const ActivityDialog: React.FC<{ now: Date; onClose: () => void }> = ({ now, onClose }) => {
+const ActivityDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const now = useNow();
   const [items, setItems] = useState<Activity[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {

@@ -1,31 +1,36 @@
-import React, { useLayoutEffect, useRef } from 'react';
-import type { Conversation, Room } from '../types';
-import { formatListTime, isActive, motionOk, previewText, roomIdFor } from '../utils';
+import React, { memo, useLayoutEffect, useRef } from 'react';
 import { useIsTyping } from '../hooks/useLive';
+import { useNow } from '../hooks/useNow';
+import { contactIn, statusOf, unreadIn } from '../services/chat';
+import { live } from '../services/live';
+import type { Chat, Contact } from '../types';
+import { formatListTime, isActive, motionOk, previewText } from '../utils';
 import Avatar from './Avatar';
 import MessageStatus from './MessageStatus';
 import Sticker from './Sticker';
 
 interface ChatListProps {
   myUid: string;
-  conversations: Conversation[] | null;
-  rooms: Record<string, Room>;
   selectedId: string | null;
-  now: Date;
   search: string;
   onSelect: (id: string) => void;
   onNewChat: () => void;
 }
 
-const Row: React.FC<{
-  conversation: Conversation;
+interface RowProps {
+  contact: Contact;
+  chat: Chat;
   myUid: string;
-  typingAt?: number;
   selected: boolean;
-  now: Date;
   onSelect: (id: string) => void;
-}> = ({ conversation: { contact, last, unread }, myUid, typingAt, selected, now, onSelect }) => {
-  const typing = useIsTyping(typingAt);
+}
+
+/** Only redraws when its own chat or person changes. */
+const Row = memo<RowProps>(({ contact, chat, myUid, selected, onSelect }) => {
+  const now = useNow();
+  const typing = useIsTyping(chat.typingAt);
+  const last = chat.messages[chat.messages.length - 1];
+  const unread = unreadIn(chat);
   return (
     <li data-row={contact.id}>
       <button
@@ -38,7 +43,7 @@ const Row: React.FC<{
       >
         <Avatar name={contact.displayName} photoURL={contact.photoURL} active={isActive(contact, now)} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium leading-6">{contact.displayName}</span>
+          <span className={`block truncate leading-6 ${unread ? 'font-semibold' : 'font-medium'}`}>{contact.displayName}</span>
           <span className={`block truncate text-[0.9375rem] leading-6 ${typing ? 'text-link' : unread ? 'text-ink' : 'text-muted'}`}>
             {typing ? 'Typing…' : last ? previewText(last, myUid) : 'Say hello'}
           </span>
@@ -51,22 +56,33 @@ const Row: React.FC<{
               <span className="sr-only"> unread</span>
             </span>
           ) : (
-            last?.uid === myUid && <MessageStatus message={last} className="h-6" />
+            last?.uid === myUid && <MessageStatus status={statusOf(last, chat)} className="h-6" />
           )}
         </span>
       </button>
     </li>
   );
-};
+});
 
-const ChatList: React.FC<ChatListProps> = ({ myUid, conversations, rooms, selectedId, now, search, onSelect, onNewChat }) => {
+const lastAt = (chat: Chat) => chat.messages[chat.messages.length - 1]?.createdAt.getTime() ?? 0;
+
+const ChatList: React.FC<ChatListProps> = ({ myUid, selectedId, search, onSelect, onNewChat }) => {
+  const chats = live.use((state) => state.chats);
+  const contacts = live.use((state) => state.contacts);
+  const found = live.use((state) => state.found);
   const term = search.trim().toLowerCase();
-  const visible = conversations?.filter((c) => c.contact.displayName.toLowerCase().includes(term));
+  const visible =
+    chats &&
+    Object.entries(chats)
+      .filter(([id, chat]) => chat.messages.length > 0 || id === selectedId)
+      .map(([id, chat]) => ({ chat, contact: contactIn({ contacts, found }, id) }))
+      .filter(({ contact }) => `${contact.displayName} ${contact.username}`.toLowerCase().includes(term))
+      .sort((a, b) => lastAt(b.chat) - lastAt(a.chat));
 
   // Rows glide to their new place when a chat moves to the top.
   const listRef = useRef<HTMLUListElement>(null);
   const tops = useRef(new Map<string, number>());
-  const order = visible?.map((c) => c.contact.id).join();
+  const order = visible?.map(({ contact }) => contact.id).join();
   useLayoutEffect(() => {
     if (!listRef.current?.offsetParent) return;
     const next = new Map<string, number>();
@@ -101,16 +117,8 @@ const ChatList: React.FC<ChatListProps> = ({ myUid, conversations, rooms, select
   if (visible.length > 0) {
     return (
       <ul ref={listRef} className="relative py-1.5">
-        {visible.map((conversation) => (
-          <Row
-            key={conversation.contact.id}
-            conversation={conversation}
-            myUid={myUid}
-            typingAt={rooms[roomIdFor(myUid, conversation.contact.id)]?.typing[conversation.contact.id]}
-            selected={conversation.contact.id === selectedId}
-            now={now}
-            onSelect={onSelect}
-          />
+        {visible.map(({ contact, chat }) => (
+          <Row key={contact.id} contact={contact} chat={chat} myUid={myUid} selected={contact.id === selectedId} onSelect={onSelect} />
         ))}
       </ul>
     );
@@ -132,4 +140,4 @@ const ChatList: React.FC<ChatListProps> = ({ myUid, conversations, rooms, select
   );
 };
 
-export default ChatList;
+export default memo(ChatList);

@@ -1,41 +1,23 @@
-import React, { useRef, useState } from 'react';
-import { Check, CircleCheck, Plus } from 'lucide-react';
+import React, { memo, useState } from 'react';
+import { Check, Plus } from 'lucide-react';
 import { usePacks } from '../hooks/usePacks';
 import { labelOf, PACKS, type Pack, type StickerId } from '../stickers';
-import { motionOk } from '../utils';
 import Dialog from './Dialog';
 import Sticker from './Sticker';
 
-const BANNERS: { pack: string; title: string; line: string; pair: [StickerId, StickerId]; sky: string }[] = [
-  { pack: 'love', title: 'Love Life', line: 'Say it with a muah', pair: ['kiss', 'hug'], sky: 'linear-gradient(115deg, #d81be0, #7a4cf0 55%, #3f8fe6)' },
-  { pack: 'campus', title: 'Campus Gang', line: 'Bunk today, notes tomorrow', pair: ['bunk', 'notes'], sky: 'linear-gradient(115deg, #e8490f, #d9266b 60%, #8b2fc9)' },
-  { pack: 'moods', title: 'Big Moods', line: 'When words fall short', pair: ['lol', 'angry'], sky: 'linear-gradient(115deg, #0a62d6, #1487c9 55%, #0c8a72)' },
-];
+/** The big card on top: the festivals pack, while its season lasts. */
+const HERO = PACKS[0];
 
-const findPack = (id: string) => PACKS.find((pack) => pack.id === id)!;
-
-const AddButton: React.FC<{ pack: Pack; className?: string }> = ({ pack, className = '' }) => {
-  const { added, toggle } = usePacks();
-  const has = added.includes(pack.id);
-  return (
-    <button
-      type="button"
-      onClick={() => toggle(pack.id)}
-      aria-label={has ? `Remove ${pack.name}` : `Add ${pack.name}`}
-      className={`${has ? 'quiet-button' : 'primary-button'} min-h-11 gap-1.5 px-5 ${className}`}
-    >
-      {has ? <Check size={18} /> : <Plus size={18} />}
-      {has ? 'Added' : 'Add'}
-    </button>
-  );
-};
+const skyOf = ({ sky: [from, to] }: Pack) => `radial-gradient(circle at 80% 15%, rgb(255 255 255 / .22), transparent 45%), linear-gradient(150deg, ${from}, ${to})`;
 
 const PackDialog: React.FC<{ pack: Pack; onClose: () => void }> = ({ pack, onClose }) => {
-  const [playing, setPlaying] = useState<StickerId | null>(null);
+  const { added, toggle } = usePacks();
+  const [playing, setPlaying] = useState<StickerId | null>(pack.cover);
+  const has = added.includes(pack.id);
   return (
     <Dialog title={pack.name} onClose={onClose}>
-      <p className="-mt-3 mb-3 text-muted">{pack.about}</p>
-      <div className="grid grid-cols-3 gap-1">
+      <p className="-mt-3 mb-4 text-muted">{pack.about}</p>
+      <div className="grid grid-cols-3 gap-1 rounded-3xl p-2" style={{ background: skyOf(pack) }}>
         {pack.stickers.map((id) => (
           <button
             key={id}
@@ -45,133 +27,109 @@ const PackDialog: React.FC<{ pack: Pack; onClose: () => void }> = ({ pack, onClo
               requestAnimationFrame(() => setPlaying(id));
             }}
             aria-label={`Preview ${labelOf(id)}`}
-            className="sticker-button rounded-2xl p-1 transition-colors hover:bg-soft"
+            className="sticker-button rounded-2xl transition duration-200 ease-out-expo active:scale-90"
           >
             <Sticker id={id} play={playing === id} className="w-full" />
           </button>
         ))}
       </div>
-      <AddButton pack={pack} className="mt-5 w-full" />
+      <p className="mt-3 text-center text-sm text-muted">Tap a sticker to see it move</p>
+      <button type="button" onClick={() => toggle(pack.id)} className={`${has ? 'quiet-button' : 'primary-button'} mt-3 w-full gap-2`}>
+        {has ? 'Remove from my stickers' : 'Add to my stickers'}
+      </button>
     </Dialog>
   );
 };
 
-export const MyPacks: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <Dialog title="Your sticker packs" onClose={onClose}>
-    <p className="-mt-3 mb-3 text-muted">Added packs show up when you send a sticker.</p>
-    <ul>
-      {PACKS.map((pack) => (
-        <li key={pack.id} className="flex items-center gap-3 py-2">
-          <Sticker id={pack.cover} bare className="h-14 w-14 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{pack.name}</span>
-            <span className="block text-sm text-muted">{pack.stickers.length} stickers</span>
-          </span>
-          <AddButton pack={pack} />
-        </li>
-      ))}
-    </ul>
-  </Dialog>
-);
-
-const Shelf: React.FC<{ title: string; packs: Pack[]; onOpen: (pack: Pack) => void }> = ({ title, packs, onOpen }) => {
-  const { added } = usePacks();
+/** One tap adds the pack. A tap anywhere else shows what's in it. */
+const Tile: React.FC<{ pack: Pack; onOpen: (pack: Pack) => void }> = ({ pack, onOpen }) => {
+  const { added, toggle } = usePacks();
+  const has = added.includes(pack.id);
   return (
-    <section aria-label={title} className="pt-7">
-      <h2 className="px-5 font-medium">{title}</h2>
-      <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 pb-4 pt-3">
-        {packs.map((pack) => (
-          <button
-            key={pack.id}
-            type="button"
-            onClick={() => onOpen(pack)}
-            className="sticker-button w-[8.25rem] shrink-0 rounded-lg bg-surface px-2 pb-3 pt-2 text-center shadow-card transition duration-200 ease-out-expo hover:-translate-y-0.5 active:scale-95 dark:bg-soft"
-          >
-            <Sticker id={pack.cover} className="mx-auto h-28 w-28" />
-            <span className="mt-1 block truncate text-sm font-medium">{pack.name}</span>
-            <span className="flex items-center justify-center gap-1 text-[0.8125rem] text-muted">
-              {added.includes(pack.id) ? (
-                <>
-                  <CircleCheck size={15} className="fill-[#3fae2a] text-white" /> Added
-                </>
-              ) : (
-                `${pack.stickers.length} stickers`
-              )}
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
+    <li className="sticker-button relative overflow-hidden rounded-3xl text-white shadow-card transition duration-200 ease-out-expo active:scale-[0.97]" style={{ background: skyOf(pack) }}>
+      <button type="button" onClick={() => onOpen(pack)} className="block w-full rounded-3xl px-4 pb-3.5 pt-11 text-left outline-white -outline-offset-4">
+        <Sticker id={pack.cover} bare className="mx-auto h-28 w-32" />
+        <span className="mt-2 block truncate text-lg font-semibold leading-tight">{pack.name}</span>
+        <span className="mt-0.5 block text-balance text-sm leading-snug">{pack.about}</span>
+      </button>
+      {pack.isNew && <span className="absolute left-3 top-3 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-[#14181f]">New</span>}
+      <button
+        type="button"
+        onClick={() => toggle(pack.id)}
+        aria-label={has ? `Remove ${pack.name}` : `Add ${pack.name}`}
+        className={`absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full transition duration-200 ease-out-expo active:scale-90 ${has ? 'bg-black/30' : 'bg-white text-[#14181f]'}`}
+      >
+        {has ? <Check key="has" size={20} strokeWidth={3} className="pop-in" /> : <Plus size={22} strokeWidth={2.75} />}
+      </button>
+    </li>
   );
 };
 
 const StickerShop: React.FC<{ search: string }> = ({ search }) => {
+  const { added } = usePacks();
   const [open, setOpen] = useState<Pack | null>(null);
-  const [slide, setSlide] = useState(0);
-  const slides = useRef<HTMLDivElement>(null);
   const term = search.trim().toLowerCase();
-
-  if (term) {
-    const packs = PACKS.filter(
-      (pack) => pack.name.toLowerCase().includes(term) || pack.stickers.some((id) => labelOf(id).toLowerCase().includes(term))
-    );
-    return (
-      <>
-        {packs.length ? (
-          <Shelf title={`Packs with “${search.trim()}”`} packs={packs} onOpen={setOpen} />
-        ) : (
-          <p className="p-10 text-center text-muted">No stickers match “{search.trim()}”</p>
-        )}
-        {open && <PackDialog pack={open} onClose={() => setOpen(null)} />}
-      </>
-    );
-  }
+  const matches = PACKS.filter(
+    (pack) => !term || pack.name.toLowerCase().includes(term) || pack.stickers.some((id) => labelOf(id).toLowerCase().includes(term))
+  );
+  const mine = added.flatMap((id) => PACKS.filter((pack) => pack.id === id));
 
   return (
-    <div className="pb-6">
-      <div
-        ref={slides}
-        onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
-        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-      >
-        {BANNERS.map(({ pack, title, line, pair, sky }) => (
-          <div key={pack} className="w-full shrink-0 snap-center p-2.5">
-            <button
-              type="button"
-              onClick={() => setOpen(findPack(pack))}
-              style={{ background: sky }}
-              className="sticker-button relative flex h-40 w-full items-center overflow-hidden rounded-lg px-5 text-left text-white"
-            >
-              <span aria-hidden className="absolute -bottom-10 -right-6 h-32 w-56 rounded-full bg-white/20" />
-              <span className="relative z-[1] w-36">
-                <span className="block text-3xl font-bold leading-[1.05] tracking-tight">{title}</span>
-                <span className="mt-1.5 block text-sm leading-snug">{line}</span>
-              </span>
-              <Sticker id={pair[0]} bare play className="absolute bottom-1 right-24 h-32 w-32" />
-              <Sticker id={pair[1]} bare play className="absolute bottom-0 right-0 h-32 w-32" />
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="flex justify-center">
-        {BANNERS.map(({ pack, title }, i) => (
+    <div className="px-4 pb-8 pt-4">
+      {!term && (
+        <>
           <button
-            key={pack}
             type="button"
-            aria-label={`Show ${title}`}
-            aria-current={slide === i || undefined}
-            onClick={() => slides.current?.scrollTo({ left: i * slides.current.clientWidth, behavior: motionOk() ? 'smooth' : 'auto' })}
-            className="group p-2"
+            onClick={() => setOpen(HERO)}
+            style={{ background: skyOf(HERO) }}
+            className="sticker-button relative block h-48 w-full overflow-hidden rounded-3xl p-5 text-left text-white shadow-card transition duration-200 ease-out-expo active:scale-[0.98]"
           >
-            <span className="block h-1.5 w-1.5 rounded-full bg-muted opacity-40 transition group-aria-[current]:scale-125 group-aria-[current]:opacity-100" />
+            <Sticker id="kite" bare className="absolute right-[6.25rem] top-1 h-[5.5rem] w-[5.5rem]" />
+            <Sticker id="xmas" bare className="absolute bottom-1 right-[5.75rem] h-[6.5rem] w-[6.5rem]" />
+            <Sticker id="newyear" bare play className="absolute bottom-6 right-0 h-32 w-32" />
+            <span className="relative flex h-full max-w-[46%] flex-col">
+              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Festive season is here</span>
+              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See Utsav</span>
+            </span>
           </button>
-        ))}
-      </div>
-      <Shelf title="New Packs" packs={PACKS.filter((pack) => pack.isNew)} onOpen={setOpen} />
-      <Shelf title="Hike Classics" packs={PACKS.filter((pack) => !pack.isNew)} onOpen={setOpen} />
+
+          <section aria-label="My stickers" className="pt-6">
+            <h2 className="text-lg font-semibold">My stickers</h2>
+            {mine.length ? (
+              <ul className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 pt-2">
+                {mine.map((pack) => (
+                  <li key={pack.id}>
+                    <button type="button" onClick={() => setOpen(pack)} className="sticker-button w-[4.75rem] text-center text-xs font-medium transition duration-200 ease-out-expo active:scale-90">
+                      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-soft">
+                        <Sticker id={pack.cover} bare className="h-14 w-14" />
+                      </span>
+                      <span className="mt-1.5 block truncate px-0.5">{pack.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="pt-1 text-muted">Add a pack below and it shows up in your chats.</p>
+            )}
+          </section>
+        </>
+      )}
+
+      {matches.length ? (
+        <section aria-label="Sticker packs" className={term ? '' : 'pt-6'}>
+          <h2 className="text-lg font-semibold">{term ? `Packs with “${search.trim()}”` : 'All packs'}</h2>
+          <ul className="grid grid-cols-2 gap-3 pt-3">
+            {matches.map((pack) => (
+              <Tile key={pack.id} pack={pack} onOpen={setOpen} />
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="p-10 text-center text-muted">No stickers match “{search.trim()}”</p>
+      )}
       {open && <PackDialog pack={open} onClose={() => setOpen(null)} />}
     </div>
   );
 };
 
-export default StickerShop;
+export default memo(StickerShop);

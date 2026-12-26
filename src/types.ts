@@ -1,3 +1,5 @@
+import type { ThemeName } from './themes';
+
 /** Someone you chat with. */
 export interface Contact {
   id: string;
@@ -7,50 +9,59 @@ export interface Contact {
   lastSeen: Date | null;
 }
 
+export type MessageKind = 'text' | 'sticker' | 'nudge';
+
 export interface Message {
   id: string;
   /** The server's order. */
   seq: number;
+  kind: MessageKind;
+  /** The words, or a sticker's id. Empty for a nudge. */
   text: string;
   createdAt: Date;
   uid: string;
-  displayName: string;
-  recipientUid: string;
-  participants: string[];
-  delivered: boolean;
-  read: boolean;
+  /** Emoji by person. */
+  reactions: Record<string, string>;
   /** Written locally but not confirmed by the server yet. */
   pending: boolean;
 }
 
-export type ThemeName = 'sky' | 'mint' | 'sunset' | 'grape';
-
-/** Shared per-chat state: typing, reactions and theme. */
-export interface Room {
-  typing: Record<string, number>;
-  reactions: Record<string, Record<string, string>>;
+/** One conversation. Everything up to a `seq` position counts as delivered or read. */
+export interface Chat {
+  /** The newest messages, oldest first. */
+  messages: Message[];
+  hasOlder: boolean;
   theme: ThemeName;
+  myRead: number;
+  /** How far the other person's messages from me have got. */
+  delivered: number;
+  read: number;
+  /** When the other person last typed something. */
+  typingAt: number;
 }
 
-export interface Conversation {
-  contact: Contact;
-  last: Message | null;
-  unread: number;
-}
+export type Status = 'pending' | 'sent' | 'delivered' | 'read';
 
-type Author = Pick<Contact, 'id' | 'displayName' | 'photoURL'>;
+export type Author = Pick<Contact, 'id' | 'displayName' | 'photoURL'>;
+
+export type StoryStyle = 'sky' | 'candy' | 'sunset' | 'mint' | 'night' | 'gold';
 
 export interface Post {
   id: string;
   seq: number;
   story: boolean;
   text: string;
+  /** The background of a story made of words. */
+  style: StoryStyle | '';
   photo: boolean;
   at: Date;
   author: Author;
   likes: number;
   liked: boolean;
   comments: number;
+  /** For stories: whether I have seen it, and how many people have seen mine. */
+  seen: boolean;
+  views: number;
 }
 
 export interface Comment {

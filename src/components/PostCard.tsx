@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useState } from 'react';
 import { Heart, MessageCircle, SendHorizontal, Trash2, Users } from 'lucide-react';
+import { useNow } from '../hooks/useNow';
 import { addComment, loadComments, photoOf, removeComment, removePost, setLiked } from '../services/timeline';
 import type { Comment, Post } from '../types';
 import { formatListTime } from '../utils';
@@ -24,8 +25,6 @@ const Rich: React.FC<{ text: string }> = ({ text }) => (
     )}
   </>
 );
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const Comments: React.FC<{ post: Post; myUid: string; now: Date; onError: (message: string) => void }> = ({ post, myUid, now, onError }) => {
   const [comments, setComments] = useState<Comment[] | null>(null);
@@ -100,7 +99,11 @@ const Comments: React.FC<{ post: Post; myUid: string; now: Date; onError: (messa
   );
 };
 
-const PostCard: React.FC<{ post: Post; myUid: string; now: Date }> = ({ post, myUid, now }) => {
+const ACTION =
+  'inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[0.9375rem] font-medium tabular-nums text-muted transition duration-200 ease-out-expo hover:bg-soft active:scale-95';
+
+const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
+  const now = useNow();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
@@ -145,24 +148,21 @@ const PostCard: React.FC<{ post: Post; myUid: string; now: Date }> = ({ post, my
       {post.photo && (
         <img src={photoOf(post)} alt={`Photo from ${post.author.displayName}`} loading="lazy" className="mt-3 max-h-[30rem] min-h-32 w-full bg-soft object-cover" />
       )}
-      <div className="flex items-center gap-1 px-2 pt-1.5">
+      <div className="flex items-center gap-1 px-2.5 pt-1.5">
         <button
           type="button"
-          className={`icon-button ${post.liked ? 'text-[#e0245e] hover:text-[#e0245e]' : 'text-ink'}`}
+          className={`${ACTION} ${post.liked ? 'text-[#d61f55] dark:text-[#ff6b92]' : ''}`}
           aria-pressed={post.liked}
-          aria-label="Like"
-          title="Like"
+          aria-label={`Like, ${post.likes} so far`}
           onClick={() => setLiked(post.id, !post.liked).catch(() => setError('Your like wasn’t saved. Try again.'))}
         >
-          <Heart key={String(post.liked)} size={24} className={post.liked ? 'pop-in fill-current' : ''} />
+          <Heart key={String(post.liked)} size={22} className={post.liked ? 'pop-in fill-current' : ''} />
+          {post.likes || 'Like'}
         </button>
-        <button type="button" className="icon-button text-ink" aria-expanded={open} aria-label="Comments" title="Comments" onClick={() => setOpen(!open)}>
-          <MessageCircle size={24} />
+        <button type="button" className={ACTION} aria-expanded={open} aria-label={`Comments, ${post.comments} so far`} onClick={() => setOpen(!open)}>
+          <MessageCircle size={22} />
+          {post.comments || 'Comment'}
         </button>
-        <span className="ml-auto pr-2 text-[0.9375rem] tabular-nums text-muted">
-          {plural(post.likes, 'like')}
-          <span className="ml-3">{plural(post.comments, 'comment')}</span>
-        </span>
       </div>
       {open && <Comments post={post} myUid={myUid} now={now} onError={setError} />}
       {error && (
@@ -174,4 +174,4 @@ const PostCard: React.FC<{ post: Post; myUid: string; now: Date }> = ({ post, my
   );
 };
 
-export default PostCard;
+export default memo(PostCard);

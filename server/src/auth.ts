@@ -5,7 +5,7 @@ import { inTransaction } from './db.ts';
 import type { GoogleProfile } from './google.ts';
 import { checkPassword, hashPassword } from './passwords.ts';
 import { createSession, endSession, extendSession, hashToken, newToken, SESSION_DAYS, sessionId } from './sessions.ts';
-import { cleanPhone, contactIds, toContact, toMe, withUsername, type UserRow } from './users.ts';
+import { cleanPhone, cleanUsername, contactIds, toContact, toMe, withUsername, type UserRow } from './users.ts';
 
 const GOOGLE_COOKIE = 'hike_google';
 const EMAIL = { type: 'string', maxLength: 254, pattern: '^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$' };
@@ -16,6 +16,12 @@ const body = (properties: Record<string, object>) => ({
   body: { type: 'object', required: Object.keys(properties), properties },
 });
 const cleanEmail = (email: string) => email.trim().toLowerCase();
+/** What someone else already uses, if that is why saving a person failed. */
+const takenCode = (error: unknown) => {
+  const { code, constraint } = error as { code?: string; constraint?: string };
+  if (code !== '23505') return null;
+  return constraint === 'users_phone_key' ? 'phone-taken' : constraint === 'users_email_key' ? 'email-taken' : 'username-taken';
+};
 const perVisitor = (max: number) => ({ rateLimit: { max, timeWindow: '5 minutes' } });
 
 export async function authRoutes(app: FastifyInstance, context: Context) {
@@ -54,18 +60,39 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
 
   app.get('/api/options', async () => ({ google: !!google, reset: !!mail }));
 
-  app.post<{ Body: { name: string; email: string; password: string } }>(
+  /** Lets the sign-up form say early on that a username is taken. */
+  app.get<{ Params: { username: string } }>('/api/usernames/:username', { config: perVisitor(100) }, async (request, reply) => {
+    const username = cleanUsername(request.params.username);
+    if (!username) return fail(reply, 400, 'bad-username');
+    const { rowCount } = await db.query('select 1 from users where username = $1', [username]);
+    return { free: !rowCount };
+  });
+
+  app.post<{ Body: { name: string; username: string; email: string; password: string } }>(
     '/api/auth/signup',
-    { schema: body({ name: NAME, email: EMAIL, password: NEW_PASSWORD }), config: perVisitor(10) },
+    {
+      schema: body({ name: NAME, username: { type: 'string', maxLength: 50 }, email: EMAIL, password: NEW_PASSWORD }),
+      config: perVisitor(10),
+    },
     async (request, reply) => {
       const { name, email, password } = request.body;
-      const { rows } = await db.query<{ id: string }>(
-        `insert into users (id, email, display_name, password_hash) values ($1, $2, $3, $4)
-         on conflict (email) do nothing returning id`,
-        [randomUUID(), cleanEmail(email), name.trim(), await hashPassword(password)]
-      );
-      if (!rows[0]) return fail(reply, 409, 'email-taken');
-      return enter(request, reply, rows[0].id);
+      const username = cleanUsername(request.body.username);
+      if (!username) return fail(reply, 400, 'bad-username');
+      const id = randomUUID();
+      try {
+        await db.query('insert into users (id, email, display_name, username, password_hash) values ($1, $2, $3, $4, $5)', [
+          id,
+          cleanEmail(email),
+          name.trim(),
+          username,
+          await hashPassword(password),
+        ]);
+      } catch (error) {
+        const code = takenCode(error);
+        if (!code) throw error;
+        return fail(reply, 409, code);
+      }
+      return enter(request, reply, id);
     }
   );
 
@@ -113,20 +140,21 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
     async (request, reply) => {
       const { user, body } = request;
       const name = body.name?.trim() ?? user.display_name;
-      const username = body.username?.trim().toLowerCase().replace(/^@/, '') ?? user.username;
+      const username = body.username === undefined ? user.username : cleanUsername(body.username);
       const phone = body.phone === undefined ? user.phone : body.phone.trim() ? cleanPhone(body.phone) : null;
-      if (username !== null && !/^[a-z][a-z0-9_.]{2,19}$/.test(username)) return fail(reply, 400, 'bad-username');
+      if (body.username !== undefined && !username) return fail(reply, 400, 'bad-username');
       if (body.phone?.trim() && !phone) return fail(reply, 400, 'bad-phone');
       try {
         const { rows } = await db.query<UserRow>(
-          'update users set display_name = $2, username = $3, phone = $4 where id = $1 returning *',
-          [user.id, name, username, phone]
+          `update users set display_name = $2, username = $3, phone = $4, username_suggested = username_suggested and not $5
+           where id = $1 returning *`,
+          [user.id, name, username, phone, body.username !== undefined]
         );
         return announce(rows[0]);
       } catch (error) {
-        const taken = error as { code?: string; constraint?: string };
-        if (taken.code !== '23505') throw error;
-        return fail(reply, 409, taken.constraint === 'users_phone_key' ? 'phone-taken' : 'username-taken');
+        const code = takenCode(error);
+        if (!code) throw error;
+        return fail(reply, 409, code);
       }
     }
   );
