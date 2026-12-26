@@ -1,6 +1,7 @@
 import React, { memo, useLayoutEffect, useRef } from 'react';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
+import { GLIDE } from '../motion';
 import { contactIn, statusOf, unreadIn } from '../services/chat';
 import { live } from '../services/live';
 import type { Chat, Contact } from '../types';
@@ -98,6 +99,15 @@ const ChatList: React.FC<ChatListProps> = ({ myUid, selectedId, search, onSelect
     });
     tops.current = next;
   }, [order]);
+
+  // The first time, the rows come up one after another.
+  const loaded = !!visible;
+  useLayoutEffect(() => {
+    if (!loaded || !motionOk()) return;
+    listRef.current?.querySelectorAll<HTMLElement>('[data-row]').forEach((row, i) => {
+      if (i < 12) row.animate([{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 38, easing: GLIDE, fill: 'backwards' });
+    });
+  }, [loaded]);
 
   if (!visible) {
     return (

@@ -258,6 +258,11 @@
   width: min(9rem, 46cqw);
   height: min(9rem, 46cqw);
 }
+/* In a chat, the top bar covers the first part of the scene. */
+.chat-canvas > .scene > .scene-top,
+.chat-canvas > .scene > .scene-corner {
+  top: var(--head);
+}
 .particle {
   position: absolute;
   max-width: 70cqw;

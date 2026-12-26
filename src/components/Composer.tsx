@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, SendHorizontal, Smile, WifiOff } from 'lucide-react';
+import { Keyboard, SendHorizontal, Smile, WifiOff, X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
 import { sendGif, sendSticker, sendText, setTyping } from '../services/chat';
+import type { Message } from '../types';
 import type { StickerId } from '../stickers';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
 import { StickerFace } from './Icons';
 import { NudgeIcon } from './Nudge';
+import Quote from './Quote';
 
 /** Unsent text per chat, kept while the app is open. */
 const drafts = new Map<string, string>();
@@ -22,12 +24,15 @@ interface ComposerProps {
   error: string;
   onError: (message: string) => void;
   onNudge: () => void;
+  /** The message being answered. */
+  replying: Message | null;
+  onReplying: (message: Message | null) => void;
 }
 
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The message box. Its round button nudges while the box is empty, and sends once there is something to send. */
-const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge }) => {
+const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying }) => {
   const draftKey = `${myUid}_${contactId}`;
   const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
   const [panel, setPanel] = useState<PanelTab | null>(null);
@@ -73,6 +78,20 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     }
   }, [hasPanel]);
 
+  // Answering makes the message box taller. The chat glides up to make room, and back down.
+  const quoteRef = useRef<HTMLDivElement>(null);
+  const quoteHeight = useRef(0);
+  const replyId = replying?.id;
+  useLayoutEffect(() => {
+    const before = quoteHeight.current;
+    quoteHeight.current = quoteRef.current?.offsetHeight ?? 0;
+    const moved = quoteHeight.current - before;
+    if (moved && motionOk()) {
+      rootRef.current?.previousElementSibling?.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 320, easing: GLIDE });
+    }
+    if (replyId) inputRef.current?.focus();
+  }, [replyId]);
+
   const stopTyping = useCallback(() => {
     if (!typingSentAt.current) return;
     typingSentAt.current = 0;
@@ -96,13 +115,15 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     sentAt.current = Date.now();
     updateText('');
     onError('');
+    onReplying(null);
     try {
-      await sendText(contactId, body);
+      await sendText(contactId, body, replying);
     } catch (e) {
       console.error('Could not send message:', e);
       onError('Your message wasn’t sent. Try again.');
       // Put the text back, unless they have started typing something new.
       setText((current) => current || body);
+      if (replying) onReplying(replying);
       if (!drafts.get(draftKey)) drafts.set(draftKey, body);
     }
   };
@@ -111,14 +132,16 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     if (!online) return;
     onError('');
     remember('stickers', id);
-    sendSticker(contactId, id).catch(() => onError('Your sticker wasn’t sent. Try again.'));
+    onReplying(null);
+    sendSticker(contactId, id, replying).catch(() => onError('Your sticker wasn’t sent. Try again.'));
   };
 
   const handleGif = (gif: string) => {
     if (!online) return;
     onError('');
     remember('gifs', gif);
-    sendGif(contactId, gif).catch(() => onError('Your GIF wasn’t sent. Try again.'));
+    onReplying(null);
+    sendGif(contactId, gif, replying).catch(() => onError('Your GIF wasn’t sent. Try again.'));
   };
 
   const addEmoji = (emoji: string) => {
@@ -172,7 +195,16 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
         }}
         className={`flex items-end gap-2 px-2.5 pt-1 md:px-5 ${panel ? 'pb-2.5' : 'pb-[max(0.625rem,env(safe-area-inset-bottom))] md:pb-4'}`}
       >
-        <div className="flex min-h-[3.125rem] min-w-0 flex-1 items-end rounded-[1.5625rem] bg-surface p-[0.1875rem] shadow-card ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-[var(--bubble)]">
+        <div className="min-w-0 flex-1 rounded-[1.5625rem] bg-surface p-[0.1875rem] shadow-card ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-[var(--bubble)]">
+          {replying && (
+            <div ref={quoteRef} key={replying.id} className="quote-in flex items-center gap-1 pl-2 pt-1.5">
+              <Quote reply={replying} myUid={myUid} name={contactName} className="flex-1" />
+              <button type="button" onClick={() => onReplying(null)} className="icon-button h-10 w-10" aria-label="Stop replying" title="Stop replying">
+                <X size={19} />
+              </button>
+            </div>
+          )}
+          <div className="flex min-h-[2.75rem] items-end">
           {toggleButton('recent', <Smile size={23} />, 'Emoji, GIFs and more')}
           <textarea
             ref={inputRef}
@@ -184,6 +216,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             onFocus={() => isTouch() && closePanel()}
             onBlur={stopTyping}
             onKeyDown={(e) => {
+              if (e.key === 'Escape' && replying) onReplying(null);
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSend();
@@ -194,6 +227,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             className="block min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none placeholder:text-muted"
           />
           {toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
+          </div>
         </div>
         <button
           type={ready ? 'submit' : 'button'}

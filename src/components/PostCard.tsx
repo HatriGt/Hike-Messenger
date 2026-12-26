@@ -1,10 +1,11 @@
-import React, { memo, useCallback, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Heart, MessageCircle, SendHorizontal, Trash2, Users } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
 import { addComment, loadComments, photoOf, removeComment, removePost, setLiked } from '../services/timeline';
 import type { Comment, Post } from '../types';
 import { formatListTime } from '../utils';
 import Avatar from './Avatar';
+import PhotoViewer from './PhotoViewer';
 
 const PARTS = /(https?:\/\/[^\s<>"]+[^\s<>".,!?;:)\]}']|#[\p{L}\p{N}_]+)/gu;
 
@@ -102,6 +103,9 @@ const Comments: React.FC<{ post: Post; myUid: string; now: Date; onError: (messa
 const ACTION =
   'inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[0.9375rem] font-medium tabular-nums transition duration-200 ease-out-expo hover:bg-soft active:scale-95';
 
+/** How long a tap on a photo waits for a second one, in milliseconds. Two are a like, one opens it. */
+const SECOND_TAP = 230;
+
 const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
   const now = useNow();
   const [open, setOpen] = useState(false);
@@ -109,9 +113,38 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
   /** Only a like that was just given bursts, not the ones that were already there. */
   const [justLiked, setJustLiked] = useState(false);
   const [error, setError] = useState('');
+  const [viewing, setViewing] = useState<HTMLImageElement | null>(null);
+  /** Where the big heart shows up on the photo. */
+  const [heart, setHeart] = useState<{ x: number; y: number; key: number } | null>(null);
+  const waiting = useRef<number>();
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  const alt = `Photo from ${post.author.displayName}`;
+
+  const like = (liked: boolean) => {
+    setJustLiked(liked);
+    setLiked(post.id, liked).catch(() => setError('Your like wasn’t saved. Try again.'));
+  };
+  const tapPhoto = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const photo = e.currentTarget.querySelector('img');
+    const open = () => {
+      waiting.current = undefined;
+      if (photo?.naturalWidth) setViewing(photo);
+    };
+    // From the keyboard there is nothing to wait for.
+    if (!e.detail) return open();
+    if (!waiting.current) {
+      waiting.current = window.setTimeout(open, SECOND_TAP);
+      return;
+    }
+    clearTimeout(waiting.current);
+    waiting.current = undefined;
+    const box = e.currentTarget.getBoundingClientRect();
+    setHeart({ x: e.clientX - box.left, y: e.clientY - box.top, key: e.timeStamp });
+    if (!post.liked) like(true);
+  };
 
   return (
-    <article className="border-b border-line pb-4 pt-5" aria-label={`Post by ${post.author.displayName}`}>
+    <article className="reveal border-b border-line pb-4 pt-5" aria-label={`Post by ${post.author.displayName}`}>
       <header className="flex items-center gap-3 px-4">
         <Avatar name={post.author.displayName} photoURL={post.author.photoURL} className="h-10 w-10 text-sm" />
         <div className="min-w-0 flex-1">
@@ -148,7 +181,14 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
         </p>
       )}
       {post.photo && (
-        <img src={photoOf(post)} alt={`Photo from ${post.author.displayName}`} loading="lazy" className="mx-4 mt-3 max-h-[30rem] min-h-32 w-[calc(100%-2rem)] rounded-2xl bg-soft object-cover" />
+        <button type="button" onClick={tapPhoto} aria-label={`Open ${alt.toLowerCase()}`} className="relative mx-4 mt-3 block w-[calc(100%-2rem)] overflow-hidden rounded-2xl transition-transform duration-300 ease-spring active:scale-[0.985]">
+          <img src={photoOf(post)} alt={alt} loading="lazy" draggable={false} className="max-h-[30rem] min-h-32 w-full rounded-2xl bg-soft object-cover" />
+          {heart && (
+            <span key={heart.key} aria-hidden className="big-heart" style={{ left: heart.x, top: heart.y }}>
+              <Heart size={104} />
+            </span>
+          )}
+        </button>
       )}
       <div className="flex items-center gap-1 px-2.5 pt-1.5">
         <button
@@ -156,10 +196,7 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
           className={`${ACTION} ${post.liked ? 'text-[#d61f55] dark:text-[#ff6b92]' : 'text-muted'}`}
           aria-pressed={post.liked}
           aria-label={`Like, ${post.likes} so far`}
-          onClick={() => {
-            setJustLiked(!post.liked);
-            setLiked(post.id, !post.liked).catch(() => setError('Your like wasn’t saved. Try again.'));
-          }}
+          onClick={() => like(!post.liked)}
         >
           <span className={justLiked && post.liked ? 'like-burst' : undefined}>
             <Heart size={22} className={post.liked ? 'fill-current' : ''} />
@@ -171,6 +208,7 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
           {post.comments || 'Comment'}
         </button>
       </div>
+      {viewing && <PhotoViewer from={viewing} alt={alt} onClose={() => setViewing(null)} />}
       {open && <Comments post={post} myUid={myUid} now={now} onError={setError} />}
       {error && (
         <p role="alert" className="px-4 pt-2 text-sm font-medium text-danger">
