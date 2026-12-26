@@ -1,5 +1,5 @@
 import React, { lazy, memo, Suspense } from 'react';
-import { labelOf, type StickerId } from '../stickers';
+import { labelOf, todaysOf, type StickerId } from '../stickers';
 import type { StickerProps } from './OldSticker';
 
 /** Only needed for chats with stickers from before the new packs. */
@@ -37,7 +37,7 @@ const MOVES: Partial<Record<StickerId, string>> = {
 };
 
 const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare }) => {
-  const picture = pictureOf(id);
+  const picture = pictureOf(id) ?? pictureOf(todaysOf(id));
   if (!picture)
     return (
       <Suspense fallback={<span className={`block ${className}`} />}>
