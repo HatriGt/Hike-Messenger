@@ -318,6 +318,8 @@ export interface StickerProps {
   className?: string;
   /** Leaves out the words under the character. */
   bare?: boolean;
+  /** Loads the picture right away. A browser can leave the others waiting while nothing moves. */
+  now?: boolean;
 }
 
 

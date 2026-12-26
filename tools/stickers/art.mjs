@@ -99,17 +99,12 @@ babe:{
  bosslady:['Boss lady','boss lady, girl boss, boss, queen energy, 👊',{rows:[pic('strong',330),w('BOSS LADY','guy','gold',430,{gap:-30,...bulge})]}],
 },
 kollywood:{
- vanakkam:['Vanakkam','vanakkam, vanakam, vannakam, 🙏',{rows:[w('Vanakkam','mogra','red',440,arch),d('pookalam',190)],ticks:'flowers',n:8}],
  semma:['Semma!','semma, sema, semmaya iruku, super, 👌, 🔥',{rows:[w('Semma!','bang','red',430,{max:170,...arch}),{...pic('dudelaugh',350),gap:-88}]}],
- mass:['Mass!','mass, massu, thala, thalaivaa, thalaiva, 😎',{rows:[pic('dudewhatever',340),w('MASS!','guy','gold',420,{gap:-34,max:170,...bulge})]}],
- veralevel:['Vera level!','vera level, veralevel, vera maari, next level, 🚀',{rows:[d('rocket',210),w('Vera level!','shri','blue',430,{gap:-14,...rise})],ticks:'stars',n:9}],
  saptiya:['Saptiya?','saptiya, saptaya, saptingala, sapadu, saapadu, 🍛',{rows:[w('Saptiya?','chewy','green',430,arch),{...pic('pupcook',300),gap:-34}]}],
  kaapi:['Kaapi?','kaapi, kapi, filter coffee, coffee, ☕',{rows:[w('Kaapi?','spicy','choco',390,arch),d('kaapi',210)],ticks:'hearts',n:7}],
  aiyaiyo:['Aiyaiyo!','aiyaiyo, aiyo, aiyyo, ayyayo, ayyo, 😱',{rows:[pic('dudehaww',330),w('Aiyaiyo!','slack','grape',430,{gap:-34,...wave})]}],
  chellam:['Chellam','chellam, chellame, kannamma, thangam, kutty, kanna',{rows:[w('Chellam','pac','pink',430),d('heart',130,{o:{m:'wink'}})],ticks:'hearts'}],
- podadei:['Poda dei!','poda dei, poda, dei, podi, po da, 🙄',{rows:[pic('whateverr',320),w('Poda dei!','titan','gold',440,{gap:-34,...smile})]}],
  nandri:['Nandri','nandri, romba nandri, thanks da, nanri',{rows:[w('Nandri','lob','plum',420),d('lotus',180)],ticks:'leaves',n:8}],
- superda:['Super da!','super da, superu, nalla iruku, nallaruku, 👍',{rows:[w('Super','boo','sky',360,arch),w('da!','boo','hot',220)],side:[d('star',120,{x:350,y:60})],ticks:'bits'}],
  ennada:['Enna da?','enna da, enna, enna aachu, ennada, yenna, 🤨',{rows:[pic('yesyou',330),w('Enna da?','ranch','cherry',420,{gap:-34,...bulge})]}],
 },
 tollywood:{

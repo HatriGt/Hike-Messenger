@@ -39,7 +39,7 @@ const MOVES: Partial<Record<StickerId, string>> = {
   aurbata: 'st-float',
 };
 
-const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare }) => {
+const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare, now }) => {
   const picture = pictureOf(id) ?? pictureOf(todaysOf(id));
   if (!picture)
     return (
@@ -50,7 +50,7 @@ const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w
   return (
     <span data-play={play || undefined} className={`sticker block aspect-square ${className}`}>
       {/* The span takes the touches, so a long press opens our menu and not the browser's one for pictures. */}
-      <img src={picture} alt={`${labelOf(id)} sticker`} loading="lazy" decoding="async" draggable={false} className={`${MOVES[id] ?? 'st-bob'} pointer-events-none h-full w-full object-contain`} />
+      <img src={picture} alt={`${labelOf(id)} sticker`} loading={now ? 'eager' : 'lazy'} decoding="async" draggable={false} className={`${MOVES[id] ?? 'st-bob'} pointer-events-none h-full w-full object-contain`} />
     </span>
   );
 };
