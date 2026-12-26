@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { Db } from './db.ts';
 
 export interface UserRow {
@@ -5,22 +6,79 @@ export interface UserRow {
   email: string;
   email_verified: boolean;
   display_name: string;
+  username: string | null;
+  phone: string | null;
   photo_url: string;
   password_hash: string | null;
   google_id: string | null;
   last_seen: Date | null;
 }
 
-/** What other signed-in people may see. */
+/** What people you chat with may see. Emails and phone numbers stay private. */
 export const toContact = (user: UserRow) => ({
   id: user.id,
   displayName: user.display_name,
+  username: user.username ?? '',
   photoURL: user.photo_url,
-  email: user.email,
   lastSeen: user.last_seen,
 });
 
-export async function listContacts(db: Db) {
-  const { rows } = await db.query<UserRow>('select * from users');
+/** What only the person themselves may see. */
+export const toMe = (user: UserRow) => ({ ...toContact(user), email: user.email, phone: user.phone ?? '' });
+
+/** Everyone this person has exchanged messages with. */
+export async function contactIds(db: Db, userId: string) {
+  const { rows } = await db.query<{ id: string }>(
+    `select recipient_id as id from messages where sender_id = $1
+     union select sender_id from messages where recipient_id = $1`,
+    [userId]
+  );
+  return rows.map((row) => row.id);
+}
+
+export async function listContacts(db: Db, userId: string) {
+  const { rows } = await db.query<UserRow>('select * from users where id = any($1)', [
+    [userId, ...(await contactIds(db, userId))],
+  ]);
   return rows.map(toContact);
+}
+
+/** Turns what people type into +<country><number>. Ten digits on their own are taken as Indian. */
+export function cleanPhone(typed: string) {
+  const digits = typed.replace(/[\s().-]/g, '').replace(/^00/, '+');
+  const local = /^0?([6-9]\d{9})$/.exec(digits)?.[1];
+  const phone = local ? `+91${local}` : digits;
+  return /^\+[1-9]\d{7,14}$/.test(phone) ? phone : null;
+}
+
+/** Only an exact email, phone number or username finds someone, so the list can't be browsed. */
+export async function findUser(db: Db, typed: string) {
+  const query = typed.trim().toLowerCase();
+  const [column, value] = /^[^@]+@/.test(query)
+    ? ['email', query]
+    : /^[+\d]/.test(query)
+      ? ['phone', cleanPhone(query)]
+      : ['username', query.replace(/^@/, '')];
+  const { rows } = await db.query<UserRow>(`select * from users where ${column} = $1`, [value]);
+  return rows[0] as UserRow | undefined;
+}
+
+/** Gives a person a username made from their name, so that friends can find them. */
+export async function withUsername(db: Db, user: UserRow): Promise<UserRow> {
+  if (user.username) return user;
+  const letters = user.display_name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^\d+/, '');
+  const base = letters.length < 3 ? 'hiker' : letters.slice(0, 14);
+  for (let i = 0; i < 20; i++) {
+    const { rows } = await db.query<UserRow>(
+      `update users set username = coalesce(username, $2) where id = $1
+         and not exists (select 1 from users where username = $2) returning *`,
+      [user.id, i ? `${base}${randomInt(10, 99_999)}` : base]
+    ).catch((error) => {
+      // Someone else took it in the same moment.
+      if (error.code === '23505') return { rows: [] };
+      throw error;
+    });
+    if (rows[0]) return rows[0];
+  }
+  return user;
 }

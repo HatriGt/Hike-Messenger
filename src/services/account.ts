@@ -2,7 +2,8 @@ import type { Contact } from '../types';
 import { api, ApiError, isOffline } from './api';
 import { createStore } from './store';
 
-export type User = Omit<Contact, 'lastSeen'>;
+/** The signed-in person. Only they see their own email and phone number. */
+export type User = Omit<Contact, 'lastSeen'> & { email: string; phone: string };
 
 export const session = createStore<{ user: User | null; loading: boolean; unreachable: boolean }>({
   user: null,
@@ -44,7 +45,14 @@ export const sendResetLink = (email: string) => api('POST', '/auth/forgot', { em
 export const choosePassword = async (token: string, password: string) =>
   enter(await api<User>('POST', '/auth/reset', { token, password }));
 
-export const rename = async (name: string) => enter(await api<User>('PATCH', '/me', { name }));
+export const saveProfile = async (changes: { name?: string; username?: string; phone?: string }) =>
+  enter(await api<User>('PATCH', '/me', changes));
+
+/** Finds one person by their exact username, mobile number or email. */
+export const findPerson = async (query: string): Promise<Contact> => ({
+  ...(await api<Contact>('GET', `/people?q=${encodeURIComponent(query)}`)),
+  lastSeen: null,
+});
 
 /** Sign-in extras that only work once the server has been set up for them. */
 export const getSignInOptions = () => api<{ google: boolean; reset: boolean }>('GET', '/options');
@@ -56,6 +64,10 @@ const MESSAGES: Record<string, string> = {
   'too-many-requests': 'Too many attempts. Wait a few minutes, then try again.',
   offline: 'Can’t reach Hike. Check your connection and try again.',
   'reset-expired': 'That link has expired or was already used. Ask for a new one.',
+  'bad-username': 'Usernames need 3 to 20 letters, numbers, dots or underscores, and start with a letter.',
+  'username-taken': 'Someone already uses that username. Try another.',
+  'bad-phone': 'That doesn’t look like a mobile number. Include the country code, like +91 98765 43210.',
+  'phone-taken': 'Another account already uses that number.',
   google: 'Google sign-in didn’t work. Try again, or use your email.',
 };
 

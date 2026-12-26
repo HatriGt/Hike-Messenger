@@ -87,7 +87,7 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ resetToken, googleFailed, o
   };
 
   return (
-    <main className="doodles relative flex min-h-dvh flex-col items-center justify-center gap-6 bg-brand p-4 [--doodle:var(--on-brand)]">
+    <main className="doodles relative flex min-h-dvh flex-col items-center justify-center gap-6 brand-sky p-4 [--doodle:var(--on-brand)]">
       <img src={HikeLogo} alt="Hike" className="relative h-20 w-20" />
       <div className="pop-in relative w-full max-w-md rounded-[2rem] bg-surface p-6 shadow-2xl sm:p-8">
         <Sticker id="hi" play className="absolute -top-[5.75rem] right-3 h-28 w-28" />

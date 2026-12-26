@@ -12,6 +12,7 @@ import { Hub } from './hub.ts';
 import { liveRoutes } from './live.ts';
 import { createMailer, type SendMail } from './mail.ts';
 import { findSession } from './sessions.ts';
+import { timelineRoutes } from './timeline.ts';
 import type { UserRow } from './users.ts';
 
 declare module 'fastify' {
@@ -36,7 +37,7 @@ export const fail = (reply: FastifyReply, status: number, code: string) => reply
 
 const CSP = [
   "default-src 'self'",
-  "img-src 'self' https: data:",
+  "img-src 'self' https: data: blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   "object-src 'none'",
@@ -112,6 +113,7 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
   });
   await app.register((scope) => authRoutes(scope, context));
   await app.register((scope) => chatRoutes(scope, context));
+  await app.register((scope) => timelineRoutes(scope, context));
   await app.register((scope) => liveRoutes(scope, context));
 
   if (config.webRoot) {

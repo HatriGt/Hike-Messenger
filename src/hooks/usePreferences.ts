@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { motionOk } from '../utils';
 
-const read = (key: string) => {
+export const read = (key: string) => {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -10,7 +10,7 @@ const read = (key: string) => {
   }
 };
 
-const write = (key: string, value: string) => {
+export const write = (key: string, value: string) => {
   try {
     localStorage.setItem(key, value);
   } catch {

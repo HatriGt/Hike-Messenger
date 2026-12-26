@@ -22,7 +22,7 @@ import MessageBubble from './MessageBubble';
 import Sticker from './Sticker';
 
 const THEMES: { name: ThemeName; label: string; color: string }[] = [
-  { name: 'sky', label: 'Sky', color: '#0077c8' },
+  { name: 'sky', label: 'Sky', color: '#1a73e8' },
   { name: 'mint', label: 'Mint', color: '#0b7a5c' },
   { name: 'sunset', label: 'Sunset', color: '#c2410c' },
   { name: 'grape', label: 'Grape', color: '#7c3aed' },

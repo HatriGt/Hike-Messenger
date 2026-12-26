@@ -5,7 +5,7 @@ import { inTransaction } from './db.ts';
 import type { GoogleProfile } from './google.ts';
 import { checkPassword, hashPassword } from './passwords.ts';
 import { createSession, endSession, extendSession, hashToken, newToken, SESSION_DAYS, sessionId } from './sessions.ts';
-import { toContact, type UserRow } from './users.ts';
+import { cleanPhone, contactIds, toContact, toMe, withUsername, type UserRow } from './users.ts';
 
 const GOOGLE_COOKIE = 'hike_google';
 const EMAIL = { type: 'string', maxLength: 254, pattern: '^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$' };
@@ -43,9 +43,13 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
     await leave(request);
     setSession(reply, await createSession(db, userId));
     const { rows } = await db.query<UserRow>('update users set last_seen = now() where id = $1 returning *', [userId]);
-    const contact = toContact(rows[0]);
-    hub.sendAll({ type: 'contact', contact });
-    return contact;
+    return announce(await withUsername(db, rows[0]));
+  }
+
+  /** Shows a person's new details to the people they chat with. */
+  async function announce(user: UserRow) {
+    hub.send([user.id, ...(await contactIds(db, user.id))], { type: 'contact', contact: toContact(user) });
+    return toMe(user);
   }
 
   app.get('/api/options', async () => ({ google: !!google, reset: !!mail }));
@@ -91,20 +95,39 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
   app.get('/api/me', { preHandler: requireUser }, async (request, reply) => {
     await extendSession(db, request.token);
     setSession(reply, request.token);
-    return toContact(request.user);
+    return toMe(await withUsername(db, request.user));
   });
 
-  app.patch<{ Body: { name: string } }>(
+  app.patch<{ Body: { name?: string; username?: string; phone?: string } }>(
     '/api/me',
-    { schema: body({ name: NAME }), preHandler: requireUser },
-    async (request) => {
-      const { rows } = await db.query<UserRow>('update users set display_name = $2 where id = $1 returning *', [
-        request.user.id,
-        request.body.name.trim(),
-      ]);
-      const contact = toContact(rows[0]);
-      hub.sendAll({ type: 'contact', contact });
-      return contact;
+    {
+      schema: {
+        body: {
+          type: 'object',
+          properties: { name: NAME, username: { type: 'string', maxLength: 50 }, phone: { type: 'string', maxLength: 40 } },
+        },
+      },
+      preHandler: requireUser,
+      config: perVisitor(60),
+    },
+    async (request, reply) => {
+      const { user, body } = request;
+      const name = body.name?.trim() ?? user.display_name;
+      const username = body.username?.trim().toLowerCase().replace(/^@/, '') ?? user.username;
+      const phone = body.phone === undefined ? user.phone : body.phone.trim() ? cleanPhone(body.phone) : null;
+      if (username !== null && !/^[a-z][a-z0-9_.]{2,19}$/.test(username)) return fail(reply, 400, 'bad-username');
+      if (body.phone?.trim() && !phone) return fail(reply, 400, 'bad-phone');
+      try {
+        const { rows } = await db.query<UserRow>(
+          'update users set display_name = $2, username = $3, phone = $4 where id = $1 returning *',
+          [user.id, name, username, phone]
+        );
+        return announce(rows[0]);
+      } catch (error) {
+        const taken = error as { code?: string; constraint?: string };
+        if (taken.code !== '23505') throw error;
+        return fail(reply, 409, taken.constraint === 'users_phone_key' ? 'phone-taken' : 'username-taken');
+      }
     }
   );
 

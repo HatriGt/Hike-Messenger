@@ -204,6 +204,145 @@ const ART: Record<StickerId, Art> = {
       </>
     ),
   },
+  cry: {
+    body: '#7cc4f8',
+    limb: '#3d8fd0',
+    move: 'st-shake',
+    face: (
+      <>
+        <path d="M54 70q8 6 16 0M90 70q8 6 16 0" {...line} />
+        <path d="M66 100q0-16 14-16t14 16Z" fill={INK} /><path d="M72 100q8-7 16 0Z" fill="#ff7d8c" />
+        <path d="M57 77q-5 14-3 28M103 77q5 14 3 28" fill="none" stroke="#e3f4ff" strokeWidth="8" strokeLinecap="round" className="st-tear" />
+      </>
+    ),
+  },
+  kiss: {
+    body: '#ff8fb0',
+    limb: '#e85886',
+    move: 'st-bob',
+    face: (
+      <>
+        <path d="M54 72q8-9 16 0" {...line} /><ellipse cx="97" cy="70" rx="6" ry="8" fill={INK} /><circle cx="99" cy="67" r="2.4" fill="#fff" />
+        <path d="M76 84q8 0 5 5 5 1 0 7-3 3-7 1" fill="none" stroke="#c81e4f" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        <Heart x={112} y={96} size={1.5} className="st-float" /><Heart x={134} y={70} size={2.1} className="st-float" />
+      </>
+    ),
+  },
+  hug: {
+    body: '#ffb067',
+    limb: '#e07f26',
+    move: 'st-breathe',
+    behind: (<><Arm d="M40 84Q16 82 10 58" className="st-wave" /><Arm d="M120 84Q144 82 150 58" /></>),
+    face: (<><HappyEyes /><Grin /><Heart x={80} y={28} size={1.4} className="st-float" /></>),
+  },
+  miss: {
+    body: '#c4a5fb',
+    limb: '#8b5cf6',
+    move: 'st-breathe',
+    face: (
+      <>
+        <Eyes /><path d="M71 92q9-7 18 0" {...line} />
+        <path d="M100 20h36q8 0 8 8v14q0 8-8 8h-14l-9 8v-8h-13q-8 0-8-8V28q0-8 8-8Z" fill="#fff" stroke={INK} strokeWidth="3" />
+        <Heart x={118} y={37} size={1.3} className="st-pop" />
+      </>
+    ),
+  },
+  rose: {
+    ...BLUE,
+    move: 'st-bob',
+    face: (
+      <>
+        <Eyes /><Smile />
+        <path d="M128 112V70" fill="none" stroke="#2f9e44" strokeWidth="5" strokeLinecap="round" />
+        <path d="M128 94q12-2 14-13-12 0-14 13Z" fill="#40c057" />
+        <g className="st-pop"><circle cx="128" cy="56" r="15" fill="#e11d48" /><path d="M120 54q8-9 14 0t-6 9q-7-1-4-7" fill="none" stroke="#ff9db4" strokeWidth="3.5" strokeLinecap="round" /></g>
+        <Arm d="M106 112Q118 114 126 104" />
+      </>
+    ),
+  },
+  broken: {
+    body: '#b6bfcc',
+    limb: '#7d8899',
+    move: 'st-bob',
+    face: (
+      <>
+        <path d="M54 68q8 6 16 0M90 68q8 6 16 0" {...line} /><path d="M71 90q9-9 18 0" {...line} />
+        <g className="st-shake"><Heart x={80} y={114} size={2.6} /><path d="M80 92l-6 9 11 5-7 11" fill="none" stroke="#fff" strokeWidth="4" strokeLinejoin="round" /></g>
+      </>
+    ),
+  },
+  study: {
+    body: '#86e36b',
+    limb: '#3fae2a',
+    face: (
+      <>
+        {[62, 98].map((x) => (<g key={x}><circle cx={x} cy="68" r="13" fill="#fff" stroke={INK} strokeWidth="4" /><circle cx={x} cy="72" r="4.500" fill={INK} className="st-pop" /></g>))}
+        <path d="M75 67q5-4 10 0" {...line} strokeWidth="4" />
+        <path d="M80 100q-16-10-38-5v26q22-5 38 5 16-10 38-5V95q-22-5-38 5Z" fill="#fff" stroke={INK} strokeWidth="3.500" strokeLinejoin="round" />
+        <path d="M80 101v24M51 104q11-2 20 3M89 107q9-5 20-3" fill="none" stroke="#5b9bd0" strokeWidth="3.500" strokeLinecap="round" />
+      </>
+    ),
+  },
+  bunk: {
+    body: '#ffd23f',
+    limb: '#eda800',
+    move: 'st-bob',
+    behind: <Arm d="M122 84Q140 78 146 58" className="st-wave" />,
+    face: (
+      <>
+        <path d="M54 72q8-9 16 0" {...line} /><ellipse cx="97" cy="70" rx="6" ry="8" fill={INK} /><circle cx="99" cy="67" r="2.400" fill="#fff" />
+        <path d="M68 88q14 10 26-4" {...line} />
+        <path d="M44 50Q48 22 80 22t36 28q-36-12-72 0Z" fill="#e11d48" /><path d="M106 46q22-2 32 8-16 6-34 0Z" fill="#a8123a" />
+      </>
+    ),
+  },
+  late: {
+    body: '#ff9f7a',
+    limb: '#e2603a',
+    move: 'st-jump',
+    behind: (<><Arm d="M42 92Q24 96 16 84" /><Arm d="M118 92Q136 86 144 98" /><path d="M-2 60h20M-4 74h14M0 104h16" fill="none" stroke="#8fb7d6" strokeWidth="5" strokeLinecap="round" className="st-shake" /></>),
+    face: (
+      <>
+        <Eyes /><ellipse cx="80" cy="92" rx="9" ry="7" fill={INK} />
+        <path d="M112 44q-7 10-1 14 8 1 7-6-1-4-6-8Z" fill="#38b6ff" className="st-tear" />
+      </>
+    ),
+  },
+  hungry: {
+    body: '#ff8a70',
+    limb: '#d8492c',
+    move: 'st-breathe',
+    face: (
+      <>
+        <HappyEyes /><Grin /><path d="M88 98q0 12 6 12t5-8l-3-6Z" fill="#ff7d8c" />
+        <g className="st-pop"><path d="M118 126L104 88q18-10 36 2Z" fill="#ffc83d" stroke="#c77b1b" strokeWidth="4" strokeLinejoin="round" /><circle cx="117" cy="97" r="4.500" fill="#d62f2f" /><circle cx="127" cy="101" r="4" fill="#d62f2f" /><circle cx="119" cy="110" r="3.500" fill="#2f9e44" /></g>
+      </>
+    ),
+  },
+  notes: {
+    body: '#5eead4',
+    limb: '#17b3a0',
+    move: 'st-bob',
+    face: (
+      <>
+        <path d="M52 54q7-5 14-2M94 52q7-3 14 2" {...line} /><Eyes /><path d="M71 88q9 7 18 0" {...line} />
+        <g className="st-shake"><rect x="98" y="82" width="38" height="46" rx="4" fill="#fff" stroke={INK} strokeWidth="3.500" /><path d="M106 94h22M106 104h22M106 114h13" stroke="#5b9bd0" strokeWidth="3.500" strokeLinecap="round" /></g>
+        <Arm d="M84 116Q94 118 102 112" />
+      </>
+    ),
+  },
+  chill: {
+    ...BLUE,
+    move: 'st-breathe',
+    face: (
+      <>
+        <path d="M54 72q8 7 16 0M90 72q8 7 16 0" {...line} /><path d="M66 88q14 11 28 0" {...line} />
+        <path d="M38 74Q36 26 80 26t42 48" fill="none" stroke={INK} strokeWidth="7" strokeLinecap="round" />
+        <rect x="28" y="64" width="16" height="28" rx="8" fill="#e11d48" /><rect x="116" y="64" width="16" height="28" rx="8" fill="#e11d48" />
+        <path d="M138 44V22l14-4v20" fill="none" stroke="#7c4ff0" strokeWidth="4.500" strokeLinejoin="round" className="st-float" /><circle cx="134" cy="45" r="5" fill="#7c4ff0" /><circle cx="148" cy="39" r="5" fill="#7c4ff0" />
+      </>
+    ),
+  },
 };
 
 interface StickerProps {
@@ -211,16 +350,18 @@ interface StickerProps {
   /** Plays a few times when it appears. Otherwise it only moves on hover. */
   play?: boolean;
   className?: string;
+  /** Leaves out the words under the character. */
+  bare?: boolean;
 }
 
-const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36' }) => {
+const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare = false }) => {
   const outline = `outline${useId().replace(/:/g, '')}`;
   const { body, limb, move, behind, face } = ART[id];
   const label = STICKERS.find((sticker) => sticker.id === id)?.label;
 
   return (
     <svg
-      viewBox="-6 -8 172 176"
+      viewBox={bare ? '-6 -8 172 146' : '-6 -8 172 176'}
       role="img"
       aria-label={`${label} sticker`}
       data-play={play || undefined}
@@ -254,9 +395,11 @@ const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w
           <ellipse cx="111" cy="85" rx="7" ry="4.5" fill="#f43f6b" opacity=".35" />
           {face}
         </g>
-        <text x="80" y="154" textAnchor="middle" fontSize="27" fontWeight="700" fill={INK}>
-          {label}
-        </text>
+        {!bare && (
+          <text x="80" y="154" textAnchor="middle" fontSize="27" fontWeight="700" fill={INK}>
+            {label}
+          </text>
+        )}
       </g>
     </svg>
   );

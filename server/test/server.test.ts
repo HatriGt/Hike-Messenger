@@ -193,6 +193,16 @@ test('nothing is available when signed out', async () => {
     ['POST', '/api/messages/mark', { ids: [], read: true }],
     ['PUT', '/api/messages/x/reaction', { emoji: 'x' }],
     ['PUT', '/api/chats/x/theme', { theme: 'mint' }],
+    ['GET', '/api/people?q=ann'],
+    ['GET', '/api/timeline'],
+    ['GET', '/api/activity'],
+    ['GET', '/api/posts/x/photo'],
+    ['GET', '/api/posts/x/comments'],
+    ['POST', '/api/posts', { id: randomUUID(), text: 'x' }],
+    ['POST', '/api/posts/x/comments', { id: randomUUID(), text: 'x' }],
+    ['PUT', '/api/posts/x/like', { liked: true }],
+    ['DELETE', '/api/posts/x'],
+    ['DELETE', '/api/comments/x'],
   ] as const) {
     assert.equal((await nobody.call(method, path, body)).status, 401, `${method} ${path}`);
   }
@@ -313,6 +323,7 @@ test('older messages load page by page, in order', async () => {
 
 test('renaming and being active show up for others', async () => {
   const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  await send(ann, bob.id, 'hi');
   const [annLive, bobLive] = [await live(ann), await live(bob)];
   await ann.call('PATCH', '/api/me', { name: '  Annie ' });
   await bobLive.next('contact', (event) => event.contact.id === ann.id && event.contact.displayName === 'Annie');
@@ -323,6 +334,108 @@ test('renaming and being active show up for others', async () => {
   for (const junk of ['', 'null', '[]', '{"type":"typing","to":5}']) annLive.socket.send(junk);
   annLive.socket.send('{"type":"typing","to":"' + bob.id + '","typing":true}');
   await bobLive.next('typing');
+});
+
+test('people are found by exact username, phone or email, and strangers stay hidden', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  const [annLive, bobLive] = [await live(ann), await live(bob)];
+  assert.deepEqual(annLive.snapshot.contacts.map((c: { id: string }) => c.id), [ann.id], 'strangers are not listed');
+
+  const mine = (await bob.call('GET', '/api/me')).data;
+  assert.match(mine.username, /^(hiker|bob)\d*$/);
+  const digits = String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  const saved = await bob.call('PATCH', '/api/me', { username: `@Bob_${digits}`, phone: `98${digits.slice(0, 3)} ${digits.slice(3)}` });
+  assert.deepEqual([saved.data.username, saved.data.phone, saved.data.displayName], [`bob_${digits}`, `+9198${digits}`, 'Bob']);
+
+  const find = (q: string) => ann.call('GET', `/api/people?q=${encodeURIComponent(q)}`);
+  for (const q of [`bob_${digits}`, `@BOB_${digits} `, `98${digits}`, `+91 98${digits}`, `098${digits}`, ` ${bob.email.toUpperCase()}`]) {
+    const { status, data } = await find(q);
+    assert.equal(status, 200, q);
+    assert.deepEqual(Object.keys(data).sort(), ['displayName', 'id', 'lastSeen', 'photoURL', 'username']);
+    assert.deepEqual([data.id, data.lastSeen], [bob.id, null]);
+  }
+  for (const q of [`bob_${digits.slice(1)}`, 'bob_', '%', '', '98', bob.email.slice(0, -1), ann.email]) assert.equal((await find(q)).status, 404, q);
+
+  assert.equal((await eve.call('PATCH', '/api/me', { username: `bob_${digits}` })).data.code, 'username-taken');
+  assert.equal((await eve.call('PATCH', '/api/me', { phone: `+9198${digits}` })).data.code, 'phone-taken');
+  for (const username of ['ab', '1abc', 'a b c', 'ünal', 'a'.repeat(21), '']) {
+    assert.equal((await eve.call('PATCH', '/api/me', { username })).data.code, 'bad-username', username);
+  }
+  assert.equal((await eve.call('PATCH', '/api/me', { phone: '12345' })).data.code, 'bad-phone');
+  assert.equal((await bob.call('PATCH', '/api/me', { phone: '' })).data.phone, '');
+  assert.equal((await find(`98${digits}`)).status, 404);
+
+  // The first message introduces them to each other.
+  await send(ann, bob.id, 'hello');
+  await bobLive.next('contact', (event) => event.contact.id === ann.id);
+  await annLive.next('contact', (event) => event.contact.id === bob.id);
+  const seen = JSON.stringify([bobLive.events, (await live(bob)).snapshot]);
+  assert.ok(!seen.includes(ann.email) && !seen.includes(bob.email), 'emails stay private');
+  assert.ok(!seen.includes(eve.id));
+
+  const tries = await Promise.all(Array.from({ length: 31 }, () => eve.call('GET', '/api/people?q=nobody')));
+  assert.equal(tries.filter((r) => r.status === 429).length, 1);
+});
+
+test('posts, stories, likes and comments reach only people the author writes to', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  await send(ann, bob.id, 'hi');
+  await send(eve, ann.id, 'you do not know me');
+  const [annLive, bobLive, eveLive] = [await live(ann), await live(bob), await live(eve)];
+  const photo = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  const [post, story] = [randomUUID(), randomUUID()];
+  assert.equal((await ann.call('POST', '/api/posts', { id: post, text: ' Goa! #fun ' })).status, 204);
+  assert.equal((await ann.call('POST', '/api/posts', { id: post, text: 'again' })).status, 204, 'retries are safe');
+  assert.equal((await ann.call('POST', '/api/posts', { id: story, photo, story: true })).status, 204);
+  await bobLive.next('timeline');
+
+  const timeline = async (who: Browser) => (await who.call('GET', '/api/timeline')).data;
+  const seen = await timeline(bob);
+  assert.deepEqual(seen.posts.map((p: { id: string; text: string }) => [p.id, p.text]), [[post, 'Goa! #fun']]);
+  assert.deepEqual(seen.stories.map((p: { id: string; photo: boolean }) => [p.id, p.photo]), [[story, true]]);
+  assert.deepEqual(Object.keys(seen.posts[0].author).sort(), ['displayName', 'id', 'photoURL']);
+  const picture = await fetch(`${base}/api/posts/${story}/photo`, { headers: { cookie: bob.cookie } });
+  assert.deepEqual([picture.status, picture.headers.get('content-type'), (await picture.arrayBuffer()).byteLength], [200, 'image/jpeg', 7]);
+
+  // A stranger who wrote to Ann sees and can do nothing.
+  assert.deepEqual(await timeline(eve), { posts: [], hasOlder: false, stories: [] });
+  const comment = randomUUID();
+  for (const [method, path, body] of [
+    ['GET', `/api/posts/${story}/photo`],
+    ['GET', `/api/posts/${post}/comments`],
+    ['POST', `/api/posts/${post}/comments`, { id: randomUUID(), text: 'x' }],
+    ['PUT', `/api/posts/${post}/like`, { liked: true }],
+    ['DELETE', `/api/posts/${post}`],
+  ] as const) assert.equal((await eve.call(method, path, body)).status, 404, `${method} ${path}`);
+  assert.ok(!eveLive.events.some((event) => event.type === 'timeline'));
+
+  for (const liked of [true, true]) await bob.call('PUT', `/api/posts/${post}/like`, { liked });
+  await bob.call('POST', `/api/posts/${post}/comments`, { id: comment, text: ' Nice ' });
+  await annLive.next('timeline', (event) => event.about === 'comment');
+  const [mine] = (await timeline(ann)).posts;
+  assert.deepEqual([mine.likes, mine.liked, mine.comments], [1, false, 1]);
+  assert.equal((await timeline(bob)).posts[0].liked, true);
+  assert.deepEqual((await ann.call('GET', '/api/activity')).data.map((a: { kind: string; text: string }) => [a.kind, a.text]), [['comment', 'Nice'], ['like', '']]);
+  assert.deepEqual((await bob.call('GET', '/api/activity')).data, []);
+  assert.equal((await eve.call('DELETE', `/api/comments/${comment}`)).status, 404);
+  assert.equal((await ann.call('DELETE', `/api/comments/${comment}`)).status, 204);
+  await bob.call('PUT', `/api/posts/${post}/like`, { liked: false });
+  assert.equal((await timeline(ann)).posts[0].likes, 0);
+
+  await db.query(`update posts set created_at = now() - interval '25 hours'`);
+  const later = await timeline(bob);
+  assert.deepEqual([later.posts.length, later.stories.length], [1, 0]);
+  assert.equal((await bob.call('GET', `/api/posts/${story}/photo`)).status, 404);
+  assert.equal((await bob.call('DELETE', `/api/posts/${post}`)).status, 404);
+  assert.equal((await ann.call('DELETE', `/api/posts/${post}`)).status, 204);
+
+  for (const bad of [{}, { text: ' ' }, { text: 'x', story: true }, { photo: 'aGVsbG8gd29ybGQ=' }, { photo: 'eA==' }, { text: 'x'.repeat(1001) }]) {
+    assert.equal((await ann.call('POST', '/api/posts', { id: randomUUID(), ...bad })).status, 400, JSON.stringify(bad).slice(0, 60));
+  }
+  await Promise.all(Array.from({ length: 23 }, (_, i) => ann.call('POST', '/api/posts', { id: randomUUID(), text: `p${i}` })));
+  const first = await timeline(ann);
+  const second = (await ann.call('GET', `/api/timeline?before=${first.posts.at(-1).seq}`)).data;
+  assert.deepEqual([first.posts.length, first.hasOlder, second.posts.length, second.hasOlder], [20, true, 3, false]);
 });
 
 test('forgot password', async () => {

@@ -31,10 +31,6 @@ export class Hub {
     for (const id of new Set(userIds)) this.clients.get(id)?.forEach((client) => deliver(client, data));
   }
 
-  sendAll(event: object) {
-    this.send([...this.clients.keys()], event);
-  }
-
   /** Disconnects one session, or all of a user's sessions. */
   signOut(userId: string, session?: string) {
     this.clients.get(userId)?.forEach((client) => {

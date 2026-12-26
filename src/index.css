@@ -4,36 +4,42 @@
 
 :root {
   color-scheme: light;
-  --brand: #00acff;
-  --on-brand: #06283a;
-  --accent: #0077c8;
+  --brand-from: #00c6ff;
+  --brand-to: #0085ff;
+  --on-brand: #ffffff;
+  --accent: #1a73e8;
   --surface: #ffffff;
-  --canvas: #e8eef1;
-  --soft: #f0f5f8;
-  --ink: #12303f;
-  --muted: #4d6675;
-  --line: #d9e3e8;
-  --link: #0069b0;
+  --canvas: #e6f3fd;
+  --soft: #f4f6f8;
+  --ink: #14181f;
+  --muted: #636b78;
+  --line: #e8ecf1;
+  --link: #1668d6;
   --danger: #b42318;
+  --lift: 0 18px 50px -12px rgb(40 140 220 / 0.35);
+  --card: 0 3px 12px rgb(30 60 100 / 0.13);
 }
 
 .dark {
   color-scheme: dark;
-  --brand: #0b5e94;
-  --on-brand: #ffffff;
-  --surface: #13242e;
-  --canvas: #0c1a22;
-  --soft: #1d333f;
-  --ink: #e6f1f6;
-  --muted: #9db4c0;
-  --line: #25404e;
-  --link: #6cc8ff;
+  --brand-from: #0b7bb5;
+  --brand-to: #0b4fae;
+  --surface: #171b22;
+  --canvas: #0d1118;
+  --soft: #232934;
+  --ink: #eef1f6;
+  --muted: #a0a9b8;
+  --line: #2b323e;
+  --link: #74b4ff;
   --danger: #ff9b90;
+  --lift: 0 18px 50px -12px rgb(0 0 0 / 0.6);
+  --card: 0 2px 8px rgb(0 0 0 / 0.4);
 }
 
 @layer base {
   html {
-    font-family: 'Poppins', system-ui, sans-serif;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-feature-settings: 'cv11';
   }
 
   body {
@@ -66,12 +72,26 @@
   }
 
   .brand-button {
-    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-on-brand transition duration-200 ease-out-expo hover:bg-black/10 active:scale-90;
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-on-brand transition duration-200 ease-out-expo hover:bg-white/15 active:scale-90;
     outline-color: currentColor;
   }
 
+  /* Hike's blue sky, with a few soft bubbles in it. */
+  .brand-sky {
+    color: var(--on-brand);
+    background:
+      radial-gradient(circle at 31% 33px, rgb(255 255 255 / 0.28) 0 5px, transparent 5.5px),
+      radial-gradient(circle at 62% 38px, rgb(255 255 255 / 0.22) 0 2.5px, transparent 3px),
+      radial-gradient(circle at 90% 20px, rgb(255 255 255 / 0.25) 0 3px, transparent 3.5px),
+      linear-gradient(115deg, var(--brand-from), var(--brand-to));
+  }
+
+  .count {
+    @apply flex h-[1.375rem] min-w-[1.375rem] shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-medium tabular-nums text-white;
+  }
+
   .field {
-    @apply w-full rounded-2xl border border-line bg-soft px-4 py-3 text-ink placeholder:text-muted;
+    @apply w-full rounded-xl border border-line bg-soft px-4 py-3 text-ink placeholder:text-muted;
   }
 
   .primary-button {
@@ -90,12 +110,12 @@
 @property --bubble {
   syntax: '<color>';
   inherits: true;
-  initial-value: #0077c8;
+  initial-value: #1a73e8;
 }
 
 /* Chat themes: one colour drives the sent bubbles and tints the background. */
 .chat-theme {
-  --bubble: #0077c8;
+  --bubble: #1a73e8;
   transition: --bubble 500ms ease;
 }
 .chat-theme[data-theme='mint'] {
@@ -173,6 +193,20 @@
   .list-enter {
     --from: -3rem;
   }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.story-progress {
+  transform-origin: left;
+  animation: fill 5s linear;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
 }
 
 /* Opens and closes at its natural height. */
