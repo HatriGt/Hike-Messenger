@@ -154,7 +154,7 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
             <ChatWindow key={contact.id} myUid={uid} contact={contact} online={online} dark={dark} start={start} onOpenChat={openChat} onBack={closeChat} />
           ) : (
             <div className="doodles relative hidden flex-1 flex-col items-center justify-center gap-3 bg-canvas p-6 text-center text-lg text-muted md:flex">
-              <Sticker id="hi" play className="relative h-44 w-44" />
+              <Sticker id="doghi" play className="relative h-44 w-44" />
               <p className="relative rounded-full bg-surface px-5 py-2 text-base shadow-card">Pick a chat to start talking</p>
             </div>
           )}

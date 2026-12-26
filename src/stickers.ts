@@ -47,12 +47,12 @@ export const STICKERS = [
   { id: 'eid', label: 'Eid Mubarak' },
   { id: 'xmas', label: 'Merry Christmas' },
   { id: 'kite', label: 'Kai po che!' },
-  { id: 'dogyes', label: 'Yes yes!' },
+  { id: 'dogyes', label: 'Yes!' },
   { id: 'dogthanks', label: 'Thank you' },
   { id: 'dogsorry', label: 'I’m sorry' },
   { id: 'dogmiss', label: 'Miss you' },
   { id: 'dogsleepy', label: 'So sleepy' },
-  { id: 'doghungry', label: 'Khana kahan?' },
+  { id: 'doghungry', label: 'Khana?' },
   { id: 'morning', label: 'Good morning' },
   { id: 'wakeup', label: 'Uth ja!' },
   { id: 'howru', label: 'Kaise ho?' },
@@ -65,6 +65,44 @@ export const STICKERS = [
   { id: 'cutie', label: 'Cutie pie' },
   { id: 'queen', label: 'Drama queen' },
   { id: 'shona', label: 'Mera shona' },
+  { id: 'meenuhi', label: 'Hey!' },
+  { id: 'meenuyes', label: 'Haan ji!' },
+  { id: 'meenuno', label: 'Nahi!' },
+  { id: 'meenunamaste', label: 'Namaste' },
+  { id: 'meenuhaww', label: 'Hai Rabba!' },
+  { id: 'meenulol', label: 'Hahaha' },
+  { id: 'meenucry', label: 'Kyuuun?' },
+  { id: 'meenuangry', label: 'Gussa!' },
+  { id: 'meenulove', label: 'Love you' },
+  { id: 'meenukiss', label: 'Mwaah!' },
+  { id: 'meenuslay', label: 'Ekdum hit' },
+  { id: 'meenuchai', label: 'Chai?' },
+  { id: 'meenunight', label: 'Good night' },
+  { id: 'meenucall', label: 'Call me!' },
+  { id: 'meenushh', label: 'Chup!' },
+  { id: 'meenuplease', label: 'Pleeease' },
+  { id: 'buntyhi', label: 'Oye!' },
+  { id: 'buntybro', label: 'Bhaaai!' },
+  { id: 'buntydone', label: 'Ho gaya!' },
+  { id: 'buntyno', label: 'Bilkul nahi' },
+  { id: 'buntywhat', label: 'Matlab?' },
+  { id: 'buntylol', label: 'Mar gaya' },
+  { id: 'buntycry', label: 'Kat gaya' },
+  { id: 'buntymoney', label: 'Paise nahi' },
+  { id: 'buntycool', label: 'Apna time' },
+  { id: 'buntyparty', label: 'Party!' },
+  { id: 'buntysleep', label: 'Neend…' },
+  { id: 'buntyrespect', label: 'Salute!' },
+  { id: 'doghi', label: 'Hello!' },
+  { id: 'dogmorning', label: 'Morning!' },
+  { id: 'doglove', label: 'Love you' },
+  { id: 'dogangry', label: 'Grrrr!' },
+  { id: 'dogcry', label: 'Waaaah' },
+  { id: 'dogparty', label: 'Woohoo!' },
+  { id: 'dogbye', label: 'Bye!' },
+  { id: 'dogwhat', label: 'Kya hua?' },
+  { id: 'dogjob', label: 'Shabash!' },
+  { id: 'dogcool', label: 'No tension' },
 ] as const;
 
 export type StickerId = (typeof STICKERS)[number]['id'];
@@ -84,7 +122,9 @@ export interface Pack {
 }
 
 export const PACKS: Pack[] = [
-  { id: 'bruno', name: 'Bruno', about: 'A very good boy', cover: 'dogyes', sky: ['#a8480a', '#c96a12'], starter: true, isNew: true, stickers: ['dogyes', 'dogthanks', 'dogsorry', 'dogmiss', 'dogsleepy', 'doghungry'] },
+  { id: 'meenu', name: 'Meenu', about: 'Has a face for everything', cover: 'meenuhi', sky: ['#7a1fa2', '#d02a78'], starter: true, isNew: true, stickers: ['meenuhi', 'meenuyes', 'meenuno', 'meenunamaste', 'meenuhaww', 'meenulol', 'meenucry', 'meenuangry', 'meenulove', 'meenukiss', 'meenuslay', 'meenuchai', 'meenunight', 'meenucall', 'meenushh', 'meenuplease'] },
+  { id: 'bunty', name: 'Bunty', about: 'Everyone’s bhai', cover: 'buntyhi', sky: ['#0b5fb8', '#0a86c4'], starter: true, isNew: true, stickers: ['buntyhi', 'buntybro', 'buntydone', 'buntyno', 'buntywhat', 'buntylol', 'buntycry', 'buntymoney', 'buntycool', 'buntyparty', 'buntysleep', 'buntyrespect'] },
+  { id: 'bruno', name: 'Bruno', about: 'A very good boy', cover: 'dogyes', sky: ['#a8480a', '#c96a12'], starter: true, isNew: true, stickers: ['dogyes', 'dogthanks', 'dogsorry', 'dogmiss', 'dogsleepy', 'doghungry', 'doghi', 'dogmorning', 'doglove', 'dogangry', 'dogcry', 'dogparty', 'dogbye', 'dogwhat', 'dogjob', 'dogcool'] },
   { id: 'bolo', name: 'Bolo Bolo', about: 'Say it out loud', cover: 'morning', sky: ['#0b63c9', '#0a86c4'], starter: true, isNew: true, stickers: ['morning', 'wakeup', 'howru', 'gossip', 'whatever', 'letsgo'] },
   { id: 'names', name: 'Pet Names', about: 'What you really call them', cover: 'jaan', sky: ['#c2185b', '#d8446a'], starter: true, isNew: true, stickers: ['jaan', 'bunny', 'hero', 'cutie', 'queen', 'shona'] },
   { id: 'utsav', name: 'Utsav', about: 'A wish for every festival', cover: 'newyear', sky: ['#7a1fa2', '#c2255c'], starter: true, stickers: ['newyear', 'xmas', 'kite', 'holi', 'eid', 'diya'] },
@@ -99,6 +139,50 @@ export const PACKS: Pack[] = [
 
 /** What people type when they mean a sticker, in English and Hinglish, the closest first. Matching ignores case and punctuation. */
 const WORDS: Record<StickerId, string> = {
+  meenuhi: 'hi, hii, hiii, hello, hey, namaskar, 👋',
+  meenuyes: 'yes, haan, haanji, haan ji, ok, okay, sure, yep, 👍',
+  meenuno: 'no, nahi, nope, na, never, 🙅',
+  meenunamaste: 'namaste, pranam, namaskar, 🙏',
+  meenuhaww: 'omg, haww, hai rabba, what, kya, shocked, 😱, 😲',
+  meenulol: 'haha, hahaha, hahahaha, lol, funny, 😂, 🤣',
+  meenucry: 'kyun, why, cry, crying, rona, sad, 😭',
+  meenuangry: 'gussa, angry, naraz, 😡, 😠',
+  meenulove: 'love you, i love you, ily, luv u, pyaar, 😍, ❤',
+  meenukiss: 'mwah, mwaah, muah, kiss, xoxo, 😘, 💋',
+  meenuslay: 'hit, ekdum hit, slay, style, cool, 😎, 🔥',
+  meenuchai: 'chai, tea, coffee, chai peete hai, ☕',
+  meenunight: 'good night, gn, shubh ratri, so ja, 🌙',
+  meenucall: 'call me, call, phone kar, call karo, phone, 📞, 🤙',
+  meenushh: 'chup, shh, shhh, quiet, secret, 🤫',
+  meenuplease: 'please, plz, pls, pleease, 🥺',
+  buntyhi: 'oye, oi, sun, suno, hey, yo',
+  buntybro: 'bhai, bhaai, bro, brother, dude, yaar, 👊',
+  buntydone: 'done, ho gaya, hogaya, finished, 👍',
+  buntyno: 'bilkul nahi, no way, not at all, nahi, ❌',
+  buntywhat: 'matlab, kya matlab, meaning, what, huh, 🤷',
+  buntylol: 'mar gaya, haha, hahaha, lmao, rofl, 🤣',
+  buntycry: 'kat gaya, breakup, dhokha, 💔, 😢',
+  buntymoney: 'paise, paisa, paise nahi, broke, no money, udhar, 💸',
+  buntycool: 'apna time, apna time aayega, boss, swag, 😎',
+  buntyparty: 'party, partyy, lets party, birthday, 🎉, 🥳',
+  buntysleep: 'neend, sleepy, tired, so ja, 🥱, 😴',
+  buntyrespect: 'salute, respect, jai hind, sir, 🫡',
+  doghi: 'hello, helloo, hi, hey, 👋',
+  dogmorning: 'good morning, gm, morning, 🌞, ☀',
+  doglove: 'love you, luv you, i love you, ❤, 🥰',
+  dogangry: 'grr, grrr, angry, 😡',
+  dogcry: 'cry, crying, waah, sad, 😭',
+  dogparty: 'woohoo, yay, yayy, congrats, congratulations, 🎉, 🥳',
+  dogbye: 'bye, byee, bye bye, tata, see you, cya, alvida',
+  dogwhat: 'kya hua, what happened, kya, what, 🤔',
+  dogjob: 'shabash, good job, well done, great, proud of you, 🏅, 👏',
+  dogcool: 'no tension, tension mat le, chill, relax, 😎',
+  dogyes: 'yes yes, yess, yay yes, 🐶, 🐕',
+  dogthanks: 'thank you, thanks, thank u, thx, ty',
+  dogsorry: 'sorry, im sorry, maaf, my bad, 🥺',
+  dogmiss: 'miss you, miss u, missing you, yaad',
+  dogsleepy: 'sleepy, so sleepy, neend, tired, sleep, 🥱, 😴',
+  doghungry: 'khana, khana kahan, bhook, bhookh, hungry, food, dinner, lunch',
   hi: 'hi, hello, hey, hii, hola, namaste, yo, 👋, 🙏',
   thanks: 'thanks, thank you, thank u, thx, ty, tysm, shukriya, dhanyawad, 🙏',
   done: 'done, ok, okay, yes, haan, theek hai, thik hai, sure, got it, ho gaya, perfect, 👍, ✅, 👌',
@@ -147,12 +231,6 @@ const WORDS: Record<StickerId, string> = {
   eid: 'eid mubarak, eid, ramadan, ramzan, 🕌',
   xmas: 'merry christmas, christmas, xmas, merry xmas, santa, 🎄, 🎅',
   kite: 'kai po che, kite, patang, uttarayan, sankranti, makar sankranti, 🪁',
-  dogyes: 'yes, yes yes, yess, haan, haanji, yep, yeah, 🐶, 🐕',
-  dogthanks: 'thank you, thanks, thank u, thx, ty',
-  dogsorry: 'sorry, im sorry, maaf, my bad, 🥺',
-  dogmiss: 'miss you, miss u, missing you, yaad',
-  dogsleepy: 'sleepy, so sleepy, neend, tired, sleep, 🥱, 😴',
-  doghungry: 'khana, khana kahan, bhook, bhookh, hungry, food, dinner, lunch',
   morning: 'good morning, gm, morning, suprabhat, subah, ☀, 🌞, 🌅',
   wakeup: 'wake up, uth ja, utho, uth, still sleeping, alarm, ⏰',
   howru: 'how are you, how r u, kaise ho, kaisi ho, kaisa hai, wassup, whats up, sup, hru, kya haal hai',
@@ -178,6 +256,9 @@ const wordsIn = (text: string) =>
 
 const PHRASES = STICKERS.flatMap(({ id }) => WORDS[id].split(', ').map((phrase, rank) => ({ id, rank, words: wordsIn(phrase) })));
 
+/** The packs on top of the list come first when several stickers fit. */
+const GANG = new Set(PACKS.slice(0, 3).flatMap((pack) => pack.stickers));
+
 /**
  * Stickers that say what was just typed, the best one first. Looks at the last few words only, so they
  * don't stay around for the rest of a long message. A word doesn't have to be finished.
@@ -196,7 +277,7 @@ export function stickersFor(text: string, most = 5): StickerId[] {
       if ((!whole && !begun) || words.some((word, i) => i < last && word !== typed[start + i])) continue;
       // Longer phrases say more, and the latest words matter most. Each list starts with
       // the words that fit its sticker best.
-      const score = words.length * 4 + end + (whole ? 2 : 0) - rank / 100;
+      const score = words.length * 4 + end + (whole ? 2 : 0) - rank / 100 + (GANG.has(id) ? 0.5 : 0);
       found.set(id, Math.max(score, found.get(id) ?? 0));
     }
   }

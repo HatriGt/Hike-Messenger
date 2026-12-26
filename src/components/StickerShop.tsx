@@ -5,8 +5,8 @@ import { labelOf, PACKS, type Pack, type StickerId } from '../stickers';
 import Dialog from './Dialog';
 import Sticker from './Sticker';
 
-/** The big card on top: the festivals pack, while its season lasts. */
-const HERO = PACKS.find((pack) => pack.id === 'utsav')!;
+/** The big card on top. */
+const HERO = PACKS[0];
 
 const skyOf = ({ sky: [from, to] }: Pack) => `radial-gradient(circle at 80% 15%, rgb(255 255 255 / .22), transparent 45%), linear-gradient(150deg, ${from}, ${to})`;
 
@@ -84,12 +84,12 @@ const StickerShop: React.FC<{ search: string }> = ({ search }) => {
             style={{ background: skyOf(HERO) }}
             className="sticker-button relative block h-48 w-full overflow-hidden rounded-3xl p-5 text-left text-white shadow-card transition duration-200 ease-out-expo active:scale-[0.98]"
           >
-            <Sticker id="kite" bare className="absolute right-[6.25rem] top-1 h-[5.5rem] w-[5.5rem]" />
-            <Sticker id="xmas" bare className="absolute bottom-1 right-[5.75rem] h-[6.5rem] w-[6.5rem]" />
-            <Sticker id="newyear" bare play className="absolute bottom-6 right-0 h-32 w-32" />
-            <span className="relative flex h-full max-w-[46%] flex-col">
-              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Festive season is here</span>
-              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See Utsav</span>
+            <Sticker id="buntyhi" bare className="absolute -bottom-7 right-[7.25rem] h-36 w-36" />
+            <Sticker id="meenuhi" bare play className="absolute -bottom-7 -right-3 h-44 w-44" />
+            <Sticker id="dogyes" bare className="absolute -bottom-7 right-[5.25rem] h-28 w-28" />
+            <span className="relative flex h-full max-w-[44%] flex-col">
+              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Meet the new gang</span>
+              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See Meenu</span>
             </span>
           </button>
 

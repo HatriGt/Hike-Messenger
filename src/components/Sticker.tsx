@@ -2,11 +2,12 @@ import React, { memo } from 'react';
 import { labelOf, type StickerId } from '../stickers';
 import { Arm, type Art, Eyes, Grin, HappyEyes, Heart, INK, line, PACK_ART, Smile } from './stickerArt';
 import { LETTER_ART } from './letterArt';
-import StickerWords, { twoLines } from './StickerWords';
+import { CAST, type Scene } from './castArt';
+import StickerWords, { Lettering, twoLines } from './StickerWords';
 
 const BLUE = { body: '#2bb8ff', limb: '#0b8fdc' };
 
-const ART: Record<StickerId, Art> = {
+const ART: Partial<Record<StickerId, Art>> = {
   hi: {
     ...BLUE,
     behind: (
@@ -318,8 +319,34 @@ interface StickerProps {
   bare?: boolean;
 }
 
+const SCENES: Partial<Record<StickerId, Scene>> = CAST;
+
+const CastSticker: React.FC<StickerProps & { scene: Scene }> = ({ id, scene: { drawing, words }, play, className, bare }) => {
+  const letters = (edge: boolean) =>
+    !bare &&
+    words.map(({ text, look, size, x = 120, y = 245, tilt = 0, bend = -9 }) => (
+      <g key={text} transform={`rotate(${tilt} ${x} ${y})`}>
+        <Lettering words={text} look={look} size={size} path={`M${x - 150} ${y + bend}Q${x} ${y - bend} ${x + 150} ${y + bend}`} edge={edge} />
+      </g>
+    ));
+  return (
+    <svg viewBox="-16 -12 272 280" role="img" aria-label={`${labelOf(id)} sticker`} data-play={play || undefined} className={`sticker overflow-visible ${className}`}>
+      <g className="sticker-edge">
+        {drawing}
+        {letters(true)}
+      </g>
+      {drawing}
+      {/* The letters stand in front of the character, with an edge of their own. */}
+      <g className="sticker-edge">{letters(true)}</g>
+      {letters(false)}
+    </svg>
+  );
+};
+
 const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare = false }) => {
-  const { body, limb, move, behind, shape, face } = ART[id];
+  const scene = SCENES[id];
+  if (scene) return <CastSticker id={id} scene={scene} play={play} className={className} bare={bare} />;
+  const { body, limb, move, behind, shape, face } = ART[id]!;
   const label = labelOf(id);
   // With words around it, the drawing gets smaller to make room.
   const place = bare ? undefined : twoLines(label)[0] ? 'translate(24 29) scale(.7)' : 'translate(10 -4) scale(.875)';

@@ -230,7 +230,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
           {!results && !messages.length && (
             <div className="flex h-full items-center justify-center">
               <div className="on-scene flex max-w-xs flex-col items-center gap-3 rounded-3xl px-6 pb-6 pt-3 text-center">
-                <Sticker id="hi" play className="h-36 w-36" />
+                <Sticker id="doghi" play className="h-36 w-36" />
                 <p className="font-semibold">Say hi to {contact.displayName}</p>
                 <p className="text-sm text-muted">{chat.group ? 'Double-tap anywhere here to nudge everyone.' : 'Double-tap anywhere here to nudge them.'}</p>
                 <button type="button" className="primary-button mt-1" onClick={onWave} disabled={!writable}>
