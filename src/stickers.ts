@@ -116,6 +116,26 @@ export const STICKERS = [
   { id: 'lovejealous', label: 'Who is she?!' },
   { id: 'lovewedding', label: 'Forever us' },
   { id: 'loveflowers', label: 'For my girl' },
+  { id: 'himhey', label: 'Hey, beautiful' },
+  { id: 'himmorning', label: 'Morning, love' },
+  { id: 'himqueen', label: 'My queen' },
+  { id: 'himsmile', label: 'Smile for me' },
+  { id: 'himyours', label: 'All yours' },
+  { id: 'himthink', label: 'Thinking of you' },
+  { id: 'himhome', label: 'Reached home?' },
+  { id: 'himkiss', label: 'One kiss?' },
+  { id: 'himrose', label: 'Only you' },
+  { id: 'himhere', label: 'Come here, you' },
+  { id: 'herhey', label: 'Hey, handsome' },
+  { id: 'herblush', label: 'You’re so cute' },
+  { id: 'hermine', label: 'You’re mine' },
+  { id: 'herkiss', label: 'Muaaah!' },
+  { id: 'hereat', label: 'Did you eat?' },
+  { id: 'herwhere', label: 'Where are you?' },
+  { id: 'hercall', label: 'Call me, na' },
+  { id: 'herdream', label: 'Dream of me' },
+  { id: 'herhold', label: 'Hold me' },
+  { id: 'herheart', label: 'Take my heart' },
   { id: 'tamilhi', label: 'Vanakkam' },
   { id: 'tamilmass', label: 'Mass!' },
   { id: 'tamilsemma', label: 'Semma!' },
@@ -190,7 +210,9 @@ export interface Pack {
 }
 
 export const PACKS: Pack[] = [
-  { id: 'lovestory', name: 'Love Story', about: 'Every scene of the two of you', cover: 'lovepropose', sky: ['#b3174f', '#e0476b'], starter: true, isNew: true, stickers: ['lovecrush', 'loverain', 'lovepropose', 'loveride', 'lovemovie', 'lovecall', 'lovesong', 'lovesorry', 'lovenight', 'lovehug', 'lovejealous', 'lovewedding', 'loveflowers'] },
+  { id: 'lovestory', name: 'Love Story', about: 'For the one you text first thing', cover: 'lovepropose', sky: ['#b3174f', '#e0476b'], starter: true, isNew: true, stickers: ['lovecrush', 'loverain', 'lovepropose', 'loveride', 'lovemovie', 'lovecall', 'lovesong', 'lovesorry', 'lovenight', 'lovehug', 'lovejealous', 'lovewedding', 'loveflowers'] },
+  { id: 'fromhim', name: 'From Him', about: 'What he wants to tell you', cover: 'himqueen', sky: ['#0b5fb8', '#0a86c4'], starter: true, isNew: true, stickers: ['himhey', 'himmorning', 'himqueen', 'himsmile', 'himyours', 'himthink', 'himhome', 'himkiss', 'himrose', 'himhere'] },
+  { id: 'fromher', name: 'From Her', about: 'What she wants to tell you', cover: 'herheart', sky: ['#c2185b', '#d8446a'], starter: true, isNew: true, stickers: ['herhey', 'herblush', 'hermine', 'herkiss', 'hereat', 'herwhere', 'hercall', 'herdream', 'herhold', 'herheart'] },
   { id: 'kollywood', name: 'Kollywood', about: 'Tamil, with full mass', cover: 'tamilmass', sky: ['#9c1f14', '#c9560c'], starter: true, isNew: true, stickers: ['tamilhi', 'tamilmass', 'tamilsemma', 'tamilnext', 'tamilcoffee', 'tamileat', 'tamilaiyo', 'tamildear', 'tamilshoo', 'tamillove', 'tamilfight', 'tamilthanks'] },
   { id: 'tollywood', name: 'Tollywood', about: 'Telugu, straight from the heart', cover: 'telugukeka', sky: ['#5b1d9c', '#a3269a'], starter: true, isNew: true, stickers: ['teluguhi', 'telugukeka', 'telugusuper', 'telugugold', 'telugueat', 'teluguoops', 'telugucool', 'teluguwhat', 'telugurose', 'telugulove'] },
   { id: 'bollywood', name: 'Bollywood', about: 'Hindi, and always filmy', cover: 'bollyarms', sky: ['#a31545', '#d8433c'], starter: true, isNew: true, stickers: ['bollyarms', 'bollydil', 'bollytrain', 'bollydance', 'bollydrama', 'bollywedding', 'bollystory', 'bollyhero'] },
@@ -227,6 +249,26 @@ const WORDS: Record<StickerId, string> = {
   lovejealous: 'who is she, who is he, who is that, jealous, kaun hai, kaun hai woh, 🤨',
   lovewedding: 'forever, forever us, wedding, married, happy anniversary, anniversary, 💒, 👰',
   loveflowers: 'for you, for my girl, flowers, flower, 💐, 🌹',
+  himhey: 'hey beautiful, hi beautiful, beautiful, gorgeous, hello beautiful, 😉',
+  himmorning: 'morning love, good morning love, good morning, gm, 🌞',
+  himqueen: 'my queen, queen, rani, 👑, 👸',
+  himsmile: 'smile for me, smile, smile please, dont be sad, has do, 🙂',
+  himyours: 'all yours, im yours, yours, only yours, tumhara, ❤',
+  himthink: 'thinking of you, thinking about you, 💭',
+  himhome: 'reached home, reached, reach home, ghar pahunchi, ghar pahuche, home safe, text me when you reach',
+  himkiss: 'one kiss, kiss, kiss me, 😚, 😗',
+  himrose: 'only you, just you, sirf tum, 🌹',
+  himhere: 'come here, come here you, idhar aao, come close, 🤗',
+  herhey: 'hey handsome, hi handsome, handsome, 😉',
+  herblush: 'youre so cute, you are so cute, so cute, so sweet, aww, blushing, 😊, ☺',
+  hermine: 'youre mine, you are mine, mine, all mine, mera hai, 😏',
+  herkiss: 'muaah, muah, mwah, kisses, kiss, 😘, 💋',
+  hereat: 'did you eat, khana khaya, had food, had lunch, had dinner, 🍽',
+  herwhere: 'where are you, where r u, where are u, kahan ho, kaha ho, wru',
+  hercall: 'call me na, call me, call karo na, call karo, 📞',
+  herdream: 'dream of me, sweet dreams, good night, gn, 💤, 😴',
+  herhold: 'hold me, need a hug, hug, hug me, 🫂',
+  herheart: 'take my heart, my heart, dil le lo, dil, ❤, 💝',
   tamilhi: 'vanakkam, vanakam, vannakam, 🙏',
   tamilmass: 'mass, thala, thalaivaa, thalaiva, boss, 😎, 🔥',
   tamilsemma: 'semma, sema, super, supera, nice, 👌',
@@ -400,7 +442,7 @@ const wordsIn = (text: string) =>
 const PHRASES = STICKERS.flatMap(({ id }) => WORDS[id].split(', ').map((phrase, rank) => ({ id, rank, words: wordsIn(phrase) })));
 
 /** These come first when several stickers fit. The film packs wait for a word in their own language. */
-const FIRST = new Set(PACKS.filter(({ id }) => ['lovestory', 'meenu', 'bunty', 'bruno'].includes(id)).flatMap((pack) => pack.stickers));
+const FIRST = new Set(PACKS.filter(({ id }) => ['lovestory', 'fromhim', 'fromher', 'meenu', 'bunty', 'bruno'].includes(id)).flatMap((pack) => pack.stickers));
 
 /**
  * Stickers that say what was just typed, the best one first. Looks at the last few words only, so they

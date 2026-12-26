@@ -1,128 +1,167 @@
 import type { StickerId } from '../../stickers';
 import { at, BLUE, GREEN, Heart, ORANGE, PINK, RED, type Scene, TEAL, VIOLET } from './parts';
 import { arm, Person, type PersonProps } from './person';
-import { Backdrop, Bouquet, Garland, Glasses, Glasses3D, Headphones, Notes, Phone, Popcorn, RingBox, Scooter, Star, Sweat, Umbrella } from './things';
+import { Bouquet, Crown, Garland, Glasses, Headphones, Moon, Popcorn, RingBox, Rose, Scooter, Zs } from './things';
+
+/*
+ * One person, one feeling, and at most one thing to hold. Two people only where it takes two,
+ * and no scenery: a sticker has to read at a glance.
+ */
 
 /** Two of them, side by side. */
 export const Left = (person: PersonProps) => <Person low={284} place="translate(-10 36) scale(.72)" {...person} />;
 export const Right = (person: PersonProps) => <Person low={284} place="translate(78 36) scale(.72)" {...person} />;
 
 const CREAM: [string, string] = ['#fff1d6', '#e0b878'];
+const NAVY: [string, string] = ['#3b4468', '#1c2140'];
+const ROSE: [string, string] = ['#ff7fae', '#dd4a82'];
+const YELLOW: [string, string] = ['#ffb01f', '#d17800'];
 
-/** One love story, scene by scene, and a new pair in each. */
+const onCheeks = [arm('l', [44, 222], [66, 180], 'palm', 22), arm('r', [196, 222], [174, 180], 'palm', -22)];
+const onHeart = [arm('r', [186, 226], [138, 206], 'palm', -62)];
+
 export const LOVE = {
+  /* Love Story: either of them could say it */
   lovecrush: {
-    drawing: (
-      <><Backdrop place="hearts" />
-        <Left who="rohan" cloth={BLUE} eyes="hearts" brows="up" mouth="tongue" tilt={9} move="st-bob" />
-        <Right who="simi" wear="kurti" cloth={PINK} eyes="happy" brows="up" mouth="smile" tilt={9} front={[arm('l', [62, 218], [84, 162], 'palm', 14), arm('r', [178, 218], [156, 162], 'palm', -14)]} />
-        <Heart at={[120, 44]} size={1.9} className="st-pop" /></>
-    ),
-    words: [at('Crush alert!', ['Bangers', 'pink'], 44)],
+    drawing: <Person who="simi" wear="kurti" cloth={PINK} eyes="hearts" brows="up" mouth="smile" tilt={6} move="st-bob" front={onCheeks} />,
+    words: [at('Crush alert!', ['Bangers', 'pink'], 43)],
   },
   loverain: {
-    drawing: (
-      <><Backdrop place="rain" /><Umbrella at={[120, 38]} />
-        <Left who="kathir" cloth={TEAL} eyes="happy" mouth="smile" tilt={8} place="translate(2 60) scale(.62)" front={[arm('r', [206, 206], [186, 160], 'grip', 4)]} />
-        <Right who="malar" cloth={ORANGE} eyes="shut" mouth="smile" tilt={-9} place="translate(88 60) scale(.62)" /></>
-    ),
+    drawing: <Person who="kathir" cloth={TEAL} eyes="wink" brows="up" mouth="smile" tilt={-5} front={[arm('r', [212, 194], [200, 138], 'two', 10, { className: 'st-wave' })]} />,
     words: [at('Just us two', ['Pacifico', 'blue'], 37)],
   },
   lovepropose: {
-    drawing: (
-      <><Backdrop place="sunset" />
-        <Left who="max" cloth={['#3b4468', '#1c2140']} eyes="open" look={[4, -1]} brows="sad" mouth="grin" tilt={5} place="translate(-14 50) scale(.68)" />
-        <Right who="ruby" cloth={RED} eyes="teary" brows="up" mouth="grin" tilt={-6} place="translate(82 32) scale(.72)" move="st-bob" front={[arm('l', [62, 218], [82, 166], 'palm', 14), arm('r', [178, 218], [158, 166], 'palm', -14)]} />
-        <RingBox at={[112, 190]} /></>
-    ),
+    drawing: <Person who="max" cloth={NAVY} eyes="open" brows="sad" mouth="grin" tilt={-6} front={[arm('r', [212, 212], [194, 176], 'grip', -4)]} over={<g className="st-pop"><RingBox at={[196, 152]} /></g>} />,
     words: [at('Marry me?', ['Pacifico', 'red'], 41)],
   },
   loveride: {
-    drawing: (
-      <><Backdrop place="sunset" />
-        <g className="st-bob">
-          <Right who="sitara" wear="kurti" cloth={VIOLET} eyes="happy" brows="up" mouth="grin" tilt={16} place="translate(86 12) scale(.66)" />
-          <Left who="arjun" cloth={ORANGE} mouth="smirk" tilt={-4} place="translate(16 18) scale(.72)" low={250} extra={<Glasses />} />
-          <Scooter />
-        </g></>
-    ),
-    words: [at('Long drive?', ['Lilita One', 'orange'], 41)],
+    drawing: <g className="st-bob"><Person who="arjun" cloth={ORANGE} mouth="smirk" tilt={-5} place="translate(26 8) scale(.78)" low={250} extra={<Glasses />} /><Scooter /></g>,
+    words: [at('Long drive?', ['Lilita One', 'orange'], 41, 250)],
   },
   lovemovie: {
-    drawing: (
-      <><Backdrop place="theatre" />
-        <Left who="kiran" cloth={BLUE} brows="up" mouth="grin" tilt={6} extra={<Glasses3D />} />
-        <Right who="bhoomi" cloth={['#ffb01f', '#d17800']} brows="up" mouth="grin" tilt={-6} extra={<Glasses3D />} />
-        <Popcorn at={[120, 192]} size={1.05} /></>
-    ),
-    words: [at('Movie date?', ['Lilita One', 'gold'], 40)],
+    drawing: <><Person who="bhoomi" cloth={YELLOW} eyes="wink" brows="up" mouth="grin" tilt={6} /><Popcorn at={[66, 196]} size={0.9} /></>,
+    words: [at('Movie date?', ['Lilita One', 'orange'], 40, 252)],
   },
   lovecall: {
-    drawing: (
-      <><Phone at={[62, 118]} tilt={-7} sky="#ffd1e0"><Person who="unni" wear="shirt" cloth={GREEN} eyes="teary" brows="sad" mouth="smile" place="translate(-74 -58) scale(.62)" low={300} /></Phone>
-        <Phone at={[178, 118]} tilt={7} sky="#bfe6ff"><Person who="ammu" wear="kurti" cloth={PINK} eyes="teary" brows="sad" mouth="kiss" place="translate(-74 -58) scale(.62)" low={300} /></Phone>
-        <Heart at={[120, 74]} size={2.3} className="st-pop" /></>
-    ),
+    drawing: <><Heart at={[212, 62]} size={1.5} tilt={12} className="st-float" /><Person who="ammu" wear="kurti" cloth={PINK} eyes="teary" brows="sad" mouth="smile" tilt={-6} move="st-breathe" /></>,
     words: [at('Miss you', ['Pacifico', 'pink'], 45)],
   },
   lovesong: {
-    drawing: (
-      <><Backdrop place="night" />
-        <Left who="bunty" cloth={RED} eyes="shut" mouth="smile" tilt={9} move="st-breathe" extra={<Headphones />} />
-        <Right who="meenu" cloth={TEAL} eyes="shut" mouth="smile" tilt={-9} move="st-breathe" extra={<Headphones color="#ff5f97" dark="#c2255c" />} />
-        <Notes at={[92, 42]} /><Notes at={[146, 34]} color="#ff8ab8" /></>
-    ),
+    drawing: <Person who="bunty" cloth={RED} eyes="shut" brows="up" mouth="smile" tilt={-8} move="st-bob" extra={<Headphones />} />,
     words: [at('Our song', ['Pacifico', 'purple'], 43)],
   },
   lovesorry: {
-    drawing: (
-      <><Backdrop place="hearts" />
-        <Left who="rohan" wear="shirt" cloth={GREEN} eyes="teary" brows="sad" mouth="sad" tilt={7} front={[arm('l', [40, 186], [62, 130], 'fist', 20), arm('r', [200, 186], [178, 130], 'fist', -20)]} />
-        <Right who="simi" cloth={VIOLET} eyes="roll" brows="angry" mouth="flat" tilt={10} front={[arm('l', [66, 232], [140, 216], 'palm', 78), arm('r', [174, 232], [100, 214], 'palm', -78)]} /></>
-    ),
+    drawing: <Person who="rohan" wear="shirt" cloth={GREEN} eyes="teary" brows="sad" mouth="sad" tilt={5} move="st-breathe" front={[arm('l', [38, 186], [62, 124], 'fist', 20), arm('r', [202, 186], [178, 124], 'fist', -20)]} />,
     words: [at('Sorry, baby', ['Chewy', 'blue'], 42)],
   },
   lovenight: {
-    drawing: (
-      <><Backdrop place="night" />
-        <Left who="max" wear="hoodie" cloth={BLUE} eyes="shut" mouth="kiss" tilt={20} place="translate(-4 16) scale(.72)" low={312} />
-        <Right who="ruby" wear="hoodie" cloth={['#ff9cc0', '#e0588c']} eyes="shut" mouth="smile" tilt={-10} place="translate(72 52) scale(.7)" move="st-breathe" />
-        <Heart at={[136, 38]} size={1.3} tilt={10} className="st-float" /></>
-    ),
+    drawing: <><Person who="ruby" wear="hoodie" cloth={ROSE} eyes="shut" mouth="smile" tilt={-7} move="st-breathe" /><Moon at={[210, 50]} /></>,
     words: [at('Good night, love', ['Pacifico', 'purple'], 31)],
   },
   lovehug: {
     drawing: (
-      <><Backdrop place="hearts" />
-        <Left who="kiran" wear="hoodie" cloth={ORANGE} eyes="happy" mouth="smile" tilt={13} place="translate(-6 22) scale(.74)" low={300} />
-        <Right who="meenu" wear="hoodie" cloth={['#ff6f9f', '#cf3a70']} eyes="shut" mouth="smile" tilt={-13} place="translate(66 38) scale(.74)" front={[arm('l', [70, 246], [34, 210], 'palm', -62)]} />
-        <Heart at={[118, 28]} size={1.4} className="st-pop" /></>
+      <><Left who="kiran" wear="hoodie" cloth={ORANGE} eyes="happy" mouth="smile" tilt={13} place="translate(-6 16) scale(.76)" low={300} />
+        <Right who="meenu" wear="hoodie" cloth={ROSE} eyes="shut" mouth="smile" tilt={-13} place="translate(64 32) scale(.76)" /></>
     ),
     words: [at('Hug me tight', ['Chewy', 'orange'], 40)],
   },
   lovejealous: {
-    drawing: (
-      <><Backdrop place="bang" />
-        <Left who="arjun" cloth={BLUE} eyes="wide" look={[3, 0]} brows="sad" mouth="teeth" tilt={-7} place="translate(-18 44) scale(.7)" move="st-shake" extra={<><Sweat at={[60, 66]} /><Sweat at={[184, 74]} /></>} />
-        <Right who="sitara" cloth={PINK} eyes="open" look={[-5, 0]} brows="angry" mouth="flat" tilt={-4} place="translate(74 26) scale(.76)" front={[arm('l', [52, 226], [56, 176], 'grip', -10)]}
-          over={<g transform="translate(46 146) rotate(-14)"><rect x="-17" y="-30" width="34" height="58" rx="7" fill="#23262f" /><g className="inner"><rect x="-13" y="-24" width="26" height="46" rx="3" fill="#bfe6ff" /><Heart at={[0, -4]} size={0.8} /><path d="M-7 13H7" stroke="#0a75c2" strokeWidth="4" strokeLinecap="round" /></g></g>} /></>
-    ),
-    words: [at('Who is she?!', ['Bangers', 'red'], 43)],
+    drawing: <Person who="sitara" cloth={PINK} eyes="roll" brows="angry" mouth="flat" tilt={-6} move="st-shake" front={[arm('l', [60, 230], [146, 212], 'palm', 78), arm('r', [180, 230], [98, 210], 'palm', -78)]} />,
+    words: [at('Who is she?!', ['Bangers', 'red'], 43, 250)],
   },
   lovewedding: {
     drawing: (
-      <><Backdrop place="gold" />
-        <Left who="kathir" wear="sherwani" cloth={CREAM} eyes="happy" brows="up" mouth="grin" tilt={5} over={<Garland />} />
-        <Right who="malar" cloth={RED} plus={['tikka']} eyes="shut" mouth="smile" tilt={-7} over={<Garland />} />
-        <Star at={[120, 34]} size={1.5} color="#fff6d0" /></>
+      <><Left who="kathir" wear="sherwani" cloth={CREAM} eyes="happy" brows="up" mouth="grin" tilt={5} over={<Garland />} />
+        <Right who="malar" cloth={RED} plus={['tikka']} eyes="shut" mouth="smile" tilt={-7} over={<Garland />} /></>
     ),
     words: [at('Forever us', ['Pacifico', 'red'], 41)],
   },
   loveflowers: {
-    drawing: (
-      <><Heart at={[34, 60]} size={1.4} tilt={-14} className="st-float" /><Heart at={[208, 48]} size={1.8} tilt={14} className="st-float" />
-        <Person who="rohan" wear="shirt" cloth={BLUE} eyes="wink" brows="up" mouth="smirk" tilt={-5} front={[arm('l', [54, 222], [66, 196], 'grip', 20)]} over={<Bouquet at={[72, 164]} />} /></>
-    ),
-    words: [at('For my girl', ['Pacifico', 'pink'], 39, 247)],
+    drawing: <Person who="rohan" wear="shirt" cloth={BLUE} eyes="wink" brows="up" mouth="smirk" tilt={6} front={[arm('l', [30, 214], [40, 184], 'grip', 10)]} over={<Bouquet at={[40, 150]} />} />,
+    words: [at('For my girl', ['Pacifico', 'pink'], 39)],
+  },
+
+  /* From Him */
+  himhey: {
+    drawing: <Person who="arjun" cloth={TEAL} eyes="wink" brows="up" mouth="smirk" tilt={-6} front={[arm('r', [212, 194], [200, 138], 'palm', 12, { className: 'st-wave' })]} />,
+    words: [at('Hey, beautiful', ['Pacifico', 'teal'], 34)],
+  },
+  himmorning: {
+    drawing: <Person who="unni" wear="shirt" cloth={ORANGE} eyes="happy" brows="up" mouth="grin" tilt={5} move="st-bob" />,
+    words: [at('Morning, love', ['Pacifico', 'orange'], 35)],
+  },
+  himqueen: {
+    drawing: <Person who="kathir" cloth={VIOLET} eyes="happy" brows="up" mouth="smile" tilt={-6} front={[arm('r', [214, 206], [202, 164], 'palm', 6)]} over={<g className="st-bob"><Crown at={[204, 124]} tilt={8} /></g>} />,
+    words: [at('My queen', ['Pacifico', 'purple'], 42)],
+  },
+  himsmile: {
+    drawing: <Person who="kiran" cloth={BLUE} eyes="happy" brows="up" mouth="grin" tilt={4} front={[arm('l', [26, 208], [46, 174], 'point', 36), arm('r', [214, 208], [194, 174], 'point', -36)]} />,
+    words: [at('Smile for me', ['Chewy', 'blue'], 40)],
+  },
+  himyours: {
+    drawing: <Person who="rohan" wear="hoodie" cloth={RED} eyes="shut" brows="up" mouth="smile" tilt={-7} move="st-breathe" front={onHeart} />,
+    words: [at('All yours', ['Pacifico', 'red'], 44, 252)],
+  },
+  himthink: {
+    drawing: <><Heart at={[204, 48]} size={2} tilt={10} className="st-float" /><Person who="unni" wear="shirt" cloth={GREEN} eyes="open" look={[4, -5]} brows="up" mouth="smile" tilt={-7} /></>,
+    words: [at('Thinking of you', ['Pacifico', 'green'], 32)],
+  },
+  himhome: {
+    drawing: <Person who="kiran" cloth={NAVY} eyes="open" brows="sad" mouth="flat" tilt={5} front={[arm('r', [216, 198], [206, 148], 'call', 4, { className: 'st-shake' })]} />,
+    words: [at('Reached home?', ['Lilita One', 'blue'], 33)],
+  },
+  himkiss: {
+    drawing: <Person who="max" wear="shirt" cloth={PINK} eyes="shut" brows="up" mouth="kiss" tilt={7} move="st-bob" front={[arm('r', [218, 208], [200, 172], 'point', -34)]} />,
+    words: [at('One kiss?', ['Pacifico', 'pink'], 43)],
+  },
+  himrose: {
+    drawing: <Person who="bunty" wear="tux" cloth={NAVY} eyes="open" brows="up" mouth="smile" tilt={-5} front={[arm('r', [216, 214], [204, 182], 'grip', -4)]} over={<Rose at={[208, 126]} tilt={6} />} />,
+    words: [at('Only you', ['Pacifico', 'red'], 44, 245, { x: 112 })],
+  },
+  himhere: {
+    drawing: <Person who="arjun" cloth={GREEN} eyes="happy" mouth="smile" tilt={5} move="st-breathe" back={[arm('l', [30, 196], [16, 150], 'palm', -30), arm('r', [210, 196], [224, 150], 'palm', 30)]} />,
+    words: [at('Come here, you', ['Chewy', 'green'], 35)],
+  },
+
+  /* From Her */
+  herhey: {
+    drawing: <Person who="ruby" cloth={RED} eyes="wink" brows="up" mouth="smile" tilt={6} front={[arm('l', [28, 194], [40, 138], 'palm', -12, { className: 'st-wave' })]} />,
+    words: [at('Hey, handsome', ['Pacifico', 'red'], 33)],
+  },
+  herblush: {
+    drawing: <Person who="malar" cloth={ORANGE} eyes="shut" brows="up" mouth="smile" tilt={-7} move="st-bob" front={onCheeks} />,
+    words: [at('You’re so cute', ['Chewy', 'orange'], 37)],
+  },
+  hermine: {
+    drawing: <Person who="sitara" cloth={VIOLET} eyes="open" brows="up" mouth="smirk" tilt={6} front={[arm('r', [216, 206], [210, 160], 'point', 6, { className: 'st-pop' })]} />,
+    words: [at('You’re mine', ['Pacifico', 'purple'], 37)],
+  },
+  herkiss: {
+    drawing: <><Person who="simi" wear="kurti" cloth={TEAL} eyes="wink" brows="up" mouth="kiss" tilt={-7} /><Heart at={[206, 92]} size={1.7} tilt={12} className="st-float" /></>,
+    words: [at('Muaaah!', ['Pacifico', 'pink'], 46)],
+  },
+  hereat: {
+    drawing: <Person who="ammu" cloth={GREEN} eyes="open" brows="doubt" mouth="smile" tilt={-5} front={[arm('r', [216, 194], [208, 140], 'point', 6, { className: 'st-wave' })]} />,
+    words: [at('Did you eat?', ['Lilita One', 'green'], 39)],
+  },
+  herwhere: {
+    drawing: <Person who="bhoomi" cloth={BLUE} eyes="open" look={[-5, 0]} brows="sad" mouth="flat" tilt={6} front={[arm('l', [28, 206], [28, 156], 'palm', -34)]} />,
+    words: [at('Where are you?', ['Chewy', 'blue'], 35)],
+  },
+  hercall: {
+    drawing: <Person who="meenu" cloth={YELLOW} eyes="teary" brows="sad" mouth="smile" tilt={-5} front={[arm('l', [24, 198], [34, 148], 'call', -4, { className: 'st-shake' })]} />,
+    words: [at('Call me, na', ['Chewy', 'orange'], 42)],
+  },
+  herdream: {
+    drawing: <><Zs at={[190, 56]} /><Person who="ammu" wear="hoodie" cloth={VIOLET} eyes="shut" mouth="smile" tilt={-8} move="st-breathe" /></>,
+    words: [at('Dream of me', ['Pacifico', 'purple'], 37)],
+  },
+  herhold: {
+    drawing: <Person who="bhoomi" wear="hoodie" cloth={ROSE} eyes="teary" brows="sad" mouth="smile" tilt={5} back={[arm('l', [30, 196], [16, 150], 'palm', -30), arm('r', [210, 196], [224, 150], 'palm', 30)]} />,
+    words: [at('Hold me', ['Pacifico', 'pink'], 47)],
+  },
+  herheart: {
+    drawing: <Person who="malar" cloth={RED} eyes="happy" brows="up" mouth="grin" tilt={-6} front={[arm('r', [214, 208], [202, 166], 'palm', 6)]} over={<Heart at={[204, 126]} size={2} tilt={8} className="st-pop" />} />,
+    words: [at('Take my heart', ['Pacifico', 'red'], 34)],
   },
 } satisfies Partial<Record<StickerId, Scene>>;
