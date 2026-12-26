@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Image as ImageIcon, SendHorizontal, Type, X } from 'lucide-react';
+import { Image as ImageIcon, Type, X } from 'lucide-react';
+import { SendIcon } from './Icons';
 import { photoData, publish, readPhoto } from '../services/timeline';
 import { STORY_STYLES, storyTextSize } from '../stories';
 import type { StoryStyle } from '../types';
@@ -113,7 +114,7 @@ const StoryComposer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             <p className="flex-1 text-sm leading-snug text-white">Friends you’ve chatted with can see this for 24 hours.</p>
             <button type="submit" disabled={busy || (!body && !photo)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-5 font-semibold text-[#14181f] transition active:scale-95 disabled:opacity-60">
               {busy ? 'Sharing…' : 'Share'}
-              {!busy && <SendHorizontal size={18} />}
+              {!busy && <SendIcon size={18} />}
             </button>
           </div>
         </footer>

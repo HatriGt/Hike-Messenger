@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowLeft, Ban, BellOff, ChevronRight, FileText, Link2, LogOut, MapPin, MessageCircle, Palette, Pencil, Search, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Archive, ArrowLeft, Ban, BellOff, ChevronRight, FileText, Link2, LogOut, MapPin, MessageCircle, Palette, Pencil, Pointer, Search, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { useNow } from '../hooks/useNow';
 import { useShared } from '../hooks/useShared';
@@ -16,7 +16,6 @@ import Dialog from './Dialog';
 import { AddMembers, EditGroup } from './GroupDialogs';
 import Menu, { type MenuItem } from './Menu';
 import type { Place } from './MessageBubble';
-import { NudgeIcon } from './Nudge';
 import PhotoViewer from './PhotoViewer';
 import SharedPage from './SharedPage';
 import Switch from './Switch';
@@ -247,7 +246,7 @@ const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online,
           <div className="mt-5 grid grid-cols-3 gap-2.5">
             <Action label="Search" icon={<Search size={26} />} onClick={onSearch} />
             <Action label="Theme" icon={<Palette size={26} />} disabled={chat.blocked} onClick={onTheme} />
-            <Action label="Nudge" icon={<NudgeIcon size={30} />} disabled={chat.blocked || !online} onClick={onNudge} />
+            <Action label="Nudge" icon={<Pointer size={26} />} disabled={chat.blocked || !online} onClick={onNudge} />
           </div>
           {error && (
             <p role="alert" className="mt-4 text-center text-sm font-medium text-danger">

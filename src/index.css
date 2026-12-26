@@ -300,19 +300,19 @@
 }
 
 /* The nudge: a finger pokes, and whoever is poked squashes and springs back. */
-.nudge [class^='nudge-'] {
-  transform-box: fill-box;
+.nudge img {
+  filter: drop-shadow(0 5px 7px rgb(10 30 70 / 0.2));
 }
 @keyframes poke {
   0%,
   100% {
     transform: none;
   }
-  30% {
-    transform: translateX(-22%);
+  28% {
+    transform: translateX(16%) rotate(3deg);
   }
-  50% {
-    transform: translateX(5%);
+  48% {
+    transform: translateX(-9%);
   }
 }
 @keyframes squash {
@@ -320,60 +320,87 @@
   42% {
     transform: none;
   }
-  56% {
-    transform: scale(0.84, 1.08);
+  54% {
+    transform: translateX(-5%) scale(0.88, 1.05) rotate(-5deg);
   }
-  74% {
-    transform: scale(1.06, 0.95);
+  76% {
+    transform: translateX(1%) scale(1.03, 0.98) rotate(1deg);
   }
 }
-@keyframes burst {
+@keyframes hit {
   0%,
   44% {
-    transform: scale(0);
+    opacity: 0;
+    transform: scale(0.3);
   }
-  62% {
-    transform: scale(1.25);
+  50% {
+    opacity: 0.9;
   }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+.nudge-hit {
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0;
 }
 .nudge[data-play] .nudge-hand,
 .nudge:hover .nudge-hand {
-  animation: poke 460ms ease-in-out 2;
+  animation: poke 560ms cubic-bezier(0.45, 0, 0.3, 1) 2;
 }
-.nudge[data-play] .nudge-blob,
-.nudge:hover .nudge-blob {
-  transform-origin: 100% 60%;
-  animation: squash 460ms ease-out 2;
+.nudge[data-play] .nudge-face,
+.nudge:hover .nudge-face {
+  transform-origin: 40% 85%;
+  animation: squash 560ms ease-out 2;
 }
-.nudge[data-play] .nudge-burst,
-.nudge:hover .nudge-burst {
-  transform-origin: center;
-  animation: burst 460ms ease-out 2;
+.nudge[data-play] .nudge-hit,
+.nudge:hover .nudge-hit {
+  animation: hit 560ms ease-out 2;
 }
-/* The hand next to the message box draws back, then pokes. */
-@keyframes poke-button {
-  25% {
-    translate: 0.3rem;
+
+/* The round button next to the message box: lit from above, with a soft shadow of its own colour. */
+.send-button {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 1px rgb(0 0 0 / 0.14),
+    0 6px 14px -5px color-mix(in srgb, var(--bubble) 70%, transparent);
+}
+.nudge-icon * {
+  transform-box: view-box;
+  transform-origin: 112px 64px;
+}
+.nudge-icon .nudge-finger {
+  transition: transform 260ms var(--spring);
+}
+button:active .nudge-finger {
+  transform: translateY(14px);
+}
+@keyframes finger-tap {
+  35% {
+    transform: translateY(18px);
   }
-  55% {
-    translate: -0.6rem;
+}
+@keyframes ring-spread {
+  30% {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  75% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  76% {
+    opacity: 0;
+    transform: none;
   }
 }
-.nudge-poke .sticker-edge * {
-  stroke-width: 6.5px !important;
+[data-tapped] .nudge-finger {
+  animation: finger-tap 420ms var(--glide);
 }
-.nudge-poke {
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.22));
-  transition: translate 300ms var(--spring);
-}
-.nudge-button:hover .nudge-poke {
-  translate: -0.15rem;
-}
-.nudge-button:active .nudge-poke {
-  translate: 0.3rem;
-}
-.nudge-poke.poked {
-  animation: poke-button 380ms var(--glide);
+[data-tapped] .nudge-ring {
+  animation: ring-spread 560ms ease-out;
 }
 
 /* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
