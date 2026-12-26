@@ -213,7 +213,7 @@ const Timeline: React.FC<{ me: User }> = ({ me }) => {
         <svg aria-hidden className="absolute h-0 w-0">
           <linearGradient id="story-ring" x1="0" y1="0" x2="1" y2="1">
             <stop stopColor="#00c6ff" />
-            <stop offset=".55" stopColor="#1a73e8" />
+            <stop offset=".55" stopColor="#00a8ff" />
             <stop offset="1" stopColor="#a23df0" />
           </linearGradient>
         </svg>

@@ -25,7 +25,7 @@ export const Grin = () => (
     <path d="M71 96q9-7 18 0-4 6-9 6t-9-6Z" fill="#ff7d8c" />
   </>
 );
-const Blush = () => (
+export const Blush = () => (
   <g fill="#f43f6b" opacity=".35">
     <ellipse cx="50" cy="84" rx="7" ry="4.5" />
     <ellipse cx="110" cy="84" rx="7" ry="4.5" />
@@ -40,10 +40,10 @@ export const Arm: React.FC<{ d: string; className?: string }> = ({ d, className 
   <path d={d} className={className} fill="none" stroke="var(--limb)" strokeWidth="10" strokeLinecap="round" />
 );
 /** Faces are drawn around (80, 80). This moves one somewhere else, at another size. */
-const At: React.FC<{ x: number; y: number; s?: number; children: React.ReactNode }> = ({ x, y, s = 1, children }) => (
+export const At: React.FC<{ x: number; y: number; s?: number; children: React.ReactNode }> = ({ x, y, s = 1, children }) => (
   <g transform={`translate(${x - 80 * s} ${y - 80 * s}) scale(${s})`}>{children}</g>
 );
-const Spark: React.FC<{ x: number; y: number; s?: number; fill?: string }> = ({ x, y, s = 1, fill = '#ffd23f' }) => (
+export const Spark: React.FC<{ x: number; y: number; s?: number; fill?: string }> = ({ x, y, s = 1, fill = '#ffd23f' }) => (
   <g transform={`translate(${x} ${y}) scale(${s})`}>
     <path d="M0-10 3-3 10 0 3 3 0 10-3 3-10 0-3-3Z" fill={fill} className="st-pop" />
   </g>

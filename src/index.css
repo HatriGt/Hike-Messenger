@@ -2,22 +2,44 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The lettering on the stickers. */
+@font-face {
+  font-family: 'Chewy';
+  src: url('./media/fonts/chewy.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Lilita One';
+  src: url('./media/fonts/lilita-one.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Bangers';
+  src: url('./media/fonts/bangers.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Pacifico';
+  src: url('./media/fonts/pacifico.woff2') format('woff2');
+  font-display: block;
+}
+
 :root {
   color-scheme: light;
   /* A real spring: quick, 3% too far, and back. For things that are picked up, sent or tapped. */
   --spring: linear(0, 0.038, 0.131, 0.252, 0.383, 0.512, 0.629, 0.731, 0.815, 0.883, 0.935, 0.973, 0.999, 1.016, 1.026, 1.031, 1.031, 1.03, 1.026, 1.022, 1.018, 1.014, 1.011, 1.008, 1);
   --glide: cubic-bezier(0.16, 1, 0.3, 1);
   --brand-from: #00c6ff;
-  --brand-to: #0085ff;
+  --brand-to: #0098f5;
   --on-brand: #ffffff;
-  --accent: #1a73e8;
+  --accent: #0091ea;
   --surface: #ffffff;
   --canvas: #e6f3fd;
   --soft: #f4f6f8;
   --ink: #14181f;
   --muted: #636b78;
   --line: #e8ecf1;
-  --link: #1668d6;
+  --link: #0077cc;
   --danger: #b42318;
   --ring-seen: #c3cad4;
   --dock: #ffffff;
@@ -29,7 +51,7 @@
 .dark {
   color-scheme: dark;
   --brand-from: #0b7bb5;
-  --brand-to: #0b4fae;
+  --brand-to: #0867b8;
   --surface: #171b22;
   --canvas: #0d1118;
   --soft: #232934;
@@ -361,25 +383,45 @@
 }
 
 /* The round button next to the message box: lit from above, with a soft shadow of its own colour. */
+.my-bubble.send-button {
+  background: linear-gradient(160deg, var(--send, var(--bubble)), var(--send-end, var(--bubble-end)));
+}
 .send-button {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
     inset 0 -1px 1px rgb(0 0 0 / 0.14),
     0 6px 14px -5px color-mix(in srgb, var(--bubble) 70%, transparent);
 }
-@keyframes bolt {
-  25% {
-    transform: rotate(-14deg) scale(1.12);
+/* The hand draws back and pokes, then the waves go out one after the other. */
+.nudge-icon .nudge-finger {
+  transition: transform 260ms var(--spring);
+}
+button:active > * > .nudge-icon .nudge-finger {
+  transform: translateX(6px);
+}
+@keyframes finger-poke {
+  30% {
+    transform: translateX(8px);
   }
-  50% {
-    transform: rotate(11deg) scale(1.08);
-  }
-  75% {
-    transform: rotate(-5deg);
+  55% {
+    transform: translateX(-7px);
   }
 }
-.bolt-tapped {
-  animation: bolt 380ms ease-out;
+@keyframes wave-out {
+  0%,
+  35% {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+[data-tapped] .nudge-finger {
+  animation: finger-poke 420ms var(--glide);
+}
+[data-tapped] .nudge-wave {
+  animation: wave-out 480ms ease-out;
+}
+[data-tapped] .nudge-wave:first-child {
+  animation-duration: 620ms;
 }
 
 /* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
@@ -564,10 +606,10 @@
   height: auto;
   pointer-events: none;
   color: #fff;
-  background: linear-gradient(rgb(255 255 255 / 0.16), transparent 55%), linear-gradient(90deg, #0873cb, #1a66e6 50%, #3d52e0);
+  background: linear-gradient(rgb(255 255 255 / 0.16), transparent 55%), linear-gradient(90deg, #00a0f2, #0a90e8 50%, #0080da);
   clip-path: inset(0 calc((3 - var(--right, 2)) / 3 * 100%) 0 calc(var(--left, 1) / 3 * 100%) round 99px);
   /* What is cut out of a filled icon. */
-  --surface: #1a66e6;
+  --surface: #0a90e8;
 }
 /* The mark's own shadow. It can't be cast by something that is clipped. */
 .dock-glow {
@@ -577,7 +619,7 @@
   left: calc(0.3125rem + var(--left, 1) / 3 * (100% - 0.625rem));
   right: calc(0.3125rem + (3 - var(--right, 2)) / 3 * (100% - 0.625rem));
   border-radius: 99px;
-  box-shadow: 0 7px 18px -5px rgb(26 102 230 / 0.75);
+  box-shadow: 0 7px 18px -5px rgb(0 140 232 / 0.7);
 }
 .dock-tab {
   @apply flex min-w-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold;
@@ -711,6 +753,9 @@ button.dock-tab {
 }
 .sticker-edge text {
   stroke-width: 8px !important;
+}
+.sticker-edge .words-edge {
+  stroke-width: 15px !important;
 }
 
 /* Stickers rest until they arrive or are hovered. */

@@ -5,10 +5,18 @@ import hand from '../media/fluent/hand.webp';
 // Ready before the first nudge.
 for (const src of [face, hand]) new Image().src = src;
 
-/** A bolt: one plain shape, like the send arrow it takes turns with. From Phosphor Icons, MIT licence. */
-export const NudgeIcon: React.FC<{ size?: number; tapped?: boolean }> = ({ size = 26, tapped }) => (
-  <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden className={tapped ? 'bolt-tapped' : ''}>
-    <path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z" />
+/** Hike's own nudge: a hand pointing left, and the waves it makes. */
+export const NudgeIcon: React.FC<{ size?: number; tapped?: boolean }> = ({ size = 34, tapped }) => (
+  <svg width={size} height={(size * 50) / 84} viewBox="22 10 84 50" fill="none" aria-hidden data-tapped={tapped || undefined} className="nudge-icon overflow-visible">
+    <g stroke="currentColor" strokeLinecap="round">
+      <path className="nudge-wave" d="M34 13Q18 35 34 57" strokeWidth="5" />
+      <path className="nudge-wave" d="M41.500 21.500Q32 35 41.500 48.500" strokeWidth="4.500" opacity=".75" />
+    </g>
+    <path
+      className="nudge-finger"
+      fill="currentColor"
+      d="M52 23h25q-2-3-4.500-5.500-2.500-3 0-5 2.300-1.700 6 .400l17 10q9.500 5 9.500 16 0 10.500-9 15.600-4.500 2.500-11 2.500H70.500a3 3 0 0 1 0-6H74v-3.200h-7.500a3.100 3.100 0 0 1 0-6.200H74v-3.200h-9.500a3.100 3.100 0 0 1 0-6.200H74V30H52a3.500 3.500 0 0 1 0-7Z"
+    />
   </svg>
 );
 

@@ -435,7 +435,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
           aria-label={mainLabel}
           title={mainLabel}
         >
-          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendIcon key="send" size={25} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon key={pokes} size={28} tapped={pokes > 0} /></span>}
+          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendIcon key="send" size={25} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon key={pokes} size={34} tapped={pokes > 0} /></span>}
         </button>
       </form>
       {panel === 'attach' && (
