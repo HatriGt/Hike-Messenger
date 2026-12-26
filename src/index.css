@@ -350,16 +350,30 @@
   transform-origin: center;
   animation: burst 460ms ease-out 2;
 }
+/* The hand next to the message box draws back, then pokes. */
 @keyframes poke-button {
-  40% {
-    transform: translateX(-3px) rotate(-6deg);
+  25% {
+    translate: 0.3rem;
   }
-  70% {
-    transform: translateX(3px);
+  55% {
+    translate: -0.6rem;
   }
 }
-button:active > .nudge-icon {
-  animation: poke-button 240ms ease-out;
+.nudge-poke .sticker-edge * {
+  stroke-width: 6.5px !important;
+}
+.nudge-poke {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.22));
+  transition: translate 300ms var(--spring);
+}
+.nudge-button:hover .nudge-poke {
+  translate: -0.15rem;
+}
+.nudge-button:active .nudge-poke {
+  translate: 0.3rem;
+}
+.nudge-poke.poked {
+  animation: poke-button 380ms var(--glide);
 }
 
 /* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
@@ -1091,4 +1105,39 @@ button.dock-tab {
       animation-range: entry 0% entry 45%;
     }
   }
+}
+
+/* Making a group: both steps are equally tall, so the sheet stays where it is. */
+.group-step {
+  display: flex;
+  flex-direction: column;
+  min-height: min(27rem, calc(100dvh - var(--keyboard, 0px) - 9rem));
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(2rem);
+  }
+}
+.step-in {
+  animation: step-in 340ms var(--glide);
+}
+input.group-name:not([type='file']) {
+  font-size: 1.625rem;
+  border-bottom: 2px solid var(--line);
+  border-radius: 0;
+  transition: border-color 200ms;
+}
+.group-name:focus {
+  border-color: var(--accent);
+}
+.pick-face {
+  transition: transform 340ms var(--spring);
+}
+.pick:active .pick-face,
+.pick[aria-checked='true'] .pick-face {
+  transform: scale(0.9);
+}
+.suggestions .sticker {
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.16));
 }

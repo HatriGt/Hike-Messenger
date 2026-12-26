@@ -43,9 +43,9 @@ const Action: React.FC<{ label: string; icon: React.ReactNode; disabled?: boolea
     type="button"
     onClick={onClick}
     disabled={disabled}
-    className="flex flex-col items-center gap-1.5 rounded-2xl bg-soft pb-2.5 pt-3 text-sm font-medium transition duration-200 ease-out-expo hover:brightness-95 active:scale-95 disabled:opacity-50 dark:hover:brightness-110"
+    className="flex flex-col items-center gap-1.5 rounded-2xl pb-2 pt-2.5 text-sm font-medium transition duration-200 ease-out-expo hover:bg-soft active:scale-95 disabled:opacity-50"
   >
-    <span className="flex h-6 items-center text-link">{icon}</span>
+    <span className="flex h-7 items-center text-link">{icon}</span>
     {label}
   </button>
 );
@@ -86,8 +86,8 @@ const Members: React.FC<{ myUid: string; groupId: string; group: Group; onOpenCh
         {manage && (
           <li>
             <button type="button" onClick={() => setAdding(true)} className="flex min-h-[3.75rem] w-full items-center gap-3 text-left font-medium text-link">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-soft">
-                <UserPlus size={20} aria-hidden />
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+                <UserPlus size={25} aria-hidden />
               </span>
               Add people
             </button>
@@ -245,9 +245,9 @@ const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online,
           </div>
 
           <div className="mt-5 grid grid-cols-3 gap-2.5">
-            <Action label="Search" icon={<Search size={22} />} onClick={onSearch} />
-            <Action label="Theme" icon={<Palette size={22} />} disabled={chat.blocked} onClick={onTheme} />
-            <Action label="Nudge" icon={<NudgeIcon size={25} />} disabled={chat.blocked || !online} onClick={onNudge} />
+            <Action label="Search" icon={<Search size={26} />} onClick={onSearch} />
+            <Action label="Theme" icon={<Palette size={26} />} disabled={chat.blocked} onClick={onTheme} />
+            <Action label="Nudge" icon={<NudgeIcon size={30} />} disabled={chat.blocked || !online} onClick={onNudge} />
           </div>
           {error && (
             <p role="alert" className="mt-4 text-center text-sm font-medium text-danger">

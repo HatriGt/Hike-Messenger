@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, Keyboard, Mic, Paperclip, SendHorizontal, Smile, Trash2, WifiOff } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
@@ -10,15 +10,16 @@ import { drafts, setDraft } from '../services/drafts';
 import { fileError, formatLength, isCancelled, sendFile, sendVoice, tooBig, type Picked } from '../services/files';
 import { uploadGif } from '../services/gifs';
 import type { Message } from '../types';
-import type { StickerId } from '../stickers';
+import { isShort, stickersFor, type StickerId } from '../stickers';
 import { canRecord, LONGEST, useRecorder } from '../voice';
 import AttachPanel from './AttachPanel';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
 import { StickerFace } from './Icons';
-import { NudgeIcon } from './Nudge';
+import { NudgeHand } from './Nudge';
 import { ReplyBar } from './Quote';
 import SendFiles from './SendFiles';
 import SendLocation from './SendLocation';
+import Sticker from './Sticker';
 
 interface ComposerProps {
   myUid: string;
@@ -52,6 +53,9 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const [locating, setLocating] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** The text for which the suggested stickers were put away. */
+  const [dismissed, setDismissed] = useState('');
+  const [pokes, setPokes] = useState(0);
   const typingSentAt = useRef(0);
   const sentAt = useRef(0);
   const ready = !!text.trim() || !!editing;
@@ -116,6 +120,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
 
   const updateText = (value: string) => {
     setText(value);
+    if (!value) setDismissed('');
     if (editing) return;
     setDraft(contactId, value);
     if (!value.trim()) stopTyping();
@@ -289,6 +294,27 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     </button>
   );
 
+  const matching = useMemo(() => stickersFor(text), [text]);
+  const suggested = editing || recording || panel || !online || text === dismissed ? [] : matching;
+  // They get a row of their own, so the last message stays readable. The chat glides out of the way.
+  const suggestionsRef = useRef<HTMLDivElement>(null);
+  const suggestionsHeight = useRef(0);
+  const suggesting = suggested.length > 0;
+  useLayoutEffect(() => {
+    const before = suggestionsHeight.current;
+    suggestionsHeight.current = suggestionsRef.current?.offsetHeight ?? 0;
+    const moved = suggestionsHeight.current - before;
+    if (moved && motionOk()) {
+      rootRef.current?.previousElementSibling?.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 320, easing: GLIDE });
+    }
+  }, [suggesting]);
+  const sendSuggested = (id: StickerId) => {
+    // A longer message says more than the sticker, so it stays in the box.
+    if (isShort(text)) updateText('');
+    else setDismissed(text);
+    handleSticker(id);
+  };
+
   const mainLabel = recording ? 'Send voice message' : editing ? 'Save change' : ready ? 'Send message' : 'Send a nudge';
 
   return (
@@ -300,6 +326,21 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             {online ? error : 'No connection. Reconnecting…'}
           </span>
         </p>
+      )}
+      {suggested.length > 0 && (
+        <div role="group" aria-label="Stickers for what you typed" ref={suggestionsRef} className="suggestions no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1 pt-0.5 md:px-6">
+          {suggested.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => sendSuggested(id)}
+              className="sticker-button pop-in shrink-0 transition duration-200 ease-out-expo hover:scale-105 active:scale-90"
+            >
+              <Sticker id={id} className="h-[5.5rem] w-[5.5rem]" />
+            </button>
+          ))}
+        </div>
       )}
       <form
         onSubmit={(e) => {
@@ -344,7 +385,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             onBlur={stopTyping}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
-                if (editing) stopEditing();
+                if (suggested.length) setDismissed(text);
+                else if (editing) stopEditing();
                 else if (replying) onReplying(null);
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -384,14 +426,16 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
           onClick={() => {
             if (recording) return void handleVoice();
             // A second quick tap on "send" isn't meant as a nudge.
-            if (!ready && Date.now() - sentAt.current > 600) onNudge();
+            if (ready || Date.now() - sentAt.current <= 600) return;
+            setPokes((count) => count + 1);
+            onNudge();
           }}
-          className="my-bubble flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white shadow-card transition duration-300 ease-spring hover:brightness-110 active:scale-[0.86] disabled:opacity-60"
+          className={`flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full disabled:opacity-60 ${ready || recording ? 'my-bubble text-white shadow-card transition duration-300 ease-spring hover:brightness-110 active:scale-[0.86]' : 'nudge-button'}`}
           disabled={!online || unchanged}
           aria-label={mainLabel}
           title={mainLabel}
         >
-          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon size={27} /></span>}
+          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeHand key={pokes} poked={pokes > 0} /></span>}
         </button>
       </form>
       {panel === 'attach' && (

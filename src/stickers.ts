@@ -76,6 +76,97 @@ export const PACKS: Pack[] = [
   { id: 'campus', name: 'Campus Gang', about: 'Back benchers only', cover: 'bunk', sky: ['#a8480a', '#b3312f'], stickers: ['study', 'bunk', 'late', 'hungry', 'notes', 'chill'] },
 ];
 
+/** What people type when they mean a sticker, in English and Hinglish, the closest first. Matching ignores case and punctuation. */
+const WORDS: Record<StickerId, string> = {
+  hi: 'hi, hello, hey, hii, hola, namaste, yo, good morning, gm, 👋, 🙏',
+  thanks: 'thanks, thank you, thank u, thx, ty, tysm, shukriya, dhanyawad, 🙏',
+  done: 'done, ok, okay, yes, haan, theek hai, thik hai, sure, got it, ho gaya, perfect, 👍, ✅, 👌',
+  chai: 'chai, tea, coffee, cutting, chai pe, ☕, 🍵',
+  sorry: 'sorry, sry, my bad, maaf, maafi, apologies, 🥺',
+  night: 'good night, gn, night, shubh ratri, sweet dreams, so ja, 🌙, 😴',
+  lol: 'lol, haha, lmao, rofl, hehe, funny, mazak, 😂, 🤣, 😆',
+  cool: 'cool, nice, swag, mast, awesome, great, badhiya, 😎',
+  party: 'party, woohoo, yay, celebrate, hurray, lets go, weekend, 🎉, 🥳, 🎊, happy birthday, hbd, congrats',
+  omg: 'omg, wow, what, no way, kya, oh my god, arre, really, 😱, 😮, 🤯',
+  angry: 'angry, gussa, grr, hate, annoying, irritating, 😡, 😠, 🤬',
+  cry: 'sad, cry, crying, dukhi, rona, unhappy, 😭, 😢, ☹',
+  love: 'love, love you, love u, love it, i love you, ily, pyaar, pyar, ❤, 😍, 🥰',
+  kiss: 'kiss, muah, mwah, xoxo, 😘, 💋, 😚, love, love you, love u, ❤',
+  hug: 'hug, hugs, jhappi, jaadu ki jhappi, 🤗, 🫂, miss you, miss u, love you, love u',
+  miss: 'miss you, miss u, missing you, missed you, yaad, yaad aa rahi',
+  rose: 'rose, for you, flower, flowers, gulab, 🌹, 💐, thank you, thanks, love you, sorry',
+  broken: 'broken, breakup, heartbroken, dil toota, why yaar, 💔, sad, crying',
+  study: 'study, studying, exam, exams, padhai, homework, assignment, 📚, 📖',
+  bunk: 'bunk, mass bunk, skip class, lecture, class, boring',
+  late: 'late, on my way, omw, coming, wait, raste mein, 5 minutes, 🏃',
+  hungry: 'hungry, bhook, bhookh, food, lunch, dinner, khana, starving, 🍔, 🍕, 😋',
+  notes: 'notes, send notes, syllabus, 📝',
+  chill: 'chill, chill maar, relax, no tension, tension mat le, no worries, 😌, ok, cool',
+  purr: 'purrfect, perfect, cat, billi, 😺, 🐱',
+  meow: 'please, pls, plz, pretty please, meow, 🥺, 🙏, sorry',
+  nap: '5 more min, nap, sleepy, sleep, neend, tired, so raha, thak gaya, 😴, 🥱, good night, gn',
+  judge: 'seriously, sach mein, whatever, hmm, 🙄, 😒, 🤨',
+  hiss: 'dont, dont even, no, nahi, never, stop, mat kar, 😾',
+  feed: 'feed me, treat, snack, khila de, khana de, 😿, hungry, bhook, food',
+  samosa: 'samosa, garam, snacks, pakora, nashta, 🥟',
+  auto: 'aa raha hoon, aa rahi hoon, auto, rickshaw, on my way, coming, 🛺',
+  cooker: 'cooker, seeti, pressure, cooking, stressed',
+  laddoo: 'congrats, congratulations, badhai, badhai ho, mubarak ho, mithai, laddoo, sweets, happy birthday, hbd, 🎂',
+  mirchi: 'spicy, mirchi, teekha, hot, 🌶, 🥵, 🔥',
+  mango: 'mango, aam, summer, 🥭',
+  six: 'six, sixer, chhakka, chakka, kya shot',
+  howzat: 'howzat, appeal, wicket',
+  batting: 'match, cricket, batting, khelna, play, 🏏',
+  out: 'out, all out, gaya, bowled',
+  champion: 'champion, winner, won, win, jeet gaye, we won, trophy, 🏆, 🥇, awesome, congrats, congratulations',
+  toss: 'toss, heads, tails, heads or tails, you decide, 🪙',
+  newyear: 'happy new year, new year, hny, naya saal, 🎆',
+  diya: 'happy diwali, diwali, deepavali, shubh deepavali, 🪔',
+  holi: 'happy holi, holi, bura na mano',
+  eid: 'eid mubarak, eid, ramadan, ramzan, 🕌',
+  xmas: 'merry christmas, christmas, xmas, merry xmas, santa, 🎄, 🎅',
+  kite: 'kai po che, kite, patang, uttarayan, sankranti, makar sankranti, 🪁',
+};
+
+/** The words and emoji in a text, one by one: "Hiii!! 😂😂" is hi and 😂. */
+const wordsIn = (text: string) =>
+  (
+    text
+      .toLowerCase()
+      .replace(/['’]|\uFE0F/g, '')
+      .match(/[\p{L}\p{M}\p{N}]+|\p{Extended_Pictographic}/gu) ?? []
+  ).map((word) => word.replace(/^(?:a*(?:ha){2,}h*|(?:he){2,}h*)$/, 'haha').replace(/(\p{L})\1{2,}/gu, '$1'));
+
+const PHRASES = STICKERS.flatMap(({ id }) => WORDS[id].split(', ').map((phrase, rank) => ({ id, rank, words: wordsIn(phrase) })));
+
+/**
+ * Stickers that say what was just typed, the best one first. Looks at the last few words only, so they
+ * don't stay around for the rest of a long message. A word doesn't have to be finished.
+ */
+export function stickersFor(text: string, most = 5): StickerId[] {
+  const typed = wordsIn(text.slice(-80)).slice(-3);
+  const found = new Map<StickerId, number>();
+  for (const { id, rank, words } of PHRASES) {
+    for (let end = typed.length; end >= words.length; end--) {
+      const last = words.length - 1;
+      const start = end - words.length;
+      const typing = typed[end - 1];
+      const whole = typing === words[last];
+      // "good ni" is enough for good night, but one short word could still become anything.
+      const begun = !whole && end === typed.length && !/\s$/.test(text) && typing.length >= (last ? 2 : 4) && words[last].startsWith(typing);
+      if ((!whole && !begun) || words.some((word, i) => i < last && word !== typed[start + i])) continue;
+      // Longer phrases say more, and the latest words matter most. Each list starts with
+      // the words that fit its sticker best.
+      const score = words.length * 4 + end + (whole ? 2 : 0) - rank / 100;
+      found.set(id, Math.max(score, found.get(id) ?? 0));
+    }
+  }
+  return [...found].sort(([, a], [, b]) => b - a).slice(0, most).map(([id]) => id);
+}
+
+/** Whether a sticker can take the place of this text, because it hardly says anything else. */
+export const isShort = (text: string) => wordsIn(text).length <= 3;
+
 const LABELS = new Map<string, string>(STICKERS.map(({ id, label }) => [id, label]));
 
 /** Stickers from a newer version of the app may not be known here yet. */

@@ -9,12 +9,11 @@ interface PickPeopleProps {
   onPicked: (ids: string[]) => void;
   /** Shown when there is nobody to pick from. */
   none: string;
-  detail?: (contact: Contact) => string;
   most?: number;
 }
 
-/** A list of people, or chats, to tick. */
-const PickPeople: React.FC<PickPeopleProps> = ({ people, picked, onPicked, none, detail, most = Infinity }) => {
+/** Faces of people, or chats, to tap. */
+const PickPeople: React.FC<PickPeopleProps> = ({ people, picked, onPicked, none, most = Infinity }) => {
   const [search, setSearch] = useState('');
   const term = search.trim().toLowerCase();
   const shown = people.filter((person) => `${person.displayName} ${person.username}`.toLowerCase().includes(term));
@@ -27,7 +26,7 @@ const PickPeople: React.FC<PickPeopleProps> = ({ people, picked, onPicked, none,
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search" className="field rounded-full py-2.5 pl-10" />
         </span>
       )}
-      <ul className="-mx-2 max-h-[min(22rem,42dvh)] overflow-y-auto overscroll-contain">
+      <ul className="-mx-2 grid max-h-[min(23rem,46dvh)] grid-cols-4 content-start gap-y-1 overflow-y-auto overscroll-contain pb-1">
         {shown.map((person) => {
           const on = picked.includes(person.id);
           return (
@@ -36,23 +35,25 @@ const PickPeople: React.FC<PickPeopleProps> = ({ people, picked, onPicked, none,
                 type="button"
                 role="checkbox"
                 aria-checked={on}
+                title={person.username && `@${person.username}`}
                 disabled={!on && picked.length >= most}
                 onClick={() => onPicked(on ? picked.filter((id) => id !== person.id) : [...picked, person.id])}
-                className="flex min-h-[3.75rem] w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-soft disabled:opacity-50"
+                className="pick flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 pb-1.5 pt-2 disabled:opacity-50"
               >
-                <Avatar name={person.displayName} photoURL={person.photoURL} className="h-11 w-11 text-base" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{person.displayName}</span>
-                  {detail && <span className="block truncate text-sm text-muted">{detail(person)}</span>}
+                <span className="pick-face relative">
+                  <Avatar name={person.displayName} photoURL={person.photoURL} className="block h-[3.75rem] w-[3.75rem] text-xl" />
+                  {on && (
+                    <span className="pop-in absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-white ring-2 ring-surface">
+                      <Check size={14} strokeWidth={3.5} />
+                    </span>
+                  )}
                 </span>
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition duration-200 ${on ? 'border-accent bg-accent text-white' : 'border-[color-mix(in_srgb,var(--muted)_55%,transparent)]'}`}>
-                  {on && <Check size={15} strokeWidth={3} className="pop-in" />}
-                </span>
+                <span className={`line-clamp-2 w-full text-center text-[0.8125rem] leading-tight [overflow-wrap:anywhere] ${on ? 'font-semibold' : ''}`}>{person.displayName}</span>
               </button>
             </li>
           );
         })}
-        {!shown.length && <li className="py-8 text-center text-muted">Nobody matches “{search.trim()}”</li>}
+        {!shown.length && <li className="col-span-4 py-8 text-center text-muted">Nobody matches “{search.trim()}”</li>}
       </ul>
     </>
   );
