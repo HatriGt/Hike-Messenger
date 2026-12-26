@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import './themes.css';
 import { startsDark } from './hooks/usePreferences';
+import { keepFresh } from './fresh';
 import { listenForInstall } from './install';
 import { listenForTouch } from './services/sounds';
 import { followViewport } from './viewport';
@@ -15,6 +16,7 @@ listenForInstall();
 
 if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
+    keepFresh();
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('/service-worker.js')
