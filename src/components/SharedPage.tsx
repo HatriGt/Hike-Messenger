@@ -64,8 +64,8 @@ const Item: React.FC<ItemProps & { kind: SharedKind }> = ({ kind, ...rest }) => 
         {...rest}
         href={link}
         picture={
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-soft text-link">
-            <Link2 size={20} aria-hidden />
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center text-link">
+            <Link2 size={24} aria-hidden />
           </span>
         }
         title={hostOf(link)}

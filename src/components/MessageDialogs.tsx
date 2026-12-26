@@ -23,7 +23,7 @@ export const ForwardDialog: React.FC<{ messages: Message[]; onClose: () => void;
   }, [chats, contacts]);
   return (
     <Dialog title={messages.length > 1 ? `Forward ${messages.length} messages` : 'Forward message'} onClose={onClose}>
-      <PickPeople people={people} picked={picked} onPicked={setPicked} none="No other chats yet" detail={(person) => (chats?.[person.id]?.group ? 'Group' : person.username && `@${person.username}`)} most={10} />
+      <PickPeople people={people} picked={picked} onPicked={setPicked} none="No other chats yet" most={10} />
       <button
         type="button"
         className="primary-button mt-4 w-full"

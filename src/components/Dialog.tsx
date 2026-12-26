@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE, LEAVE } from '../motion';
 import { motionOk } from '../utils';
@@ -7,13 +7,15 @@ import { motionOk } from '../utils';
 interface DialogProps {
   title: string;
   onClose: () => void;
+  /** Shows a way back to the step before. */
+  onBack?: () => void;
   children: React.ReactNode;
 }
 
 const isSheet = () => matchMedia('(max-width: 639px)').matches;
 
 /** A sheet from the bottom on phones, which can be pulled down. The native dialog traps focus and closes on Escape for us. */
-const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
+const Dialog: React.FC<DialogProps> = ({ title, onClose, onBack, children }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const leaving = useRef(false);
   const drag = useRef<{ y: number; by: number; at: number; speed: number } | null>(null);
@@ -83,7 +85,12 @@ const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
       onMouseDown={(e) => e.target === ref.current && close()}
     >
       <div {...pull} className="-mx-5 -mt-7 mb-4 flex touch-none select-none items-center justify-between px-5 pt-7 sm:m-0 sm:mb-4 sm:touch-auto sm:p-0">
-        <h2 className="text-xl font-semibold">{title}</h2>
+        {onBack && (
+          <button type="button" onClick={onBack} className="icon-button -ml-2.5 mr-1" aria-label="Back">
+            <ArrowLeft size={22} />
+          </button>
+        )}
+        <h2 className="flex-1 text-xl font-semibold">{title}</h2>
         <button type="button" onClick={close} className="icon-button -mr-2" aria-label="Close">
           <X size={22} />
         </button>

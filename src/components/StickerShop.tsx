@@ -100,9 +100,7 @@ const StickerShop: React.FC<{ search: string }> = ({ search }) => {
                 {mine.map((pack) => (
                   <li key={pack.id}>
                     <button type="button" onClick={() => setOpen(pack)} className="sticker-button w-[4.75rem] text-center text-xs font-medium transition duration-200 ease-out-expo active:scale-90">
-                      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-soft">
-                        <Sticker id={pack.cover} bare className="h-14 w-14" />
-                      </span>
+                      <Sticker id={pack.cover} bare className="mx-auto h-16 w-16" />
                       <span className="mt-1.5 block truncate px-0.5">{pack.name}</span>
                     </button>
                   </li>

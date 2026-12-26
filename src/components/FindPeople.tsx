@@ -107,8 +107,8 @@ const FindPeople: React.FC<FindPeopleProps> = ({ myUsername, onClose, onSelect, 
       <div className="-mx-2 mt-3 h-72 max-h-[45vh] overflow-y-auto">
         {!query && (
           <button type="button" onClick={onNewGroup} className="flex w-full items-center gap-3 rounded-xl p-2 text-left font-medium transition-colors hover:bg-soft">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-white">
-              <Users size={22} aria-hidden />
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center text-link">
+              <Users size={27} aria-hidden />
             </span>
             New group
           </button>

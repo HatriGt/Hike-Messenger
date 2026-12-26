@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ArrowLeft, Ban, Bell, Camera, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Star, UserX } from 'lucide-react';
+import { ArrowLeft, Ban, Bell, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Star, UserX } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { authErrorMessage, removePicture, saveProfile, setPicture, signOut, type User } from '../services/account';
 import { totalBlocked } from '../services/chat';
@@ -55,22 +55,19 @@ const Picture: React.FC<{ me: User }> = ({ me }) => {
     <div className="flex flex-col items-center">
       <div className="my-face relative">
         <Avatar name={me.displayName} photoURL={saving ?? me.photoURL} className={`block h-32 w-32 rounded-full text-5xl shadow-card ring-4 ring-surface transition-opacity ${busy ? 'opacity-60' : ''}`} />
-        <PhotoInput
-          label={me.photoURL ? 'Change picture' : 'Add a picture'}
-          onPhoto={pick}
-          disabled={busy}
-          className="absolute -bottom-0.5 -right-0.5 flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white ring-4 ring-surface transition duration-200 ease-out-expo hover:brightness-110 active:scale-90"
-        >
-          <Camera size={20} />
-        </PhotoInput>
       </div>
       <h2 className="mt-3 max-w-full truncate px-4 text-2xl font-bold tracking-tight">{me.displayName}</h2>
       <p className="text-muted">@{me.username}</p>
-      {(me.photoURL || busy) && (
-        <button type="button" disabled={busy} onClick={() => run('', removePicture)} className="mt-1 min-h-11 px-4 text-sm font-medium text-link disabled:text-muted">
-          {busy ? 'Saving…' : 'Remove picture'}
-        </button>
-      )}
+      <div className="mt-1 flex">
+        <PhotoInput label={me.photoURL ? 'Change picture' : 'Add a picture'} onPhoto={pick} disabled={busy} className="flex min-h-11 items-center rounded-full px-4 text-sm font-medium text-link">
+          {busy ? 'Saving…' : me.photoURL ? 'Change picture' : 'Add a picture'}
+        </PhotoInput>
+        {me.photoURL && !busy && (
+          <button type="button" onClick={() => run('', removePicture)} className="min-h-11 rounded-full px-4 text-sm font-medium text-muted">
+            Remove
+          </button>
+        )}
+      </div>
       {error && (
         <p role="alert" className="mt-2 text-sm font-medium text-danger">
           {error}
