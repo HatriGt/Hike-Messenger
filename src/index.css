@@ -609,11 +609,53 @@ button.dock-tab {
 .dock-room > * {
   padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }
+/* Floats above the end of the bar, and is only there with the chats. */
+.new-chat {
+  position: absolute;
+  right: calc((100% - min(23rem, 100% - 2rem)) / 2);
+  bottom: calc(max(0.875rem, env(safe-area-inset-bottom)) + 4.75rem);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 99px;
+  color: #fff;
+  background: linear-gradient(160deg, #00aaf8, #0080da);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 2px 6px rgb(10 30 70 / 0.12),
+    0 10px 22px -6px rgb(0 128 218 / 0.6);
+  transition: transform 320ms var(--spring), opacity 180ms, filter 200ms;
+}
+.new-chat > svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.new-chat:hover {
+  filter: brightness(1.08);
+}
+.new-chat:active {
+  transform: scale(0.9);
+}
+.new-chat:disabled {
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+}
+.dock-room > .new-chat-room {
+  padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+}
 /* Out of the way of the keyboard. */
 @media (pointer: coarse) {
   .list-enter:has(textarea:focus, input:focus) .dock {
     transform: translateY(100%);
     opacity: 0;
+  }
+  .list-enter:has(textarea:focus, input:focus) .new-chat {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 

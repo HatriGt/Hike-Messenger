@@ -49,6 +49,13 @@ export const ChatsIcon: React.FC<TabIconProps> = ({ active }) => (
     <path d="M9.500 11h9M9.500 15h6" stroke={active ? 'var(--surface)' : 'currentColor'} />
   </Icon>
 );
+/** The chats bubble, filled, with a plus cut out of it. */
+export const NewChatIcon: React.FC = () => (
+  <Icon>
+    <path d="M14 4c6 0 10.500 3.800 10.500 9S20 22 14 22c-1.300 0-2.500-.2-3.600-.5L5.500 24l.9-4.400C4.600 18 3.500 15.700 3.500 13 3.500 7.800 8 4 14 4Z" fill="currentColor" />
+    <path d="M14 9.250v7.500M10.250 13h7.500" stroke="#0a90e8" strokeWidth="2.400" />
+  </Icon>
+);
 export const StickersIcon: React.FC<TabIconProps> = ({ active }) => (
   <Icon>
     <rect x="3.500" y="3.500" width="21" height="21" rx="9" fill={active ? 'currentColor' : 'none'} />
