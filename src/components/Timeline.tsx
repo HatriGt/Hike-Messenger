@@ -77,7 +77,7 @@ const MyStory: React.FC<{ me: User; stories?: Post[]; onOpen: () => void; onAdd:
 
 const SCENES: { sticker: StickerId; sky: StoryStyle; place: string; delay: string }[] = [
   { sticker: 'morningcup', sky: 'sunset', place: 'left-[4%] top-11 -rotate-[10deg]', delay: '-1.5s' },
-  { sticker: 'aurbata', sky: 'mint', place: 'right-[4%] top-11 rotate-[10deg]', delay: '-3s' },
+  { sticker: 'hiballoon', sky: 'mint', place: 'right-[4%] top-11 rotate-[10deg]', delay: '-3s' },
   { sticker: 'soexcited', sky: 'candy', place: 'left-1/2 top-6 -ml-[3.875rem] z-[1] scale-110', delay: '0s' },
 ];
 

@@ -15,15 +15,15 @@ export const NudgeIcon: React.FC<{ size?: number; tapped?: boolean }> = ({ size 
   </svg>
 );
 
-/** The nudge button's own hand, in a small circle like the button. Mine points at them, theirs at me. */
+/** The nudge button's own hand. Mine points at them, theirs at me. */
 const Nudge: React.FC<{ mine: boolean; play: boolean }> = ({ mine, play }) => (
   <div
     role="img"
     aria-label="Nudge"
     data-play={play || undefined}
-    className={`nudge flex h-14 w-14 select-none items-center justify-center rounded-full ${mine ? 'my-bubble send-button text-white' : 'their-bubble -scale-x-100 text-link shadow-sm'}`}
+    className={`nudge select-none px-1 py-1.5 text-accent ${mine ? '' : '-scale-x-100'}`}
   >
-    <NudgeIcon size={37} />
+    <NudgeIcon size={56} />
   </div>
 );
 
