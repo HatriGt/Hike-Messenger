@@ -10,7 +10,7 @@ const FOREVER = 'private, max-age=31536000, immutable';
 
 /** Where a GIF message may point, followed by its size. Anything else could be used to track whoever opens the chat. */
 export const GIF_ADDRESS =
-  /^(\/api\/gifs\/[0-9a-f-]{36}|https:\/\/static\d?\.klipy\.com\/[^\s#]+|https:\/\/fonts\.gstatic\.com\/s\/e\/notoemoji\/latest\/[0-9a-f_]+\/512\.webp)#[1-9]\d{0,3}x[1-9]\d{0,3}$/;
+  /^(\/api\/gifs\/[0-9a-f-]{36}|https:\/\/(?:media\d?|i)\.giphy\.com\/[^\s#]+|https:\/\/fonts\.gstatic\.com\/s\/e\/notoemoji\/latest\/[0-9a-f_]+\/512\.webp)#[1-9]\d{0,3}x[1-9]\d{0,3}$/;
 
 /** A JPEG that arrived as base64, or null if it's something else or too big. */
 export function readJpeg(base64: string, max: number) {
@@ -84,6 +84,6 @@ export async function mediaRoutes(app: FastifyInstance, { db, hub, config, requi
     }
   );
 
-  /** KLIPY wants searches to come straight from the app, so signed-in people get the key. Empty means no search. */
-  app.get('/api/gif-search', async () => ({ key: config.klipyKey }));
+  /** GIPHY wants searches to come straight from the app, so signed-in people get the key. Empty means no search. */
+  app.get('/api/gif-search', async () => ({ key: config.giphyKey }));
 }

@@ -52,12 +52,14 @@ export function gifKey() {
   return key;
 }
 
-interface KlipyFile {
-  url: string;
-  width: number;
-  height: number;
+/** Sizes come as text. */
+interface GiphyFile {
+  url?: string;
+  webp?: string;
+  width: string;
+  height: string;
 }
-type KlipySizes = Partial<Record<'hd' | 'md' | 'sm' | 'xs', Partial<Record<'gif' | 'webp', KlipyFile>>>>;
+type GiphyFiles = Partial<Record<'fixed_width' | 'downsized_medium' | 'original', GiphyFile>>;
 export interface FoundGif {
   /** Sent in the message. */
   text: string;
@@ -65,17 +67,19 @@ export interface FoundGif {
   title: string;
 }
 
-/** Popular GIFs, or the ones that match some words. Goes straight to KLIPY, as its rules ask. */
+/** Popular GIFs, or the ones that match some words. Goes straight to GIPHY, as its rules ask. */
 export async function findGifs(words: string, signal: AbortSignal): Promise<FoundGif[]> {
-  const query = new URLSearchParams({ per_page: '30', content_filter: 'high', format_filter: 'gif,webp', ...(words && { q: words }) });
-  const response = await fetch(`https://api.klipy.com/api/v1/${await gifKey()}/gifs/${words ? 'search' : 'trending'}?${query}`, { signal });
-  if (!response.ok) throw new Error(`KLIPY answered ${response.status}`);
-  const answer: { data?: { data?: { title?: string; file?: KlipySizes }[] } } = await response.json();
-  return (answer.data?.data ?? []).flatMap(({ title = '', file }) => {
-    const pick = (size?: Partial<Record<'gif' | 'webp', KlipyFile>>) => size?.webp ?? size?.gif;
-    const full = pick(file?.md) ?? pick(file?.sm) ?? pick(file?.hd);
-    const small = pick(file?.sm) ?? full;
-    if (!full || !small) return [];
-    return [{ text: `${full.url}#${full.width}x${full.height}`, preview: { src: small.url, width: small.width, height: small.height }, title }];
+  const query = new URLSearchParams({ api_key: await gifKey(), limit: '30', rating: 'pg', ...(words && { q: words.slice(0, 50) }) });
+  const response = await fetch(`https://api.giphy.com/v1/gifs/${words ? 'search' : 'trending'}?${query}`, { signal });
+  if (!response.ok) throw new Error(`GIPHY answered ${response.status}`);
+  const answer: { data?: { title?: string; images?: GiphyFiles }[] } = await response.json();
+  const read = (file?: GiphyFile): Gif | null => {
+    const src = file?.webp || file?.url;
+    return file && src ? { src, width: Number(file.width), height: Number(file.height) } : null;
+  };
+  return (answer.data ?? []).flatMap(({ title = '', images }) => {
+    // The original can be many megabytes. The first one is wide enough for a chat bubble.
+    const gif = read(images?.fixed_width) ?? read(images?.downsized_medium) ?? read(images?.original);
+    return gif ? [{ text: `${gif.src}#${gif.width}x${gif.height}`, preview: gif, title }] : [];
   });
 }

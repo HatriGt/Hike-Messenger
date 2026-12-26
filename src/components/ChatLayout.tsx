@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import notificationSound from '../media/tones/NotificationTone.mp3';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useBack } from '../hooks/useBack';
 import { useConnection, useOnline } from '../hooks/useLive';
 import { useDarkMode, useMuted } from '../hooks/usePreferences';
 import type { User } from '../services/account';
 import { contactIn, totalUnread } from '../services/chat';
 import { live } from '../services/live';
+import { play, setSoundsOff } from '../services/sounds';
 import type { Message } from '../types';
 import { previewText } from '../utils';
 import ChatWindow from './ChatWindow';
@@ -17,15 +17,12 @@ import UsernameDialog from './UsernameDialog';
 
 /** Rings, and shows a notification while the app is in the background. */
 function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen: (id: string) => void) {
-  const sound = useRef<HTMLAudioElement | null>(null);
   return useCallback(
     (message: Message) => {
       const hidden = document.visibilityState !== 'visible';
-      if (muted || (!hidden && message.uid === openChat)) return;
-      sound.current ??= new Audio(notificationSound);
-      sound.current.currentTime = 0;
-      // Browsers block sound until the user has interacted with the page.
-      sound.current.play().catch(() => undefined);
+      if (muted) return;
+      // A message in the chat you're looking at only needs a soft sound.
+      play(message.kind === 'nudge' ? 'nudge' : !hidden && message.uid === openChat ? 'received' : 'alert');
       if (!hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
       try {
         const notification = new Notification(contactIn(live.get(), message.uid).displayName, {
@@ -53,6 +50,14 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
   const [showProfile, setShowProfile] = useState(false);
   const [dark, toggleDark] = useDarkMode();
   const [muted, toggleMuted] = useMuted();
+  useEffect(() => setSoundsOff(muted), [muted]);
+  const toggleSound = () => {
+    toggleMuted();
+    if (!muted) return;
+    // Lets you hear what you switched on.
+    setSoundsOff(false);
+    play('alert');
+  };
   const online = useOnline();
   useConnection(uid, useAlerts(uid, muted, selectedId, setSelectedId));
 
@@ -85,7 +90,7 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
         <main className="flex min-h-0 flex-1">
           <div className={selectedId ? 'hidden md:contents' : 'contents'}>
             {showProfile && (
-              <ProfilePage me={user} dark={dark} muted={muted} onToggleDark={toggleDark} onToggleMuted={toggleMuted} onClose={closeProfile} />
+              <ProfilePage me={user} dark={dark} muted={muted} onToggleDark={toggleDark} onToggleMuted={toggleSound} onClose={closeProfile} />
             )}
             <Home hidden={showProfile} me={user} selectedId={selectedId} hasUnread={unread > 0} onSelect={setSelectedId} onNewChat={openPeople} onOpenProfile={openProfile} />
           </div>

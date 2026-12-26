@@ -15,7 +15,7 @@ export interface Config {
   google: { id: string; secret: string } | null;
   firebaseHash: FirebaseHashParams | null;
   /** For GIF search. Empty hides it. */
-  klipyKey: string;
+  giphyKey: string;
 }
 
 export function readConfig(env = process.env): Config {
@@ -40,7 +40,7 @@ export function readConfig(env = process.env): Config {
           memCost: Number(env.FIREBASE_MEM_COST ?? 14),
         }
       : null,
-    klipyKey: env.KLIPY_KEY ?? '',
+    giphyKey: env.GIPHY_KEY ?? '',
   };
   if (!config.databaseUrl) throw new Error('Set DATABASE_URL');
   if (env.NODE_ENV === 'production') {

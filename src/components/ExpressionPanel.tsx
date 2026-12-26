@@ -164,7 +164,7 @@ const Gifs: React.FC<Part> = ({ recents, online, onGif, onError }) => {
         {searchable && (
           <label className="relative min-w-0 flex-1">
             <Search size={18} aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-            <input type="search" value={words} maxLength={60} onChange={(e) => setWords(e.target.value)} placeholder="Search KLIPY" aria-label="Search KLIPY for GIFs" className="field rounded-full py-2 pl-10" />
+            <input type="search" value={words} maxLength={50} onChange={(e) => setWords(e.target.value)} placeholder="Search GIPHY" aria-label="Search GIPHY for GIFs" className="field rounded-full py-2 pl-10" />
           </label>
         )}
         <PhotoInput
@@ -211,7 +211,7 @@ const Gifs: React.FC<Part> = ({ recents, online, onGif, onError }) => {
           ) : (
             <p className="p-4 text-center text-sm text-muted">No GIFs for “{term}”</p>
           )}
-          <p className="px-1.5 pt-2 text-xs text-muted">Powered by KLIPY</p>
+          <p className="px-1.5 pt-2 text-xs text-muted">Powered by GIPHY</p>
         </>
       )}
     </>

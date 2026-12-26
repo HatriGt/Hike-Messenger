@@ -39,7 +39,7 @@ export const fail = (reply: FastifyReply, status: number, code: string) => reply
 const CSP = [
   "default-src 'self'",
   "img-src 'self' https: data: blob:",
-  "connect-src 'self' https://api.klipy.com",
+  "connect-src 'self' https://api.giphy.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   "object-src 'none'",

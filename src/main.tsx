@@ -4,10 +4,12 @@ import App from './App';
 import './index.css';
 import './themes.css';
 import { startsDark } from './hooks/usePreferences';
+import { listenForTouch } from './services/sounds';
 import { followViewport } from './viewport';
 
 document.documentElement.classList.toggle('dark', startsDark());
 followViewport();
+listenForTouch();
 
 if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
