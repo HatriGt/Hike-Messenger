@@ -18,7 +18,7 @@ const Palms = ({ skin, line }: { skin: string; line: string }) => (
 export const CINEMA = {
   /* Kollywood: Malar and Kathir */
   tamilhi: {
-    drawing: <Person who="malar" cloth={PINK} eyes="shut" mouth="smile" move="st-breathe" front={folded} over={<Palms skin="#f6bd8b" line="#bd7a4a" />} />,
+    drawing: <Person who="malar" cloth={PINK} eyes="shut" mouth="smile" move="st-breathe" front={folded} over={<Palms skin="#f6bd8b" line="#b57044" />} />,
     words: [at('Vanakkam', ['Pacifico', 'red'], 40)],
   },
   tamilmass: {
@@ -62,13 +62,13 @@ export const CINEMA = {
     words: [at('Kovama?', ['Chewy', 'red'], 50, 245, { x: 112 })],
   },
   tamilthanks: {
-    drawing: <><Star at={[214, 60]} size={1.4} /><Person who="kathir" wear="veshti" cloth={GOLD} eyes="happy" mouth="smile" tilt={6} move="st-bob" front={folded} over={<Palms skin="#d6945f" line="#96592f" />} /></>,
+    drawing: <><Star at={[214, 60]} size={1.4} /><Person who="kathir" wear="veshti" cloth={GOLD} eyes="happy" mouth="smile" tilt={6} move="st-bob" front={folded} over={<Palms skin="#d6945f" line="#8b512a" />} /></>,
     words: [at('Nandri!', ['Lilita One', 'orange'], 51)],
   },
 
   /* Tollywood: Sitara and Arjun */
   teluguhi: {
-    drawing: <Person who="sitara" cloth={GREEN} eyes="shut" mouth="smile" move="st-breathe" front={folded} over={<Palms skin="#ffd3b3" line="#d69270" />} />,
+    drawing: <Person who="sitara" wear="saree" plus={['bindi']} cloth={GREEN} eyes="shut" mouth="smile" move="st-breathe" front={folded} over={<Palms skin="#ffd3b3" line="#d69270" />} />,
     words: [at('Namaskaram', ['Pacifico', 'pink'], 35)],
   },
   telugukeka: {
@@ -130,7 +130,7 @@ export const CINEMA = {
     words: [at('Itna drama', ['Chewy', 'purple'], 44)],
   },
   bollywedding: {
-    drawing: <Person who="simi" cloth={RED} plus={['tikka', 'bindi']} eyes="open" look={[4, -4]} brows="up" mouth="smile" tilt={-6} over={<Garland />} />,
+    drawing: <Person who="simi" wear="saree" cloth={RED} plus={['tikka', 'bindi']} eyes="open" look={[4, -4]} brows="up" mouth="smile" tilt={-6} over={<Garland />} />,
     words: [at('Shaadi kab?', ['Pacifico', 'red'], 37, 252)],
   },
   bollystory: {
@@ -216,7 +216,7 @@ export const CINEMA = {
 
   /* Sandalwood: Bhoomi and Kiran */
   kannadahi: {
-    drawing: <Person who="bhoomi" cloth={RED} eyes="shut" mouth="smile" move="st-breathe" front={folded} over={<Palms skin="#cd8d61" line="#8f5733" />} />,
+    drawing: <Person who="bhoomi" wear="saree" plus={['bindi']} cloth={RED} eyes="shut" mouth="smile" move="st-breathe" front={folded} over={<Palms skin="#cd8d61" line="#8f5733" />} />,
     words: [at('Namaskara', ['Pacifico', 'orange'], 38)],
   },
   kannadawow: {
@@ -224,7 +224,7 @@ export const CINEMA = {
     words: [at('Sakkath!', ['Bangers', 'gold'], 54)],
   },
   kannadaeat: {
-    drawing: <><Person who="bhoomi" cloth={GREEN} eyes="happy" brows="up" mouth="tongue" tilt={5} /><LeafMeal at={[120, 188]} /></>,
+    drawing: <><Person who="bhoomi" wear="kurti" cloth={GREEN} eyes="happy" brows="up" mouth="tongue" tilt={5} /><LeafMeal at={[120, 188]} /></>,
     words: [at('Oota aaytha?', ['Lilita One', 'green'], 36, 254)],
   },
   kannadabro: {

@@ -73,7 +73,7 @@ export const GANG = {
     words: [at('Good night', ['Chewy', 'purple'], 41, 245)],
   },
   meenucall: {
-    drawing: <><Burst at={[190, 104]} from={0} to={90} near={36} far={49} count={4} color="#1ea7ff" /><Person who="meenu" cloth={ORANGE} eyes="wink" brows="up" mouth="grin" tilt={5} front={[arm('r', [212, 182], [184, 132], 'call', -20, { className: 'st-shake' })]} /></>,
+    drawing: <Person who="meenu" cloth={ORANGE} eyes="wink" brows="up" mouth="grin" tilt={5} front={[arm('r', [216, 198], [206, 148], 'call', 4, { className: 'st-shake' })]} />,
     words: [at('Call me!', ['Lilita One', 'teal'], 45, 245, { x: 112 })],
   },
   meenushh: {
