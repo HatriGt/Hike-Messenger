@@ -367,7 +367,7 @@ const ChatList: React.FC<ChatListProps> = ({ myUid, selectedId, search, onSelect
         <p>Nothing matches “{search.trim()}”</p>
       ) : (
         <>
-          <Sticker id="hi" play className="h-40 w-40" />
+          <Sticker id="doghi" play className="h-40 w-40" />
           <p>No chats yet. Find a friend by username, mobile number or email.</p>
           <button type="button" className="primary-button" onClick={onNewChat}>
             Find a friend

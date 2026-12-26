@@ -741,7 +741,7 @@ button.dock-tab {
 .sticker-edge * {
   fill: #fff !important;
   stroke: #fff !important;
-  stroke-width: 12px !important;
+  stroke-width: var(--edge, 12px) !important;
   stroke-linejoin: round;
   opacity: 1 !important;
 }
@@ -753,6 +753,9 @@ button.dock-tab {
 }
 .sticker-edge text {
   stroke-width: 8px !important;
+}
+.sticker-edge .inner {
+  display: none;
 }
 .sticker-edge .words-edge {
   stroke-width: 15px !important;

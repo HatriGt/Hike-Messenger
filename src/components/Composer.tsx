@@ -61,6 +61,29 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const ready = !!text.trim() || !!editing;
   const unchanged = !!editing && (!text.trim() || text.trim() === editing.text);
 
+  // Putting the keyboard away with the phone's back button leaves the cursor in the box, and then Android brings the
+  // keyboard back on the next tap, whatever is tapped. So the cursor goes away with the keyboard.
+  const keyboardOpen = useRef(false);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view || !isTouch()) return;
+    let { width } = view;
+    let tallest = view.height;
+    const measure = () => {
+      if (view.scale > 1.01) return;
+      if (view.width !== width) {
+        width = view.width;
+        tallest = 0;
+      }
+      tallest = Math.max(tallest, view.height);
+      const open = view.height < tallest - 120;
+      if (keyboardOpen.current && !open) inputRef.current?.blur();
+      keyboardOpen.current = open;
+    };
+    view.addEventListener('resize', measure);
+    return () => view.removeEventListener('resize', measure);
+  }, []);
+
   const showPanel = useCallback((next: PanelTab | 'attach' | null) => {
     heightBefore.current = rootRef.current?.offsetHeight ?? null;
     setPanel(next);
@@ -421,8 +444,11 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
         </div>
         <button
           type={ready && !recording ? 'submit' : 'button'}
-          // Keeps the keyboard open while sending.
-          onPointerDown={(e) => e.preventDefault()}
+          // An open keyboard stays open while sending, and a closed one stays closed.
+          onPointerDown={(e) => {
+            e.preventDefault();
+            if (isTouch() && !keyboardOpen.current) inputRef.current?.blur();
+          }}
           onClick={() => {
             if (recording) return void handleVoice();
             // A second quick tap on "send" isn't meant as a nudge.

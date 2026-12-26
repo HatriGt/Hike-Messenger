@@ -218,52 +218,37 @@ const Gifs: React.FC<Part> = ({ recents, online, onGif, onError }) => {
   );
 };
 
-/** Recent stickers first, then every pack, in one long list. The strip on top jumps to a pack. */
-const Stickers: React.FC<Part & { areaRef: React.RefObject<HTMLDivElement> }> = ({ recents, online, onSticker, areaRef }) => {
+/** Recent stickers first, then a page for each pack. Swipe to the next one, or tap it in the strip on top. */
+const Stickers: React.FC<Part> = ({ recents, online, onSticker }) => {
   const { added } = usePacks();
   const sections = [
     ...(recents.stickers.length ? [{ id: 'recent', name: 'Recent', cover: null, stickers: recents.stickers }] : []),
     ...added.flatMap((id) => PACKS.filter((pack) => pack.id === id)),
   ];
-  const [open, setOpen] = useState(sections[0]?.id);
+  const [open, setOpen] = useState(0);
   const stripRef = useRef<HTMLDivElement>(null);
-  const sectionOf = (id: string) => areaRef.current?.querySelector<HTMLElement>(`[data-pack="${id}"]`);
-
-  useEffect(() => {
-    const area = areaRef.current;
-    if (!area) return;
-    const follow = () => {
-      const packs = [...area.querySelectorAll<HTMLElement>('[data-pack]')];
-      const atEnd = area.scrollTop + area.clientHeight >= area.scrollHeight - 2;
-      const line = area.getBoundingClientRect().top + 90;
-      const current = atEnd && area.scrollTop > 0 ? packs[packs.length - 1] : packs.filter((pack) => pack.getBoundingClientRect().top <= line).pop();
-      if (current?.dataset.pack) setOpen(current.dataset.pack);
-    };
-    area.addEventListener('scroll', follow, { passive: true });
-    return () => area.removeEventListener('scroll', follow);
-  }, [areaRef]);
+  const pagerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const strip = stripRef.current;
-    const button = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const button = strip?.children[open] as HTMLElement | undefined;
     if (strip && button) strip.scrollTo({ left: button.offsetLeft - strip.clientWidth / 2 + button.offsetWidth / 2, behavior: motionOk() ? 'smooth' : 'auto' });
   }, [open]);
 
   if (!sections.length) return <p className="p-8 text-center text-muted">No packs yet. Add some in the Stickers tab.</p>;
   return (
-    <>
-      <div ref={stripRef} className="no-scrollbar sticky top-0 z-[2] -mx-2.5 flex gap-0.5 overflow-x-auto bg-surface px-2.5 py-1">
-        {sections.map(({ id, name, cover }) => (
+    <div className="fade-in flex h-full flex-col">
+      <div ref={stripRef} className="no-scrollbar relative flex shrink-0 gap-0.5 overflow-x-auto px-2.5 py-1">
+        {sections.map(({ id, name, cover }, i) => (
           <button
             key={id}
             type="button"
-            aria-pressed={open === id}
+            aria-pressed={open === i}
             aria-label={name}
             title={name}
             onClick={() => {
-              const area = areaRef.current;
-              const section = sectionOf(id);
-              const strip = stripRef.current?.offsetHeight ?? 0;
-              if (area && section) area.scrollTo({ top: section.offsetTop - strip, behavior: motionOk() ? 'smooth' : 'auto' });
+              const pager = pagerRef.current;
+              // Gliding past many packs would only be a blur.
+              pager?.scrollTo({ left: i * pager.clientWidth, behavior: motionOk() && Math.abs(i - open) === 1 ? 'smooth' : 'auto' });
             }}
             className="flex h-11 w-12 shrink-0 items-center justify-center rounded-xl text-muted transition-colors hover:bg-soft aria-pressed:bg-soft aria-pressed:text-link"
           >
@@ -271,17 +256,31 @@ const Stickers: React.FC<Part & { areaRef: React.RefObject<HTMLDivElement> }> = 
           </button>
         ))}
       </div>
-      {sections.map(({ id, name, stickers }) => (
-        <section key={id} data-pack={id} aria-label={name}>
-          <Heading>{name}</Heading>
-          <div className={STICKER_GRID}>
-            {stickers.map((sticker) => (
-              <StickerButton key={sticker} id={sticker} online={online} onSend={onSticker} />
-            ))}
-          </div>
-        </section>
-      ))}
-    </>
+      <div
+        ref={pagerRef}
+        onScroll={({ currentTarget: pager }) => {
+          // The pages scroll up and down themselves. That must not count here.
+          if (pager.clientWidth) setOpen(Math.max(0, Math.min(sections.length - 1, Math.round(pager.scrollLeft / pager.clientWidth))));
+        }}
+        className="pager no-scrollbar min-h-0 flex-1"
+      >
+        {sections.map(({ id, name, stickers }, i) => (
+          <section key={id} data-pack={id} aria-label={name} className="overscroll-y-contain px-2.5 pb-3">
+            {/* Only the open pack and the ones next to it are drawn. */}
+            {Math.abs(i - open) <= 1 && (
+              <>
+                <Heading>{name}</Heading>
+                <div className={STICKER_GRID}>
+                  {stickers.map((sticker) => (
+                    <StickerButton key={sticker} id={sticker} online={online} onSend={onSticker} />
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -339,9 +338,11 @@ const ExpressionPanel: React.FC<ExpressionPanelProps> = ({ tab, dark, ...rest })
               onEmojiClick={({ emoji }) => rest.onEmoji(emoji)}
             />
           </Suspense>
+        ) : tab === 'stickers' ? (
+          <Stickers {...part} />
         ) : (
           <div key={tab} ref={areaRef} className="fade-in relative h-full overflow-y-auto overscroll-contain px-2.5 pb-3">
-            {tab === 'recent' ? <Recent {...part} /> : tab === 'gifs' ? <Gifs {...part} /> : <Stickers {...part} areaRef={areaRef} />}
+            {tab === 'recent' ? <Recent {...part} /> : <Gifs {...part} />}
           </div>
         )}
       </div>

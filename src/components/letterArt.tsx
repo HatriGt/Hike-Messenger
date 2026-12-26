@@ -2,29 +2,7 @@ import React from 'react';
 import type { StickerId } from '../stickers';
 import { type Art, Arm, At, Blush, Eyes, Grin, HappyEyes, Heart, INK, line, SleepyEyes, Smile, Spark } from './stickerArt';
 
-/** Three packs whose words matter as much as the drawing. */
-
-const DOG = { body: '#fff6e8', limb: '#b8683a' };
-const Dog: React.FC<{ ears?: 'down' | 'up' }> = ({ ears = 'down' }) => (
-  <>
-    {ears === 'down' ? (
-      <path d="M46 34q-28 0-31 34-1 34 14 37 13 0 17-32ZM114 34q28 0 31 34 1 34-14 37-13 0-17-32Z" fill="#8f4a22" />
-    ) : (
-      <path d="M50 40Q30 4 14 14q-8 16 20 46ZM110 40q20-36 36-26 8 16-20 46Z" fill="#8f4a22" />
-    )}
-    <path d="M80 24c31 0 45 21 45 48 0 30-18 48-45 48S35 102 35 72c0-27 14-48 45-48Z" fill="#fff6e8" />
-    <path d="M84 24q42 2 41 50-1 13-11 17-19 2-25-20-4-16-5-47Z" fill="#c9793f" />
-    <path d="M59 92q0-15 21-15t21 15q0 23-21 23T59 92Z" fill="#fff" />
-  </>
-);
-const Nose = () => (
-  <>
-    <path d="M69 80q0-6 11-6t11 6q-1 9-11 10-10-1-11-10Z" fill={INK} />
-    <path d="M75 79q3-2 6-1" fill="none" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" />
-  </>
-);
-const Muzzle = () => <path d="M80 90v5M66 95q7 9 14 0 7 9 14 0" {...line} strokeWidth="4" />;
-const Paws = () => <path d="M44 126q-3-20 13-20t13 20M90 126q-3-20 13-20t13 20" fill="#fff6e8" stroke="#dcb894" strokeWidth="3" strokeLinecap="round" />;
+/** Two packs whose words matter as much as the drawing. */
 
 const Cloud: React.FC<{ x: number; y: number; s: number }> = ({ x, y, s }) => (
   <path transform={`translate(${x} ${y}) scale(${s})`} d="M-20 10a11 11 0 0 1-2-22 16 16 0 0 1 30-5 13 13 0 0 1 12 27Z" fill="#cfe9fb" />
@@ -38,49 +16,6 @@ const Sun = () => (
 );
 
 export const LETTER_ART = {
-  // Bruno, the dog
-  dogyes: {
-    ...DOG,
-    move: 'st-jump',
-    shape: <Dog ears="up" />,
-    face: <><Eyes /><path d="M64 92h32q0 24-16 24T64 92Z" fill={INK} /><path d="M71 104q9-5 18 0v10q-9 9-18 0Z" fill="#ff7d8c" /><Nose /></>,
-  },
-  dogthanks: {
-    ...DOG,
-    move: 'st-bob',
-    shape: <Dog />,
-    face: <><HappyEyes /><Nose /><Muzzle /><path d="M52 116 80 126l28-10v20l-28-10-28 10Z" fill="#8b5cf6" stroke="#8b5cf6" strokeWidth="5" strokeLinejoin="round" /><circle cx="80" cy="126" r="7" fill="#6a3bd6" /></>,
-  },
-  dogsorry: {
-    ...DOG,
-    move: 'st-breathe',
-    shape: <Dog />,
-    face: (
-      <>
-        {[60, 100].map((x) => <g key={x}><ellipse cx={x} cy="66" rx="10" ry="11" fill={INK} /><circle cx={x + 3} cy="61" r="4" fill="#fff" /><circle cx={x - 3} cy="70" r="2" fill="#fff" /></g>)}
-        <path d="M46 50q8-7 17-7M114 50q-8-7-17-7" {...line} /><Nose /><path d="M71 101q9-7 18 0" {...line} /><path d="M50 80q-6 9-1 13 7 1 6-6Z" fill="#38b6ff" className="st-drip" /><Paws />
-      </>
-    ),
-  },
-  dogmiss: {
-    ...DOG,
-    move: 'st-breathe',
-    behind: <><Heart x={18} y={30} size={1.7} className="st-float" /><Heart x={144} y={24} size={2.1} className="st-float" /></>,
-    shape: <Dog />,
-    face: <><Eyes /><path d="M50 52l12-4M110 52l-12-4" {...line} /><Nose /><Muzzle /><g transform="translate(80 118) scale(2.900)"><path d="M0 6C-9-1-7-9-2.500-9 0-9 0-6 0-6S0-9 2.500-9C7-9 9-1 0 6Z" fill="#f43f6b" className="st-pop" /></g></>,
-  },
-  dogsleepy: {
-    ...DOG,
-    move: 'st-breathe',
-    shape: <Dog />,
-    face: <><SleepyEyes /><Nose /><ellipse cx="80" cy="102" rx="9" ry="10" fill={INK} /><path d="M126 34h14l-14 15h14M144 10h10l-10 11h10" {...line} stroke="#5a22b8" className="st-float" /></>,
-  },
-  doghungry: {
-    ...DOG,
-    move: 'st-bob',
-    shape: <Dog />,
-    face: <><Eyes /><Nose /><path d="M68 94h24v13q-12 13-24 0Z" fill="#ff7d8c" /><path d="M80 95v13" stroke="#d94c62" strokeWidth="3" strokeLinecap="round" /><path d="M38 114h84l-7 20q-1 4-5 4H50q-4 0-5-4Z" fill="#19a9ff" /><path d="M44 114q8-11 18-3 9-11 19 0 9-10 18 0 9-7 17 3Z" fill="#9a5526" /></>,
-  },
   // Everyday phrases
   morning: {
     body: '#ffc21a',
