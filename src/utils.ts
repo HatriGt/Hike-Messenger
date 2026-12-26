@@ -1,3 +1,4 @@
+import { whatHappened } from './services/chat';
 import { labelOf } from './stickers';
 import type { Contact, Reply } from './types';
 
@@ -9,6 +10,9 @@ export const isOnlyEmojis = (text: string) =>
 
 export const previewText = ({ kind, text, uid, file }: Omit<Reply, 'id'>, myUid: string) => {
   if (kind === 'nudge') return uid === myUid ? 'You sent a nudge' : 'Nudged you';
+  if (kind === 'system') return whatHappened(text, uid);
+  if (kind === 'deleted') return uid === myUid ? 'You deleted this message' : 'Message deleted';
+  if (kind === 'voice') return 'Voice message';
   if (kind === 'gif') return 'GIF';
   if (kind === 'location') return 'Location';
   if (kind === 'photo' || kind === 'video') return text || (kind === 'photo' ? 'Photo' : 'Video');
@@ -18,6 +22,10 @@ export const previewText = ({ kind, text, uid, file }: Omit<Reply, 'id'>, myUid:
 
 export const LINK = /(https?:\/\/[^\s<>"]+[^\s<>".,!?;:)\]}'])/g;
 export const linksIn = (text: string) => text.match(LINK) ?? [];
+
+const COLORS = ['#1a73e8', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
+/** Everyone without a picture keeps the same colour. */
+export const colorFor = (name: string) => COLORS[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % COLORS.length];
 
 export const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 

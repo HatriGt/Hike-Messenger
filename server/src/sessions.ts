@@ -41,6 +41,10 @@ export async function endSession(db: Db, token: string) {
   return rows[0]?.user_id ?? null;
 }
 
+/** Signs a person out everywhere else, or everywhere. */
+export const endOthers = (db: Db, userId: string, keep = '') =>
+  db.query('delete from sessions where user_id = $1 and token_hash <> $2', [userId, hashToken(keep)]);
+
 export async function removeExpired(db: Db) {
   await db.query('delete from sessions where expires_at < now()');
   await db.query('delete from password_resets where expires_at < now()');

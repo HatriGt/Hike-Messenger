@@ -211,6 +211,16 @@
   animation: pop-in 380ms var(--spring);
 }
 
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+.menu-in {
+  animation: menu-in 240ms var(--glide);
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -923,6 +933,37 @@ button.dock-tab {
 [data-pulling] > .pulled,
 [data-pulling] > .pull-hint {
   transition: none;
+}
+
+/* While messages are being picked, theirs move over for the ticks. */
+.message {
+  transition: padding 260ms var(--glide), opacity 200ms ease;
+}
+.choosing {
+  padding-left: 2.5rem;
+}
+.choosing .author-face {
+  opacity: 0;
+}
+.chosen::before {
+  content: '';
+  position: absolute;
+  inset: -0.2rem -0.5rem;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--bubble) 26%, transparent);
+}
+
+/* The round buttons on a voice message, in the colour of its text. */
+.voice-button {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+@keyframes recording {
+  50% {
+    opacity: 0.25;
+  }
+}
+.recording {
+  animation: recording 1.3s ease-in-out infinite;
 }
 
 /* An answered message looks out from behind its answer. */

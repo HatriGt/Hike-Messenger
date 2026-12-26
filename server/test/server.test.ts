@@ -36,6 +36,7 @@ let config: Config;
 let app: FastifyInstance;
 let base: string;
 const mails: { to: string; text: string }[] = [];
+const pushes: { to: string; chat: string; title: string; body: string }[] = [];
 
 const googleClaims: Record<string, unknown> = {};
 const googleRequests: URLSearchParams[] = [];
@@ -57,6 +58,10 @@ before(async () => {
   config = { ...readConfig({ DATABASE_URL: postgres.url }), firebaseHash: FIREBASE, trustProxy: 1, filesDir: join(folder, 'files') };
   app = await buildApp(db, config, {
     mail: async (to, _subject, text) => mails.push({ to, text }),
+    push: async (to, payload) => {
+      pushes.push({ to: to.endpoint, ...JSON.parse(payload) });
+      if (to.endpoint.endsWith('gone')) throw Object.assign(new Error('Gone'), { statusCode: 410 });
+    },
     google: createGoogle(
       { id: 'client', secret: 'secret' },
       'http://localhost/api/auth/google/callback',
@@ -203,6 +208,19 @@ test('nothing is available when signed out', async () => {
     ['POST', '/api/messages', { id: randomUUID(), to: 'x', text: 'x' }],
     ['GET', '/api/chats/x/search?q=x'],
     ['POST', '/api/chats/x/seen', { seq: 1, read: true }],
+    ['PUT', '/api/messages/x', { text: 'x' }],
+    ['DELETE', '/api/messages/x'],
+    ['PUT', '/api/messages/x/star', { starred: true }],
+    ['GET', '/api/search?q=x'],
+    ['GET', '/api/stars'],
+    ['POST', '/api/groups', { id: `g-${randomUUID()}`, name: 'x', members: ['x'] }],
+    ['PATCH', '/api/groups/x', { name: 'x' }],
+    ['POST', '/api/groups/x/members', { members: ['x'] }],
+    ['DELETE', '/api/groups/x/members/x'],
+    ['PUT', '/api/groups/x/admins/x', { admin: true }],
+    ['GET', '/api/push'],
+    ['PUT', '/api/me/password', { password: 'long enough' }],
+    ['POST', '/api/me/delete', {}],
     ['PUT', '/api/messages/x/reaction', { emoji: 'x' }],
     ['PUT', '/api/chats/x/theme', { theme: 'mint' }],
     ['GET', '/api/people?q=ann'],
@@ -563,7 +581,7 @@ test('people are found by exact username, phone or email, and strangers stay hid
   for (const q of [`bob_${digits}`, `@BOB_${digits} `, `98${digits}`, `+91 98${digits}`, `098${digits}`, ` ${bob.email.toUpperCase()}`]) {
     const { status, data } = await find(q);
     assert.equal(status, 200, q);
-    assert.deepEqual(Object.keys(data).sort(), ['displayName', 'id', 'lastSeen', 'photoURL', 'username']);
+    assert.deepEqual(Object.keys(data).sort(), ['about', 'displayName', 'id', 'lastSeen', 'photoURL', 'username']);
     assert.deepEqual([data.id, data.lastSeen], [bob.id, null]);
   }
   for (const q of [`bob_${digits.slice(1)}`, 'bob_', '%', '', '98', bob.email.slice(0, -1), ann.email]) assert.equal((await find(q)).status, 404, q);
@@ -911,4 +929,309 @@ test('deleting a chat only empties your own copy', async () => {
   assert.equal((await ask(ann, bob.id, `messages?before=${fresh.seq}`)).messages.length, 0);
   assert.deepEqual([(await ask(ann, bob.id, 'search?q=words')).length, (await ask(bob, ann.id, 'search?q=words')).length], [1, 2]);
   assert.deepEqual([(await ask(ann, bob.id, 'shared/counts')).links, (await ask(bob, ann.id, 'shared/counts')).links], [0, 1]);
+});
+
+/** Two people who have written to each other. */
+async function pals(first = 'Ann', second = 'Bob') {
+  const ann = await join_(first);
+  const bob = await join_(second);
+  await send(ann, bob.id, 'hi');
+  await send(bob, ann.id, 'hello');
+  return { ann, bob };
+}
+
+test('your own words can be changed for an hour, and everyone sees it', async () => {
+  const { ann, bob } = await pals();
+  const { data: sent } = await send(ann, bob.id, 'see you at 5');
+  await bob.call('POST', '/api/messages', { id: randomUUID(), to: ann.id, text: 'ok', replyTo: sent.id });
+  const bobLive = await live(bob);
+  assert.equal((await ann.call('PUT', `/api/messages/${sent.id}`, { text: ' see you at 6 ' })).status, 204);
+  const { message } = await bobLive.next('changed');
+  assert.equal(message.text, 'see you at 6');
+  assert.equal(message.edited, true);
+  assert.equal((await live(bob)).snapshot.chats[0].messages.at(-1).reply.text, 'see you at 6');
+  assert.equal((await bob.call('PUT', `/api/messages/${sent.id}`, { text: 'no' })).status, 404);
+  assert.equal((await ann.call('PUT', `/api/messages/${sent.id}`, { text: '  ' })).status, 400);
+  const nudge = randomUUID();
+  await ann.call('POST', '/api/messages', { id: nudge, to: bob.id, kind: 'nudge' });
+  assert.equal((await ann.call('PUT', `/api/messages/${nudge}`, { text: 'x' })).status, 400);
+  await db.query(`update messages set created_at = now() - interval '61 minutes' where id = $1`, [sent.id]);
+  assert.equal((await ann.call('PUT', `/api/messages/${sent.id}`, { text: 'late' })).data.code, 'too-late');
+});
+
+test('messages can be deleted for yourself, or taken back from everyone', async () => {
+  const { ann, bob } = await pals();
+  const { data: sent } = await send(ann, bob.id, 'my secret');
+  await bob.call('PUT', `/api/messages/${sent.id}/reaction`, { emoji: '😮' });
+  await bob.call('PUT', `/api/messages/${sent.id}/star`, { starred: true });
+  const { data: theirs } = await send(bob, ann.id, 'what?');
+
+  const annLive = await live(ann);
+  assert.equal((await ann.call('DELETE', `/api/messages/${theirs.id}`)).status, 204);
+  await annLive.next('hidden', (event) => event.messageId === theirs.id);
+  const mine = (await live(ann)).snapshot.chats[0];
+  assert.ok(!mine.messages.some((m: { id: string }) => m.id === theirs.id));
+  assert.equal(mine.hasOlder, false);
+  assert.deepEqual((await ann.call('GET', `/api/chats/${bob.id}/search?q=what`)).data, []);
+  assert.equal((await bob.call('GET', `/api/chats/${ann.id}/search?q=what`)).data.length, 1);
+
+  assert.equal((await ann.call('DELETE', `/api/messages/${theirs.id}?everyone=true`)).data.code, 'not-yours');
+  assert.equal((await ann.call('DELETE', `/api/messages/${sent.id}?everyone=true`)).status, 204);
+  const left = (await live(bob)).snapshot;
+  const message = left.chats[0].messages.find((m: { id: string }) => m.id === sent.id);
+  assert.deepEqual([message.kind, message.text, message.reactions], ['deleted', '', {}]);
+  assert.deepEqual(left.starred, []);
+  assert.equal((await bob.call('PUT', `/api/messages/${sent.id}/reaction`, { emoji: '😮' })).status, 404);
+  assert.equal((await db.query('select 1 from messages where text = $1', ['my secret'])).rowCount, 0);
+
+  const { data: old } = await send(ann, bob.id, 'old');
+  await db.query(`update messages set created_at = now() - interval '49 hours' where id = $1`, [old.id]);
+  assert.equal((await ann.call('DELETE', `/api/messages/${old.id}?everyone=true`)).data.code, 'too-late');
+  const eve = await join_('Eve');
+  assert.equal((await eve.call('DELETE', `/api/messages/${old.id}`)).status, 404);
+});
+
+test('stars are private, and words are found in every chat', async () => {
+  const { ann, bob } = await pals();
+  const cat = await join_('Cat');
+  const { data: one } = await send(bob, ann.id, 'The train leaves at 7');
+  const { data: two } = await send(cat, ann.id, 'Which TRAIN?');
+  for (const { id } of [one, two]) assert.equal((await ann.call('PUT', `/api/messages/${id}/star`, { starred: true })).status, 204);
+  assert.equal((await cat.call('PUT', `/api/messages/${one.id}/star`, { starred: true })).status, 404);
+  const { data } = await ann.call('GET', '/api/stars');
+  assert.deepEqual(data.messages.map((m: { contact: string; id: string }) => [m.contact, m.id]), [[cat.id, two.id], [bob.id, one.id]]);
+  assert.equal((await ann.call('GET', `/api/stars?before=${two.seq}`)).data.messages.length, 1);
+  assert.deepEqual((await live(ann)).snapshot.starred.sort(), [one.id, two.id].sort());
+  assert.deepEqual((await live(bob)).snapshot.starred, []);
+  await ann.call('PUT', `/api/messages/${one.id}/star`, { starred: false });
+  assert.equal((await ann.call('GET', '/api/stars')).data.messages.length, 1);
+  assert.deepEqual((await ann.call('GET', '/api/search?q=train')).data.map((m: { contact: string }) => m.contact), [cat.id, bob.id]);
+  assert.deepEqual((await cat.call('GET', '/api/search?q=train')).data.map((m: { contact: string }) => m.contact), [ann.id]);
+});
+
+test('chats can be pinned, archived and marked as unread, on your side only', async () => {
+  const { ann, bob } = await pals();
+  const annLive = await live(ann);
+  const set = (settings: object) => ann.call('PUT', `/api/chats/${bob.id}/settings`, settings);
+  const now = async (who = ann) => {
+    const { pinned, archived, flagged } = (await live(who)).snapshot.chats[0];
+    return [!!pinned, archived, flagged];
+  };
+  await set({ pinned: true, flagged: true });
+  await annLive.next('settings', (event) => event.pinned && event.flagged);
+  assert.deepEqual(await now(), [true, false, true]);
+  assert.deepEqual(await now(bob), [false, false, false]);
+  await set({ archived: true });
+  assert.deepEqual(await now(), [false, true, true]);
+  await set({ pinned: true });
+  assert.deepEqual(await now(), [true, false, true]);
+  await seen(ann, bob.id, Number.MAX_SAFE_INTEGER, true);
+  assert.deepEqual(await now(), [true, false, false]);
+});
+
+test('voice messages and forwarded files', async () => {
+  const { ann, bob } = await pals();
+  const cat = await join_('Cat');
+  const { data: hi } = await send(bob, cat.id, 'hi');
+  assert.ok(hi.id);
+  const id = randomUUID();
+  const bytes = Buffer.from('1a45dfa3000102030405', 'hex');
+  const about = { id, kind: 'voice', name: 'Voice message', type: 'audio/webm', size: bytes.length, seconds: 3 };
+  assert.equal((await ann.call('POST', '/api/files', { ...about, type: 'text/html' })).status, 400);
+  assert.equal((await ann.call('POST', '/api/files', { ...about, seconds: undefined })).status, 400);
+  assert.equal((await ann.call('POST', '/api/files', about)).status, 200);
+  const upload = await fetch(`${base}/api/files/${id}?at=0`, { method: 'PUT', headers: { origin: base, cookie: ann.cookie, 'content-type': 'application/octet-stream' }, body: bytes });
+  assert.equal(upload.status, 200);
+  const open = (who: Browser) => fetch(`${base}/api/files/${id}`, { headers: { cookie: who.cookie } });
+  assert.equal((await ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, kind: 'voice', text: 'not a wave', fileId: id })).status, 400);
+  // Only someone who was sent a file can send it on.
+  assert.equal((await bob.call('POST', '/api/messages', { id: randomUUID(), to: cat.id, kind: 'voice', text: '', fileId: id })).status, 400);
+  const { data: sent } = await ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, kind: 'voice', text: '0f3a', fileId: id });
+  assert.equal(sent.file.seconds, 3);
+  assert.equal((await open(bob)).headers.get('content-type'), 'audio/webm');
+  assert.equal((await open(cat)).status, 404);
+  const { data: passed } = await bob.call('POST', '/api/messages', { id: randomUUID(), to: cat.id, kind: 'voice', text: '0f3a', fileId: id, forwarded: true });
+  assert.equal(passed.forwarded, true);
+  assert.equal((await open(cat)).status, 200);
+  // Taking the first one back leaves the forwarded copy.
+  await ann.call('DELETE', `/api/messages/${sent.id}?everyone=true`);
+  await db.query(`update files set created_at = now() - interval '2 days' where id = $1`, [id]);
+  await removeUnsent(db, config.filesDir);
+  assert.equal((await open(cat)).status, 200);
+  await bob.call('DELETE', `/api/messages/${passed.id}?everyone=true`);
+  await removeUnsent(db, config.filesDir);
+  assert.equal((await open(ann)).status, 404);
+  assert.ok(!(await readdir(config.filesDir)).includes(id));
+});
+
+test('groups: made, talked in, read by everyone, and closed to outsiders', async () => {
+  const { ann, bob } = await pals();
+  const cat = await join_('Cat');
+  const eve = await join_('Eve');
+  await send(ann, cat.id, 'hi cat');
+  const id = `g-${randomUUID()}`;
+  const lives = { ann: await live(ann), bob: await live(bob), cat: await live(cat), eve: await live(eve) };
+  // Strangers are left out.
+  assert.equal((await ann.call('POST', '/api/groups', { id: `g-${randomUUID()}`, name: 'Spam', members: [eve.id] })).status, 400);
+  assert.equal((await ann.call('POST', '/api/groups', { id, name: ' Goa trip ', members: [bob.id, cat.id, eve.id] })).status, 204);
+  const made = await lives.bob.next('group');
+  assert.equal(made.group.name, 'Goa trip');
+  assert.deepEqual(made.group.members.map((m: { id: string; admin: boolean }) => [m.id, m.admin]).sort(), [[ann.id, true], [bob.id, false], [cat.id, false]].sort());
+  assert.ok(made.people.some((person: { id: string }) => person.id === cat.id));
+  assert.equal(JSON.parse((await lives.cat.next('message', (event) => event.chat === id)).message.text).did, 'create');
+
+  const { data: hello } = await send(ann, id, 'Hello all');
+  for (const who of [lives.bob, lives.cat]) await who.next('message', (event) => event.chat === id && event.message.id === hello.id);
+  await seen(bob, id, hello.seq, true);
+  await seen(cat, id, hello.seq, false);
+  await lives.ann.next('seen', (event) => event.chat === id && event.by === bob.id && event.read === hello.seq);
+  const chat = (await live(ann)).snapshot.chats.find((c: { contact: string }) => c.contact === id);
+  const reads = Object.fromEntries(chat.group.members.map((m: { id: string; read: number; delivered: number }) => [m.id, [m.delivered, m.read]]));
+  assert.deepEqual([reads[bob.id], reads[cat.id]], [[hello.seq, hello.seq], [hello.seq, 0]]);
+
+  await cat.call('PUT', `/api/messages/${hello.id}/reaction`, { emoji: '👍' });
+  await lives.bob.next('reaction', (event) => event.chat === id && event.by === cat.id);
+  lives.cat.socket.send(JSON.stringify({ type: 'typing', to: id, typing: true }));
+  await lives.bob.next('typing', (event) => event.chat === id && event.from === cat.id);
+  assert.equal((await cat.call('PUT', `/api/chats/${id}/theme`, { theme: 'ocean' })).status, 204);
+  assert.equal((await cat.call('PUT', `/api/chats/${id}/settings`, { blocked: true })).status, 400);
+  assert.equal((await cat.call('PUT', `/api/chats/${id}/settings`, { muted: true })).status, 204);
+
+  // Someone outside sees nothing and can do nothing.
+  assert.equal((await send(eve, id, 'let me in')).status, 404);
+  assert.deepEqual((await eve.call('GET', `/api/chats/${id}/messages?before=${Number.MAX_SAFE_INTEGER}`)).data.messages, []);
+  assert.deepEqual((await eve.call('GET', `/api/chats/${id}/search?q=Hello`)).data, []);
+  assert.deepEqual((await eve.call('GET', `/api/chats/${id}/shared?kind=media`)).data.messages, []);
+  assert.equal((await eve.call('GET', `/api/chats/${id}/shared/counts`)).data.media, 0);
+  assert.equal((await eve.call('PUT', `/api/chats/${id}/theme`, { theme: 'sky' })).status, 404);
+  assert.equal((await eve.call('PUT', `/api/messages/${hello.id}/reaction`, { emoji: '👍' })).status, 404);
+  assert.equal((await eve.call('PATCH', `/api/groups/${id}`, { name: 'Mine' })).status, 403);
+  assert.equal((await eve.call('DELETE', `/api/groups/${id}/members/${bob.id}`)).status, 403);
+  assert.ok(!lives.eve.events.some((event) => event.type !== 'snapshot'));
+  // Being in a group together doesn't show people each other's posts or when they were here.
+  await bob.call('POST', '/api/posts', { id: randomUUID(), text: 'only for friends' });
+  assert.ok(!(await cat.call('GET', '/api/timeline')).data.posts.length);
+  await db.query('update users set last_seen = now() where id = $1', [bob.id]);
+  assert.equal((await live(cat)).snapshot.contacts.find((c: { id: string }) => c.id === bob.id).lastSeen, null);
+});
+
+test('groups: admins look after members, name and picture, and there is always one', async () => {
+  const { ann, bob } = await pals();
+  const cat = await join_('Cat');
+  await send(ann, cat.id, 'hi cat');
+  const id = `g-${randomUUID()}`;
+  await ann.call('POST', '/api/groups', { id, name: 'Two', members: [bob.id] });
+  const { data: early } = await send(ann, id, 'before Cat');
+  assert.equal((await bob.call('POST', `/api/groups/${id}/members`, { members: [ann.id] })).status, 403);
+  assert.equal((await ann.call('POST', `/api/groups/${id}/members`, { members: [cat.id] })).status, 204);
+  assert.equal((await ann.call('POST', `/api/groups/${id}/members`, { members: [cat.id] })).status, 400);
+  // New members don't see what was said before.
+  const catChat = (await live(cat)).snapshot.chats.find((c: { contact: string }) => c.contact === id);
+  assert.deepEqual(catChat.messages.map((m: { kind: string }) => m.kind), ['system']);
+  assert.deepEqual((await cat.call('GET', `/api/chats/${id}/messages?before=${catChat.messages[0].seq}`)).data.messages, []);
+  assert.equal((await cat.call('PUT', `/api/messages/${early.id}/star`, { starred: true })).status, 404);
+
+  assert.equal((await bob.call('PATCH', `/api/groups/${id}`, { name: 'Bob’s' })).status, 403);
+  const bobLive = await live(bob);
+  const jpeg = Buffer.from('ffd8ff00', 'hex').toString('base64');
+  assert.equal((await ann.call('PATCH', `/api/groups/${id}`, { name: 'Three', photo: jpeg })).status, 204);
+  const { group } = await bobLive.next('group');
+  assert.equal(group.name, 'Three');
+  assert.equal((await fetch(base + group.photoURL, { headers: { cookie: bob.cookie } })).headers.get('content-type'), 'image/jpeg');
+
+  // An admin can take back anyone's message. Others can't.
+  const { data: rude } = await send(bob, id, 'rude');
+  assert.equal((await cat.call('DELETE', `/api/messages/${rude.id}?everyone=true`)).status, 403);
+  assert.equal((await ann.call('DELETE', `/api/messages/${rude.id}?everyone=true`)).status, 204);
+
+  assert.equal((await ann.call('PUT', `/api/groups/${id}/admins/${ann.id}`, { admin: false })).status, 400);
+  assert.equal((await ann.call('DELETE', `/api/groups/${id}/members/${cat.id}`)).status, 204);
+  assert.equal((await send(cat, id, 'still here?')).status, 404);
+  assert.ok(!(await live(cat)).snapshot.chats.some((c: { contact: string }) => c.contact === id));
+  // The last admin leaves, so the one who has been there longest takes over.
+  assert.equal((await ann.call('DELETE', `/api/groups/${id}/members/${ann.id}`)).status, 204);
+  const { group: rest } = await bobLive.next('group', (event) => event.group.members.length === 1);
+  assert.deepEqual(rest.members.map((m: { id: string; admin: boolean }) => [m.id, m.admin]), [[bob.id, true]]);
+  assert.equal((await bob.call('DELETE', `/api/groups/${id}/members/${bob.id}`)).status, 204);
+});
+
+test('last seen and read ticks can be hidden, and an about line shown', async () => {
+  const { ann, bob } = await pals();
+  const annLive = await live(ann);
+  await db.query('update users set last_seen = now() where id = $1', [bob.id]);
+  const { data: me } = await bob.call('PATCH', '/api/me', { hideSeen: true, hideRead: true, about: ' Busy ' });
+  assert.deepEqual([me.hideSeen, me.hideRead, me.about], [true, true, 'Busy']);
+  const { contact } = await annLive.next('contact', (event) => event.contact.about === 'Busy');
+  assert.equal(contact.lastSeen, null);
+  const { data: sent } = await send(ann, bob.id, 'did you see this?');
+  await seen(bob, ann.id, sent.seq, true);
+  const event = await annLive.next('seen', (e) => e.by === bob.id && e.delivered === sent.seq);
+  assert.ok(event.read < sent.seq);
+  assert.equal((await live(bob)).snapshot.chats[0].myRead, sent.seq);
+  assert.ok((await live(ann)).snapshot.chats[0].read < sent.seq);
+});
+
+test('notifications go to signed-in devices that asked, except for muted chats', async () => {
+  const { ann, bob } = await pals();
+  assert.ok((await bob.call('GET', '/api/push')).data.key.length > 80);
+  const keys = { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) };
+  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://evil.com/fcm.googleapis.com', 'https://fcm.googleapis.com.evil.com/x', 'https://fcm.googleapis.com:8443/x']) {
+    assert.equal((await bob.call('PUT', '/api/push', { endpoint, ...keys })).status, 400, endpoint);
+  }
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
+  assert.equal((await bob.call('PUT', '/api/push', { endpoint, ...keys })).status, 204);
+  const got = () => pushes.filter((push) => push.to.startsWith(endpoint));
+  const until = async (count: number) => {
+    for (let i = 0; i < 100 && got().length < count; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(got().length, count);
+  };
+  await send(ann, bob.id, 'wake up');
+  await until(1);
+  assert.deepEqual([got()[0].chat, got()[0].title, got()[0].body], [ann.id, 'Ann', 'wake up']);
+  await bob.call('PUT', `/api/chats/${ann.id}/settings`, { muted: true });
+  await send(ann, bob.id, 'psst');
+  await bob.call('PUT', `/api/chats/${ann.id}/settings`, { muted: false });
+  await send(ann, bob.id, 'again');
+  await until(2);
+  assert.equal(got()[1].body, 'again');
+  await bob.call('PUT', '/api/push', { endpoint: `${endpoint}gone`, ...keys });
+  await send(ann, bob.id, 'both');
+  await until(4);
+  await send(ann, bob.id, 'only one is left');
+  await until(5);
+  await bob.call('POST', '/api/auth/signout');
+  await send(ann, bob.id, 'nobody home');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(5);
+});
+
+test('changing the password signs out other devices, and a deleted account leaves only its messages', async () => {
+  const { ann, bob } = await pals();
+  const phone = new Browser();
+  assert.equal((await phone.call('POST', '/api/auth/signin', { email: bob.email, password: 'correct horse' })).status, 200);
+  const phoneLive = await live(phone);
+  assert.equal((await bob.call('PUT', '/api/me/password', { current: 'wrong', password: 'battery staple' })).status, 403);
+  assert.equal((await bob.call('PUT', '/api/me/password', { current: 'correct horse', password: 'battery staple' })).status, 200);
+  assert.equal(await phoneLive.closed(), 4401);
+  assert.equal((await phone.call('GET', '/api/me')).status, 401);
+  assert.equal((await bob.call('GET', '/api/me')).status, 200);
+
+  const id = `g-${randomUUID()}`;
+  await bob.call('POST', '/api/groups', { id, name: 'Ours', members: [ann.id] });
+  await bob.call('POST', '/api/posts', { id: randomUUID(), text: 'my post' });
+  const annLive = await live(ann);
+  assert.equal((await bob.call('POST', '/api/me/delete', { password: 'correct horse' })).status, 403);
+  assert.equal((await bob.call('POST', '/api/me/delete', { password: 'battery staple' })).status, 204);
+  const { contact } = await annLive.next('contact', (event) => event.contact.id === bob.id);
+  assert.deepEqual([contact.displayName, contact.username, contact.photoURL], ['Deleted account', '', '']);
+  await annLive.next('group', (event) => event.chat === id && event.group.members.length === 1 && event.group.members[0].admin);
+  assert.equal((await bob.call('GET', '/api/me')).status, 401);
+  assert.equal((await phone.call('POST', '/api/auth/signin', { email: bob.email, password: 'battery staple' })).status, 401);
+  assert.equal((await ann.call('GET', `/api/people?q=${bob.username}`)).status, 404);
+  assert.equal((await send(ann, bob.id, 'hello?')).status, 404);
+  assert.equal((await ann.call('GET', '/api/timeline')).data.posts.length, 0);
+  const chat = (await live(ann)).snapshot.chats.find((c: { contact: string }) => c.contact === bob.id);
+  assert.deepEqual(chat.messages.map((m: { text: string }) => m.text), ['hi', 'hello']);
+  // The address can be used again.
+  assert.equal((await phone.call('POST', '/api/auth/signup', { name: 'Bob', username: bob.username, email: bob.email, password: 'correct horse' })).status, 200);
 });

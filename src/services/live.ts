@@ -1,4 +1,4 @@
-import type { Chat, Contact, Message, MessageKind, Reply, SentFile } from '../types';
+import type { Chat, Contact, Group, Message, MessageKind, Reply, SentFile } from '../types';
 import { checkSession } from './account';
 import { api, isOffline } from './api';
 import { play } from './sounds';
@@ -7,19 +7,21 @@ import { createStore } from './store';
 const PENDING = Number.MAX_SAFE_INTEGER;
 const SIGNED_OUT = 4401;
 
-export const EMPTY_CHAT: Chat = { messages: [], hasOlder: false, theme: 'sky', muted: false, blocked: false, myRead: 0, delivered: 0, read: 0, typingAt: 0 };
+export const EMPTY_CHAT: Chat = { messages: [], hasOlder: false, theme: 'sky', muted: false, blocked: false, pinned: null, archived: false, flagged: false, group: null, myRead: 0, delivered: 0, read: 0, typingAt: 0, typingBy: '' };
 
 interface LiveState {
   connected: boolean;
-  /** People by id. */
+  /** People by id, and groups by theirs. */
   contacts: Record<string, Contact> | null;
-  /** Chats by the other person's id. A change to one leaves the others untouched, so only its own views redraw. */
+  /** Chats by the other person's id, or the group's. A change to one leaves the others untouched, so only its own views redraw. */
   chats: Record<string, Chat> | null;
   /** People found by searching, until a first message makes them contacts. */
   found: Record<string, Contact>;
+  /** The ids of messages I starred. */
+  starred: ReadonlySet<string>;
 }
 
-const EMPTY: LiveState = { connected: false, contacts: null, chats: null, found: {} };
+const EMPTY: LiveState = { connected: false, contacts: null, chats: null, found: {}, starred: new Set() };
 
 export const live = createStore(EMPTY);
 
@@ -30,26 +32,31 @@ export interface WireMessage {
   kind: MessageKind;
   text: string;
   at: string;
+  edited: boolean;
+  forwarded: boolean;
   reactions: Record<string, string>;
   file: SentFile | null;
   reply: (Omit<Reply, 'uid'> & { from: string }) | null;
 }
 type WireContact = Omit<Contact, 'lastSeen'> & { lastSeen: string | null };
-type WireChat = Omit<Chat, 'messages' | 'typingAt'> & { contact: string; myDelivered: number; messages: WireMessage[] };
+type WireChat = Omit<Chat, 'messages' | 'typingAt' | 'typingBy'> & { contact: string; myDelivered: number; messages: WireMessage[] };
 
-/** Both people in the chat that an event is about. */
-interface Between {
-  between: string[];
-}
+/** The chat that an event is about: both people in it, or a group. */
+type Between = { between: string[] } | { chat: string };
 type LiveEvent =
-  | { type: 'snapshot'; contacts: WireContact[]; chats: WireChat[] }
+  | { type: 'snapshot'; contacts: WireContact[]; chats: WireChat[]; starred: string[] }
   | ({ type: 'message'; message: WireMessage } & Between)
   | ({ type: 'seen'; by: string; delivered: number; read: number } & Between)
   | ({ type: 'reaction'; messageId: string; by: string; emoji: string | null } & Between)
   | ({ type: 'theme'; theme: Chat['theme'] } & Between)
-  | ({ type: 'settings'; muted: boolean; blocked: boolean } & Between)
+  | ({ type: 'settings' } & Pick<Chat, 'muted' | 'blocked' | 'pinned' | 'archived' | 'flagged'> & Between)
+  | ({ type: 'changed'; message: WireMessage } & Between)
+  | ({ type: 'hidden'; messageId: string } & Between)
+  | { type: 'star'; messageId: string; starred: boolean }
+  | { type: 'group'; chat: string; group: Group; people: WireContact[] }
+  | { type: 'gone'; chat: string }
   | ({ type: 'cleared'; seq: number } & Between)
-  | { type: 'typing'; from: string; typing: boolean }
+  | { type: 'typing'; from: string; typing: boolean; chat?: string }
   | { type: 'contact'; contact: WireContact }
   | ({ type: 'timeline' } & TimelineChange)
   | { type: 'pong' };
@@ -76,9 +83,10 @@ interface Unsent {
 let outbox: Unsent[] = [];
 let sending = false;
 
-const incomingListeners = new Set<(message: Message) => void>();
+type Listener = (message: Message, contactId: string) => void;
+const incomingListeners = new Set<Listener>();
 /** Calls the listener for each new message from someone else. */
-export const onIncoming = (listener: (message: Message) => void) => {
+export const onIncoming = (listener: Listener) => {
   incomingListeners.add(listener);
   return () => {
     incomingListeners.delete(listener);
@@ -98,12 +106,24 @@ const toContact = (contact: WireContact): Contact => ({
   lastSeen: contact.lastSeen ? new Date(contact.lastSeen) : null,
 });
 
+/** Groups are listed among the people, so that everything that shows a name and a picture can show them too. */
+const groupContact = (id: string, { name, photoURL }: Group): Contact => ({ id, displayName: name, photoURL, username: '', about: '', lastSeen: null });
+
+/** A message in a group has arrived, or was read, once that is true for everyone else. */
+const groupTicks = ({ members }: Group) => {
+  const others = members.filter(({ id }) => id !== me);
+  const least = (key: 'delivered' | 'read') => (others.length ? Math.min(...others.map((member) => member[key])) : 0);
+  return { delivered: least('delivered'), read: least('read') };
+};
+
 export const toMessage = (wire: WireMessage): Message => ({
   id: wire.id,
   seq: wire.seq,
   kind: wire.kind,
   text: wire.text,
   createdAt: new Date(wire.at),
+  edited: wire.edited,
+  forwarded: wire.forwarded,
   uid: wire.from,
   reactions: wire.reactions,
   reply: wire.reply && { id: wire.reply.id, uid: wire.reply.from, kind: wire.reply.kind, text: wire.reply.text, file: wire.reply.file },
@@ -143,11 +163,27 @@ export const applyReaction = (contactId: string, messageId: string, by: string, 
 
 export const applyTheme = (contactId: string, theme: Chat['theme']) => changeChat(contactId, () => ({ theme }));
 
-export const applySettings = (contactId: string, settings: Partial<Pick<Chat, 'muted' | 'blocked'>>) => changeChat(contactId, () => settings);
+export const applySettings = (contactId: string, settings: Partial<Pick<Chat, 'muted' | 'blocked' | 'pinned' | 'archived' | 'flagged'>>) => changeChat(contactId, () => settings);
 
 /** Forgets everything up to a message. Anything still being sent stays. */
 export const applyCleared = (contactId: string, seq: number) =>
   changeChat(contactId, (chat) => ({ messages: chat.messages.filter((m) => m.seq > seq), hasOlder: false }));
+
+/** A message was changed or taken back. Answers that quote it change along. */
+const applyChanged = (contactId: string, message: Message) =>
+  changeChat(contactId, (chat) => ({
+    messages: chat.messages.map((m) => {
+      if (m.id === message.id) return message;
+      return m.reply?.id === message.id ? { ...m, reply: { ...m.reply, kind: message.kind, text: message.text, file: message.file } } : m;
+    }),
+  }));
+
+export function applyStar(messageId: string, starred: boolean) {
+  const next = new Set(live.get().starred);
+  if (starred) next.add(messageId);
+  else next.delete(messageId);
+  live.set({ starred: next });
+}
 
 /** Positions waiting to be reported. A burst of messages becomes one request. */
 const unreported = new Map<string, { delivered: number; read: number }>();
@@ -160,7 +196,7 @@ export function reportSeen(contactId: string, seq: number, read: boolean) {
     delivered: Math.max(waiting.delivered, seq),
     read: read ? Math.max(waiting.read, seq) : waiting.read,
   });
-  if (read) changeChat(contactId, (chat) => ({ myRead: Math.max(chat.myRead, seq) }));
+  if (read) changeChat(contactId, (chat) => ({ myRead: Math.max(chat.myRead, seq), flagged: false }));
 }
 
 function sendReports() {
@@ -175,16 +211,17 @@ function sendReports() {
   });
 }
 
-function announce(messages: Message[]) {
-  messages.forEach((message) => incomingListeners.forEach((listener) => listener(message)));
+function announce(messages: [Message, string][]) {
+  messages.forEach(([message, contactId]) => message.kind !== 'system' && incomingListeners.forEach((listener) => listener(message, contactId)));
 }
 
-function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[] }) {
+function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; starred: string[] }) {
   snapshots++;
   retries = 0;
   const before = live.get().chats;
   const chats: Record<string, Chat> = {};
-  const fresh: Message[] = [];
+  const fresh: [Message, string][] = [];
+  const contacts = Object.fromEntries(wire.contacts.map((contact) => [contact.id, toContact(contact)]));
   const arrived: [string, number][] = [];
   wire.chats.forEach(({ contact, myDelivered, messages, ...rest }) => {
     const old = before?.[contact];
@@ -195,12 +232,15 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[] }) {
     const kept = joins ? old.messages : (old?.messages.filter((m) => m.pending) ?? []);
     chats[contact] = {
       ...rest,
+      ...(rest.group && groupTicks(rest.group)),
       typingAt: 0,
+      typingBy: '',
       messages: merge(kept, page),
       hasOlder: joins && old.messages[0].seq < page[0].seq ? old.hasOlder : rest.hasOlder,
     };
+    if (rest.group) contacts[contact] = groupContact(contact, rest.group);
     const theirs = page.filter((m) => m.uid !== me);
-    if (before) fresh.push(...theirs.filter((m) => m.seq > known && m.seq > rest.myRead));
+    if (before) fresh.push(...theirs.filter((m) => m.seq > known && m.seq > rest.myRead).map((m): [Message, string] => [m, contact]));
     const newest = newestSeq(theirs);
     if (newest > myDelivered) arrived.push([contact, newest]);
   });
@@ -210,8 +250,9 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[] }) {
   });
   live.set({
     connected: true,
-    contacts: Object.fromEntries(wire.contacts.map((contact) => [contact.id, toContact(contact)])),
+    contacts,
     chats,
+    starred: new Set(wire.starred),
   });
   arrived.forEach(([contact, seq]) => reportSeen(contact, seq, false));
   announce(fresh);
@@ -219,7 +260,7 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[] }) {
 }
 
 function handle(event: LiveEvent) {
-  const other = 'between' in event ? (event.between.find((id) => id !== me) ?? '') : '';
+  const other = 'between' in event ? (event.between.find((id) => id !== me) ?? '') : 'chat' in event ? (event.chat ?? '') : '';
   switch (event.type) {
     case 'snapshot':
       handleSnapshot(event);
@@ -231,13 +272,17 @@ function handle(event: LiveEvent) {
       changeChat(other, (chat) => ({ messages: merge(chat.messages, [message]), typingAt: mine ? chat.typingAt : 0 }));
       if (!isNew || mine) break;
       reportSeen(other, message.seq, false);
-      announce([message]);
+      announce([[message, other]]);
       break;
     }
     case 'seen':
-      changeChat(other, () =>
-        event.by === me ? { myRead: event.read } : { delivered: event.delivered, read: event.read }
-      );
+      changeChat(other, ({ group: before }) => {
+        if (event.by === me) return { myRead: event.read, flagged: false };
+        const { by, delivered, read } = event;
+        if (!before) return { delivered, read };
+        const group = { ...before, members: before.members.map((member) => (member.id === by ? { ...member, delivered, read } : member)) };
+        return { group, ...groupTicks(group) };
+      });
       break;
     case 'reaction':
       applyReaction(other, event.messageId, event.by, event.emoji);
@@ -246,8 +291,32 @@ function handle(event: LiveEvent) {
       applyTheme(other, event.theme);
       break;
     case 'settings':
-      applySettings(other, { muted: event.muted, blocked: event.blocked });
+      applySettings(other, { muted: event.muted, blocked: event.blocked, pinned: event.pinned, archived: event.archived, flagged: event.flagged });
       break;
+    case 'changed':
+      applyChanged(other, toMessage(event.message));
+      if (event.message.kind === 'deleted') applyStar(event.message.id, false);
+      break;
+    case 'hidden':
+      forget(other, event.messageId);
+      applyStar(event.messageId, false);
+      break;
+    case 'star':
+      applyStar(event.messageId, event.starred);
+      break;
+    case 'group': {
+      const { contacts } = live.get();
+      const people = Object.fromEntries(event.people.filter(({ id }) => !contacts?.[id]).map((person) => [person.id, toContact(person)]));
+      live.set({ contacts: { ...contacts, ...people, [other]: groupContact(other, event.group) } });
+      changeChat(other, () => ({ group: event.group, ...groupTicks(event.group) }));
+      break;
+    }
+    case 'gone': {
+      const chats = { ...live.get().chats };
+      delete chats[other];
+      live.set({ chats });
+      break;
+    }
     case 'cleared':
       applyCleared(other, event.seq);
       break;
@@ -256,7 +325,7 @@ function handle(event: LiveEvent) {
       break;
     case 'typing':
       // Anyone can send this, so ignore people there is no chat with.
-      if (live.get().chats?.[event.from]) changeChat(event.from, () => ({ typingAt: event.typing ? Date.now() : 0 }));
+      if (live.get().chats?.[other || event.from]) changeChat(other || event.from, () => ({ typingAt: event.typing ? Date.now() : 0, typingBy: event.from }));
       break;
     case 'contact': {
       const before = live.get().contacts?.[event.contact.id];
@@ -379,13 +448,15 @@ const forget = (to: string, id: string) => {
 };
 
 /** Shows the message at once and sends it. If the connection is down, it goes out when it returns. */
-export function queueMessage(to: string, kind: MessageKind, text: string, reply: Reply | null = null, attached?: { file: SentFile; upload: () => Promise<unknown> }) {
+export function queueMessage(to: string, kind: MessageKind, text: string, reply: Reply | null = null, attached?: { file: SentFile | null; upload?: () => Promise<unknown>; forwarded?: boolean }) {
   const message: Message = {
     id: crypto.randomUUID(),
     seq: PENDING,
     kind,
     text,
     createdAt: new Date(),
+    edited: false,
+    forwarded: !!attached?.forwarded,
     uid: me,
     reactions: {},
     reply,
@@ -399,7 +470,7 @@ export function queueMessage(to: string, kind: MessageKind, text: string, reply:
       outbox.push({ to, message, done, failed });
       sendOutbox();
     };
-    if (!attached) return send();
+    if (!attached?.upload) return send();
     // Other messages may go ahead while this one's file is on its way.
     attached.upload().then(send, (error) => {
       forget(to, message.id);
@@ -415,9 +486,9 @@ async function sendOutbox() {
   while (outbox.length) {
     const item = outbox[0];
     const { to, message } = item;
-    const { id, kind, text, reply, file } = message;
+    const { id, kind, text, reply, file, forwarded } = message;
     try {
-      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text, replyTo: reply?.id, fileId: file?.id });
+      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text, replyTo: reply?.id, fileId: file?.id, forwarded });
       if (outbox[0] !== item) continue;
       outbox.shift();
       changeChat(to, (chat) => ({ messages: merge(chat.messages, [toMessage(saved)]) }));

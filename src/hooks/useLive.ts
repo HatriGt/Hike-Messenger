@@ -3,7 +3,7 @@ import { connect, live, onIncoming } from '../services/live';
 import type { Message } from '../types';
 
 /** Connects this account and calls `handleIncoming` for each new message to it. */
-export function useConnection(uid: string, handleIncoming: (message: Message) => void) {
+export function useConnection(uid: string, handleIncoming: (message: Message, contactId: string) => void) {
   useEffect(() => onIncoming(handleIncoming), [handleIncoming]);
   useEffect(() => connect(uid), [uid]);
 }

@@ -8,11 +8,13 @@ import { chatRoutes } from './chat.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { fileRoutes } from './files.ts';
+import { groupRoutes } from './groups.ts';
 import { createGoogle, type GoogleLogin } from './google.ts';
 import { Hub } from './hub.ts';
 import { liveRoutes } from './live.ts';
 import { createMailer, type SendMail } from './mail.ts';
 import { mediaRoutes } from './media.ts';
+import { createPush, pushRoutes, type SendPush } from './push.ts';
 import { findSession } from './sessions.ts';
 import { timelineRoutes } from './timeline.ts';
 import type { UserRow } from './users.ts';
@@ -29,6 +31,7 @@ export interface Context {
   hub: Hub;
   config: Config;
   mail: SendMail | null;
+  push: Awaited<ReturnType<typeof createPush>>;
   google: GoogleLogin | null;
   cookieName: string;
   requireUser: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
@@ -52,6 +55,7 @@ const CSP = [
 
 export interface Extras {
   mail?: SendMail;
+  push?: SendPush;
   google?: GoogleLogin;
   logger?: boolean;
 }
@@ -69,6 +73,7 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
     hub: new Hub(),
     config,
     mail: extras.mail ?? createMailer(config),
+    push: await createPush(db, config, extras.push),
     google:
       extras.google ??
       (config.google && createGoogle(config.google, `${config.publicUrl}/api/auth/google/callback`)),
@@ -117,6 +122,8 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
   });
   await app.register((scope) => authRoutes(scope, context));
   await app.register((scope) => chatRoutes(scope, context));
+  await app.register((scope) => groupRoutes(scope, context));
+  await app.register((scope) => pushRoutes(scope, context));
   await app.register((scope) => timelineRoutes(scope, context));
   await app.register((scope) => mediaRoutes(scope, context));
   await app.register((scope) => fileRoutes(scope, context));

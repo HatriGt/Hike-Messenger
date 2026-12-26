@@ -31,6 +31,13 @@ export class Hub {
     for (const id of new Set(userIds)) this.clients.get(id)?.forEach((client) => deliver(client, data));
   }
 
+  /** Disconnects a user's other sessions. */
+  signOutOthers(userId: string, keep: string) {
+    this.clients.get(userId)?.forEach((client) => {
+      if (client.session !== keep) client.socket.close(SIGNED_OUT);
+    });
+  }
+
   /** Disconnects one session, or all of a user's sessions. */
   signOut(userId: string, session?: string) {
     this.clients.get(userId)?.forEach((client) => {

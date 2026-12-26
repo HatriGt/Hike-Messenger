@@ -6,10 +6,26 @@ export interface Contact {
   displayName: string;
   username: string;
   photoURL: string;
+  /** A few words about themselves. */
+  about: string;
   lastSeen: Date | null;
 }
 
-export type MessageKind = 'text' | 'sticker' | 'nudge' | 'gif' | 'photo' | 'video' | 'file' | 'location';
+/** Someone in a group, and how far they have got in it. */
+export interface Member {
+  id: string;
+  admin: boolean;
+  delivered: number;
+  read: number;
+}
+
+export interface Group {
+  name: string;
+  photoURL: string;
+  members: Member[];
+}
+
+export type MessageKind = 'text' | 'sticker' | 'nudge' | 'gif' | 'photo' | 'video' | 'file' | 'voice' | 'location' | 'system' | 'deleted';
 
 /** A photo, video or document. Its bytes are loaded when needed. */
 export interface SentFile {
@@ -35,10 +51,12 @@ export interface Message {
   /** The server's order. */
   seq: number;
   kind: MessageKind;
-  /** The words, a sticker's id, or a GIF's address and size, "latitude,longitude", or a file's caption. Empty for a nudge. */
+  /** The words, a sticker's id, or a GIF's address and size, "latitude,longitude", a file's caption, a voice's loudness, or what happened in a group. Empty for a nudge. */
   text: string;
   file: SentFile | null;
   createdAt: Date;
+  edited: boolean;
+  forwarded: boolean;
   uid: string;
   /** Emoji by person. */
   reactions: Record<string, string>;
@@ -56,15 +74,26 @@ export interface Chat {
   /** What I chose for this chat. The other person isn't told. */
   muted: boolean;
   blocked: boolean;
+  /** When it was pinned. */
+  pinned: string | null;
+  archived: boolean;
+  /** Marked as unread by hand. */
+  flagged: boolean;
+  /** Null for a chat with one person. */
+  group: Group | null;
   myRead: number;
-  /** How far the other person's messages from me have got. */
+  /** How far my messages have got. In a group, with everyone. */
   delivered: number;
   read: number;
-  /** When the other person last typed something. */
+  /** When someone last typed something, and who. */
   typingAt: number;
+  typingBy: string;
 }
 
 export type Status = 'pending' | 'sent' | 'delivered' | 'read';
+
+/** What each person can change about a chat, just for themselves. */
+export type ChatSettings = Pick<Chat, 'muted' | 'blocked' | 'archived' | 'flagged'> & { pinned: boolean };
 
 export type Author = Pick<Contact, 'id' | 'displayName' | 'photoURL'>;
 

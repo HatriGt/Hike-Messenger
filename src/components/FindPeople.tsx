@@ -1,24 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Users } from 'lucide-react';
+import { useFriends } from '../hooks/useFriends';
 import { useNow } from '../hooks/useNow';
 import { findPerson } from '../services/account';
 import { ApiError } from '../services/api';
-import { live } from '../services/live';
 import type { Contact } from '../types';
 import { formatPresence, isActive } from '../utils';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
 
 interface FindPeopleProps {
-  myId: string;
   myUsername: string;
   onClose: () => void;
   onSelect: (contact: Contact) => void;
+  onNewGroup: () => void;
 }
 
-const FindPeople: React.FC<FindPeopleProps> = ({ myId, myUsername, onClose, onSelect }) => {
+const FindPeople: React.FC<FindPeopleProps> = ({ myUsername, onClose, onSelect, onNewGroup }) => {
   const now = useNow();
-  const contacts = live.use((state) => state.contacts);
+  const friends = useFriends();
   const inputRef = useRef<HTMLInputElement>(null);
   // On a phone the keyboard would cover the list of chats.
   useEffect(() => {
@@ -29,9 +29,7 @@ const FindPeople: React.FC<FindPeopleProps> = ({ myId, myUsername, onClose, onSe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const query = search.trim();
-  const matches = Object.values(contacts ?? {})
-    .filter((c) => c.id !== myId && `${c.displayName} ${c.username}`.toLowerCase().includes(query.toLowerCase().replace(/^@/, '')))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const matches = friends.filter((c) => `${c.displayName} ${c.username}`.toLowerCase().includes(query.toLowerCase().replace(/^@/, '')));
 
   const find = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +105,14 @@ const FindPeople: React.FC<FindPeopleProps> = ({ myId, myUsername, onClose, onSe
         </p>
       )}
       <div className="-mx-2 mt-3 h-72 max-h-[45vh] overflow-y-auto">
+        {!query && (
+          <button type="button" onClick={onNewGroup} className="flex w-full items-center gap-3 rounded-xl p-2 text-left font-medium transition-colors hover:bg-soft">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-white">
+              <Users size={22} aria-hidden />
+            </span>
+            New group
+          </button>
+        )}
         {found ? (
           <ul className="pop-in">{row(found, found.username ? `@${found.username}` : 'On Hike')}</ul>
         ) : (

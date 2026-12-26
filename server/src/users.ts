@@ -14,6 +14,9 @@ export interface UserRow {
   password_hash: string | null;
   google_id: string | null;
   last_seen: Date | null;
+  about: string;
+  hide_seen: boolean;
+  hide_read: boolean;
 }
 
 /** What people you chat with may see. Emails and phone numbers stay private. */
@@ -22,41 +25,65 @@ export const toContact = (user: UserRow) => ({
   displayName: user.display_name,
   username: user.username ?? '',
   photoURL: user.photo_url,
-  lastSeen: user.last_seen,
+  about: user.about,
+  lastSeen: user.hide_seen ? null : user.last_seen,
 });
 
 /** What only the person themselves may see. */
-export const toMe = (user: UserRow) => ({ ...toContact(user), email: user.email, phone: user.phone ?? '', pickUsername: user.username_suggested });
+export const toMe = (user: UserRow) => ({
+  ...toContact(user),
+  email: user.email,
+  phone: user.phone ?? '',
+  pickUsername: user.username_suggested,
+  hideSeen: user.hide_seen,
+  hideRead: user.hide_read,
+  hasPassword: !!user.password_hash,
+});
 
 /** Everyone this person has exchanged messages with, except where one has blocked the other. */
 export async function contactIds(db: Db, userId: string) {
   const { rows } = await db.query<{ id: string }>(
-    `select them.user_id as id
-     from chat_members me
-       join chats c on c.id = me.chat_id and c.last_seq is not null
-       join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
-     where me.user_id = $1 and not me.blocked and not them.blocked`,
+    'select friend_id as id from friends where user_id = $1 and started and not blocked',
     [userId]
   );
   return rows.map((row) => row.id);
 }
 
+/** Everyone who shares a group with this person. */
+async function groupMateIds(db: Db, userId: string) {
+  const { rows } = await db.query<{ id: string }>(
+    `select distinct them.user_id as id
+     from chat_members me
+       join chats c on c.id = me.chat_id and c.name is not null
+       join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
+     where me.user_id = $1 and me.left_at is null and them.left_at is null`,
+    [userId]
+  );
+  return rows.map((row) => row.id);
+}
+
+/** What people in the same group see of someone they haven't written to. */
+export const toStranger = (user: UserRow) => ({ ...toContact(user), lastSeen: null });
+
 /** Shows a person's new details to the people they chat with. Returns what they see themselves. */
 export async function announce(db: Db, hub: Hub, user: UserRow) {
-  hub.send([user.id, ...(await contactIds(db, user.id))], { type: 'contact', contact: toContact(user) });
+  const [friends, mates] = await Promise.all([contactIds(db, user.id), groupMateIds(db, user.id)]);
+  hub.send([user.id, ...friends], { type: 'contact', contact: toContact(user) });
+  hub.send(mates.filter((id) => !friends.includes(id)), { type: 'contact', contact: toStranger(user) });
   return toMe(user);
 }
 
 export async function listContacts(db: Db, userId: string) {
-  // Someone blocked still has a name and a picture, but not when they were last here.
+  // Someone blocked, or only known from a group, has a name and a picture, but not when they were last here.
   const { rows } = await db.query<UserRow>(
-    `select u.*, case when not me.blocked and not them.blocked then u.last_seen end as last_seen
-     from chat_members me
-       join chats c on c.id = me.chat_id and c.last_seq is not null
-       join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
-       join users u on u.id = them.user_id
-     where me.user_id = $1
-     union all select u.*, u.last_seen from users u where id = $1`,
+    `select u.*, case when u.id = $1 or not f.blocked then u.last_seen end as last_seen
+     from users u left join friends f on f.user_id = $1 and f.friend_id = u.id and f.started
+     where u.id = $1 or f.friend_id is not null or u.id in (
+       select them.user_id from chat_members me
+         join chats c on c.id = me.chat_id and c.name is not null
+         join chat_members them on them.chat_id = c.id
+       where me.user_id = $1 and me.left_at is null
+     )`,
     [userId]
   );
   return rows.map(toContact);

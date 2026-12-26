@@ -3,8 +3,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fail, type Context } from './app.ts';
 import { inTransaction } from './db.ts';
 import type { GoogleProfile } from './google.ts';
+import { leaveGroup } from './groups.ts';
 import { checkPassword, hashPassword } from './passwords.ts';
-import { createSession, endSession, extendSession, hashToken, newToken, SESSION_DAYS, sessionId } from './sessions.ts';
+import { createSession, endOthers, endSession, extendSession, hashToken, newToken, SESSION_DAYS, sessionId } from './sessions.ts';
 import { announce, cleanPhone, cleanUsername, toMe, withUsername, type UserRow } from './users.ts';
 
 const GOOGLE_COOKIE = 'hike_google';
@@ -119,13 +120,20 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
     return toMe(await withUsername(db, request.user));
   });
 
-  app.patch<{ Body: { name?: string; username?: string; phone?: string } }>(
+  app.patch<{ Body: { name?: string; username?: string; phone?: string; about?: string; hideSeen?: boolean; hideRead?: boolean } }>(
     '/api/me',
     {
       schema: {
         body: {
           type: 'object',
-          properties: { name: NAME, username: { type: 'string', maxLength: 50 }, phone: { type: 'string', maxLength: 40 } },
+          properties: {
+            name: NAME,
+            username: { type: 'string', maxLength: 50 },
+            phone: { type: 'string', maxLength: 40 },
+            about: { type: 'string', maxLength: 140 },
+            hideSeen: { type: 'boolean' },
+            hideRead: { type: 'boolean' },
+          },
         },
       },
       preHandler: requireUser,
@@ -140,9 +148,10 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
       if (body.phone?.trim() && !phone) return fail(reply, 400, 'bad-phone');
       try {
         const { rows } = await db.query<UserRow>(
-          `update users set display_name = $2, username = $3, phone = $4, username_suggested = username_suggested and not $5
+          `update users set display_name = $2, username = $3, phone = $4, username_suggested = username_suggested and not $5,
+             about = $6, hide_seen = $7, hide_read = $8
            where id = $1 returning *`,
-          [user.id, name, username, phone, body.username !== undefined]
+          [user.id, name, username, phone, body.username !== undefined, body.about?.replaceAll('\0', '').trim() ?? user.about, body.hideSeen ?? user.hide_seen, body.hideRead ?? user.hide_read]
         );
         return announce(db, hub, rows[0]);
       } catch (error) {
@@ -150,6 +159,66 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
         if (!code) throw error;
         return fail(reply, 409, code);
       }
+    }
+  );
+
+  /** Asks for the password again before something that can't be undone. People who only use Google have none. */
+  async function isReally(request: FastifyRequest, password = '') {
+    const { user } = request;
+    if (!user.password_hash) return true;
+    return (await checkPassword(password, user.password_hash, config.firebaseHash)).ok;
+  }
+
+  app.put<{ Body: { current?: string; password: string } }>(
+    '/api/me/password',
+    {
+      schema: { body: { type: 'object', required: ['password'], properties: { current: { type: 'string', maxLength: 200 }, password: NEW_PASSWORD } } },
+      preHandler: requireUser,
+      config: perVisitor(10),
+    },
+    async (request, reply) => {
+      const { user, token } = request;
+      if (!(await isReally(request, request.body.current))) return fail(reply, 403, 'wrong-password');
+      const { rows } = await db.query<UserRow>('update users set password_hash = $2 where id = $1 returning *', [user.id, await hashPassword(request.body.password)]);
+      // Whoever knew the old one is out.
+      await endOthers(db, user.id, token);
+      hub.signOutOthers(user.id, sessionId(token));
+      return toMe(rows[0]);
+    }
+  );
+
+  /** Deletes the account and everything only its owner had. The people they wrote to keep their chats, with "Deleted account". */
+  app.post<{ Body: { password?: string } }>(
+    '/api/me/delete',
+    {
+      schema: { body: { type: 'object', properties: { password: { type: 'string', maxLength: 200 } } } },
+      preHandler: requireUser,
+      config: perVisitor(10),
+    },
+    async (request, reply) => {
+      const me = request.user.id;
+      if (!(await isReally(request, request.body.password))) return fail(reply, 403, 'wrong-password');
+      const { rows: groups } = await db.query<{ id: string }>(
+        'select c.id from chats c join chat_members m on m.chat_id = c.id where c.name is not null and m.user_id = $1 and m.left_at is null',
+        [me]
+      );
+      for (const { id } of groups) await leaveGroup(db, hub, id, me, me);
+      const user = await inTransaction(db, async (client) => {
+        for (const [table, column] of [
+          ['posts', 'author_id'], ['comments', 'author_id'], ['likes', 'user_id'], ['story_views', 'user_id'], ['user_photos', 'user_id'],
+          ['stars', 'user_id'], ['hidden_messages', 'user_id'], ['password_resets', 'user_id'], ['sessions', 'user_id'],
+        ]) await client.query(`delete from ${table} where ${column} = $1`, [me]);
+        const { rows } = await client.query<UserRow>(
+          `update users set email = $2, email_verified = false, display_name = 'Deleted account', username = null, username_suggested = false, phone = null,
+             photo_url = '', about = '', password_hash = null, google_id = null, last_seen = null, deleted_at = now()
+           where id = $1 returning *`,
+          [me, `deleted-${randomUUID()}@hike.invalid`]
+        );
+        return rows[0];
+      });
+      await announce(db, hub, user);
+      hub.signOut(me);
+      return reply.clearCookie(cookieName, cookie).code(204).send();
     }
   );
 

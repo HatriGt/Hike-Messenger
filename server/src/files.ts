@@ -6,7 +6,7 @@ import { fail, type Context } from './app.ts';
 import type { Db } from './db.ts';
 import { FOREVER, readJpeg } from './media.ts';
 
-export const FILE_KINDS = ['photo', 'video', 'file'] as const;
+export const FILE_KINDS = ['photo', 'video', 'file', 'voice'] as const;
 type FileKind = (typeof FILE_KINDS)[number];
 
 const MB = 1024 * 1024;
@@ -19,9 +19,11 @@ const PIECE = MB;
 
 /** Only these may play inside the app. Everything else is a download. */
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
+const VOICE_TYPES = ['audio/mp4', 'audio/webm', 'audio/ogg'];
 const startsRight: Record<FileKind, (start: Buffer) => boolean> = {
   photo: (start) => start.toString('hex', 0, 3) === 'ffd8ff',
   video: (start) => start.toString('latin1', 4, 8) === 'ftyp' || start.toString('hex', 0, 4) === '1a45dfa3',
+  voice: (start) => start.toString('latin1', 4, 8) === 'ftyp' || start.toString('hex', 0, 4) === '1a45dfa3' || start.toString('latin1', 0, 4) === 'OggS',
   file: () => true,
 };
 
@@ -34,6 +36,12 @@ interface FileRow {
   size: number;
   received: number;
 }
+
+/** File f is only for person $2 if they sent it, or if it was sent to them. */
+export const CAN_OPEN = `f.received = f.size and (f.owner_id = $2 or exists (
+  select 1 from messages m join chat_members c on c.chat_id = m.chat_id and c.left_at is null and m.seq > c.cleared_seq
+  where m.file_id = f.id and c.user_id = $2
+))`;
 
 const UUID = { type: 'string', pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' };
 const params = { type: 'object', properties: { id: UUID } };
@@ -93,7 +101,8 @@ export async function fileRoutes(app: FastifyInstance, { db, config, requireUser
       if (size > MAX_FILE) return fail(reply, 400, 'file-too-big');
       const preview = request.body.preview ? readJpeg(request.body.preview, MAX_PREVIEW) : null;
       const type = kind === 'photo' ? 'image/jpeg' : request.body.type;
-      if (kind !== 'file' && (!preview || !width || !height)) return fail(reply, 400, 'invalid');
+      if ((kind === 'photo' || kind === 'video') && (!preview || !width || !height)) return fail(reply, 400, 'invalid');
+      if (kind === 'voice' && (!VOICE_TYPES.includes(type) || !seconds)) return fail(reply, 400, 'invalid');
       if (kind === 'video' && !VIDEO_TYPES.includes(type)) return fail(reply, 400, 'invalid');
       const { rows: used } = await db.query<{ total: string }>('select coalesce(sum(size), 0) as total from files where owner_id = $1 and id <> $2', [me, id]);
       if (Number(used[0].total) + size > MAX_EACH) return fail(reply, 400, 'files-full');
@@ -140,12 +149,9 @@ export async function fileRoutes(app: FastifyInstance, { db, config, requireUser
     }
   );
 
-  /** Only for the person who sent it, and whoever it was sent to. */
   const findFile = async (id: string, me: string) => {
     const { rows } = await db.query<FileRow & { preview: Buffer | null }>(
-      `select f.* from files f where f.id = $1 and f.received = f.size and (f.owner_id = $2 or exists (
-         select 1 from messages m join chat_members c on c.chat_id = m.chat_id where m.file_id = f.id and c.user_id = $2
-       ))`,
+      `select f.* from files f where f.id = $1 and ${CAN_OPEN}`,
       [id, me]
     );
     return rows[0];

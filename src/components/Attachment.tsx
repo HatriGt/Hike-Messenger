@@ -8,7 +8,7 @@ import MapView from './MapView';
 import PhotoViewer from './PhotoViewer';
 
 /** Fills up while a file goes out. Tapping it stops that. */
-const Sending: React.FC<{ id: string; part: number }> = ({ id, part }) => (
+export const Sending: React.FC<{ id: string; part: number }> = ({ id, part }) => (
   <button type="button" onClick={() => cancelUpload(id)} aria-label={`Stop sending, ${Math.round(part * 100)}% done`} className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/55 text-white">
     <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
       <circle cx="22" cy="22" r="18.5" opacity=".28" />

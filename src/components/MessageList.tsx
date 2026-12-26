@@ -2,12 +2,12 @@ import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef
 import { ArrowDown } from 'lucide-react';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
-import { statusOf } from '../services/chat';
+import { contactIn, statusOf, whatHappened } from '../services/chat';
 import { onPhone } from '../motion';
 import { live, loadOlder } from '../services/live';
 import type { Chat, Contact, Message } from '../types';
 import { formatDay, isSameDay, motionOk } from '../utils';
-import MessageBubble from './MessageBubble';
+import MessageBubble, { type Place } from './MessageBubble';
 import Sticker from './Sticker';
 
 /** The longest pause, in milliseconds, between the two taps of a nudge. */
@@ -23,6 +23,12 @@ interface MessageListProps {
   /** The messages a search found, or null when not searching. */
   results: Message[] | null;
   term: string;
+  /** The message whose menu is open. */
+  menuFor: string | null;
+  /** The ids of the messages picked so far, or null when not picking. */
+  selected: ReadonlySet<string> | null;
+  onMenu: (messageId: string, at: Place) => void;
+  onSelect: (messageId: string) => void;
   /** A message to scroll to. */
   goTo: { id: string } | null;
   onNudge: () => void;
@@ -32,9 +38,12 @@ interface MessageListProps {
   onError: (message: string) => void;
 }
 
-const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, goTo, onNudge, onWave, onReact, onReply, onError }) => {
+const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, goTo, menuFor, selected, onMenu, onSelect, onNudge, onWave, onReact, onReply, onError }) => {
   const { messages, hasOlder } = chat;
   const now = useNow();
+  const contacts = live.use((state) => state.contacts);
+  const starred = live.use((state) => state.starred);
+  const writable = online && !chat.blocked;
   const typing = useIsTyping(chat.typingAt);
   const [atBottom, setAtBottom] = useState(true);
   const [missed, setMissed] = useState(false);
@@ -43,7 +52,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
   /** Messages already here when the chat opened. Only later ones animate in. */
   const [opened] = useState(() => messages.reduce((newest, m) => (m.pending ? newest : Math.max(newest, m.seq)), 0));
   const lastTap = useRef(0);
-  const [all, setAll] = useState(() => !onPhone() || !motionOk());
+  const [all, setAll] = useState(() => !!goTo || !onPhone() || !motionOk());
   useEffect(() => {
     if (all) return;
     const timer = setTimeout(() => startTransition(() => setAll(true)), 480);
@@ -182,7 +191,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
 
   // Every second tap in a row sends a nudge.
   const handleTap = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button, a') || selectsText(e)) return;
+    if (selected || (e.target as HTMLElement).closest('button, a, [role=slider]') || selectsText(e)) return;
     if (e.timeStamp - lastTap.current < DOUBLE_TAP) {
       lastTap.current = 0;
       onNudge();
@@ -223,8 +232,8 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
               <div className="on-scene flex max-w-xs flex-col items-center gap-3 rounded-3xl px-6 pb-6 pt-3 text-center">
                 <Sticker id="hi" play className="h-36 w-36" />
                 <p className="font-semibold">Say hi to {contact.displayName}</p>
-                <p className="text-sm text-muted">Double-tap anywhere here to nudge them.</p>
-                <button type="button" className="primary-button mt-1" onClick={onWave} disabled={!online}>
+                <p className="text-sm text-muted">{chat.group ? 'Double-tap anywhere here to nudge everyone.' : 'Double-tap anywhere here to nudge them.'}</p>
+                <button type="button" className="primary-button mt-1" onClick={onWave} disabled={!writable}>
                   Send a wave
                 </button>
               </div>
@@ -244,21 +253,33 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
                     </span>
                   </p>
                 )}
+                {message.kind === 'system' ? (
+                  <p data-id={message.id} className="message my-2.5 px-6 text-center">
+                    <span className="on-scene inline-block rounded-2xl px-3 py-1 text-[0.8125rem] leading-[1.125rem] text-muted [overflow-wrap:anywhere]">{whatHappened(message.text, message.uid)}</span>
+                  </p>
+                ) : (
                 <MessageBubble
-                  canReact={online && !results}
+                  canOpen={online && !results}
+                  canAnswer={writable && !results}
+                  author={chat.group && !mine ? contactIn({ contacts, found: {} }, message.uid) : null}
+                  starred={starred.has(message.id)}
+                  open={menuFor === message.id}
+                  selected={selected && selected.has(message.id)}
+                  onMenu={onMenu}
+                  onSelect={onSelect}
                   message={message}
                   mine={mine}
                   status={mine ? statusOf(message, chat) : undefined}
-                  grouped={!newDay && previous?.uid === message.uid}
-                  tail={next?.uid !== message.uid || !isSameDay(next.createdAt, message.createdAt)}
+                  grouped={!newDay && previous?.uid === message.uid && previous.kind !== 'system'}
+                  tail={next?.uid !== message.uid || next.kind === 'system' || !isSameDay(next.createdAt, message.createdAt)}
                   fresh={message.seq > opened}
                   myUid={myUid}
                   highlight={term}
-                  name={contact.displayName}
                   onReact={onReact}
                   onReply={onReply}
                   onJump={jumpTo}
                 />
+                )}
               </React.Fragment>
             );
           })}
