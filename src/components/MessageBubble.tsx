@@ -34,6 +34,8 @@ interface MessageBubbleProps {
   grouped: boolean;
   /** Last of a run from the same person. */
   tail: boolean;
+  /** Shows when it was sent. Otherwise a message just after it does. */
+  timed: boolean;
   /** Arrived while the chat was open, so it animates in. */
   fresh: boolean;
   myUid: string;
@@ -92,7 +94,7 @@ const GifImage: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, grouped, tail, fresh, myUid, highlight, canOpen, canAnswer, author, starred, open, selected, onMenu, onSelect, onReact, onReply, onJump }) => {
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, grouped, tail, timed, fresh, myUid, highlight, canOpen, canAnswer, author, starred, open, selected, onMenu, onSelect, onReact, onReply, onJump }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -242,7 +244,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     </span>
   );
 
-  const meta = (
+  const meta = !timed && !starred && !message.edited ? null : (
     <span
       className={`inline-flex shrink-0 items-center gap-1 text-[0.785rem] tabular-nums ${
         bare ? 'on-scene rounded-full px-2 py-px text-muted' : mine || timeInside ? 'text-white' : 'text-muted'
@@ -250,8 +252,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     >
       {starred && <Star size={12} fill="currentColor" aria-label="Starred" />}
       {message.edited && <span>Edited</span>}
-      {formatTime(message.createdAt)}
-      {mine && status && <MessageStatus status={status} />}
+      {timed && formatTime(message.createdAt)}
+      {timed && mine && status && <MessageStatus status={status} />}
     </span>
   );
 
@@ -321,7 +323,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             ) : (
               file && (
                 <Picture file={file} video={kind === 'video'}>
-                  {timeInside && meta}
+                  {timeInside ? meta : null}
                 </Picture>
               )
             )}
@@ -341,7 +343,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             {bare ? (
               meta
             ) : (
-              !timeInside && (
+              !timeInside && (meta || kind === 'location') && (
                 <span className={kind === 'text' ? 'float-right ml-3 mt-1.5' : `flex items-center justify-end ${framed ? 'gap-2 px-2.5 pb-1 pt-1' : ''}`}>
                   {kind === 'location' && <span className="mr-auto text-[0.9rem] font-medium">{mine ? 'My location' : 'Their location'}</span>}
                   {meta}

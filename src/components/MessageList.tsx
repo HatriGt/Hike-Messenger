@@ -1,4 +1,4 @@
-import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
@@ -14,6 +14,30 @@ import Sticker from './Sticker';
 const DOUBLE_TAP = 500;
 /** About a phone's screenful. The rest is drawn once the chat has slid in, so that opening it stays smooth. */
 const FIRST = 14;
+
+/** Messages one person sends within this many milliseconds share one time, under the last of them. */
+const SAME_MOMENT = 60_000;
+
+/** The ids of the messages that leave their time to a later one. */
+function withoutTime(messages: Message[]) {
+  const ids = new Set<string>();
+  let first: Message | undefined;
+  let before: Message | undefined;
+  for (const message of messages) {
+    const together =
+      first &&
+      before &&
+      message.kind !== 'system' &&
+      before.kind !== 'system' &&
+      message.uid === first.uid &&
+      isSameDay(first.createdAt, message.createdAt) &&
+      message.createdAt.getTime() - first.createdAt.getTime() < SAME_MOMENT;
+    if (together && before) ids.add(before.id);
+    else first = message;
+    before = message;
+  }
+  return ids;
+}
 
 interface MessageListProps {
   myUid: string;
@@ -60,6 +84,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
   }, [all]);
   const visible = results ?? (all ? messages : messages.slice(-FIRST));
   const last = messages[messages.length - 1];
+  const timeless = useMemo(() => withoutTime(messages), [messages]);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const area = areaRef.current;
@@ -272,6 +297,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
                   status={mine ? statusOf(message, chat) : undefined}
                   grouped={!newDay && previous?.uid === message.uid && previous.kind !== 'system'}
                   tail={next?.uid !== message.uid || next.kind === 'system' || !isSameDay(next.createdAt, message.createdAt)}
+                  timed={!!results || !timeless.has(message.id)}
                   fresh={message.seq > opened}
                   myUid={myUid}
                   highlight={term}
