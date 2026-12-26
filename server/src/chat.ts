@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { fail, type Context } from './app.ts';
 import { inTransaction } from './db.ts';
+import { GIF_ADDRESS } from './media.ts';
 import { chatIdFor, KINDS, listOlder, markSeen, openChat, saveMessage, searchChat, type Kind } from './messages.ts';
 import { findUser, toContact, type UserRow } from './users.ts';
 
@@ -68,7 +69,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       const { id, to, kind } = request.body;
       // Postgres can't store this character.
       const text = kind === 'nudge' ? '' : request.body.text.replaceAll('\0', '');
-      const fine = { text: /\S/, sticker: /^[a-z0-9-]{1,40}$/, nudge: /^$/ }[kind].test(text);
+      const fine = { text: /\S/, sticker: /^[a-z0-9-]{1,40}$/, nudge: /^$/, gif: GIF_ADDRESS }[kind].test(text);
       if (to === me || !fine) return fail(reply, 400, 'invalid');
       const { rows } = await db.query<UserRow>('select * from users where id = $1', [to]);
       if (!rows[0]) return fail(reply, 404, 'no-such-user');

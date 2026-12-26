@@ -1,10 +1,11 @@
 import React, { memo, useRef, useState } from 'react';
-import { Eye, Image as ImageIcon, Plus, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, PenLine, Plus, X } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
 import type { User } from '../services/account';
-import { loadOlderPosts, photoData, photoOf, publish, readPhoto, timeline } from '../services/timeline';
-import { STORY_STYLES, storyTextSize } from '../stories';
-import type { Post } from '../types';
+import { loadOlderPosts, photoData, publish, readPhoto, timeline } from '../services/timeline';
+import type { StickerId } from '../stickers';
+import { STORY_STYLES } from '../stories';
+import type { Post, StoryStyle } from '../types';
 import { formatListTime } from '../utils';
 import Avatar from './Avatar';
 import PhotoInput from './PhotoInput';
@@ -13,50 +14,105 @@ import Sticker from './Sticker';
 import StoryComposer from './StoryComposer';
 import StoryViewer from './StoryViewer';
 
-const CARD = 'relative h-44 w-[7.25rem] shrink-0 snap-start overflow-hidden rounded-2xl text-left transition duration-200 ease-out-expo active:scale-95';
-
-/** A look at someone's newest story. */
-const StoryCard: React.FC<{ stories: Post[]; mine: boolean; onOpen: () => void }> = ({ stories, mine, onOpen }) => {
-  const now = useNow();
-  const story = stories.find((s) => !s.seen) ?? stories[stories.length - 1];
-  const fresh = !mine && stories.some((s) => !s.seen);
-  const { author } = story;
-  const views = Math.max(...stories.map((s) => s.views));
+/** One arc for each story: bright while it's new, grey once seen. */
+const Ring: React.FC<{ stories: Post[] }> = ({ stories }) => {
+  const count = stories.length;
+  const gap = count > 1 ? Math.min(3.5, 40 / count) : 0;
   return (
-    <button type="button" onClick={onOpen} className={`${CARD} text-white shadow-card`} style={{ background: STORY_STYLES[story.style || 'night'].background }}>
-      {story.photo ? (
-        <img src={photoOf(story)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <span className="absolute inset-x-2.5 bottom-12 top-12 flex items-center justify-center overflow-hidden text-center font-bold leading-tight [overflow-wrap:anywhere]" style={{ fontSize: storyTextSize(story.text, 0.36) }}>
-          <span className="line-clamp-4">{story.text}</span>
-        </span>
-      )}
-      <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent via-40% to-black/75" />
-      <span className={`absolute left-2 top-2 rounded-full border-[2.5px] p-0.5 ${fresh ? 'border-[#3fd0ff] bg-black/30' : 'border-white/50'}`}>
-        <Avatar name={author.displayName} photoURL={author.photoURL} className="block h-8 w-8 text-xs" />
+    <svg viewBox="0 0 80 80" aria-hidden className="absolute inset-0 h-full w-full -rotate-90">
+      {stories.map((story, i) => (
+        <circle
+          key={story.id}
+          cx="40"
+          cy="40"
+          r="38"
+          fill="none"
+          pathLength="100"
+          stroke={story.seen ? 'var(--ring-seen)' : 'url(#story-ring)'}
+          strokeWidth={story.seen ? 2 : 3.5}
+          strokeLinecap={count > 1 ? 'round' : 'butt'}
+          strokeDasharray={count > 1 ? `${100 / count - gap} ${100 - 100 / count + gap}` : undefined}
+          strokeDashoffset={-(i * 100) / count - gap / 2}
+        />
+      ))}
+    </svg>
+  );
+};
+
+const CIRCLE = 'relative flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full transition duration-200 ease-out-expo group-active:scale-90';
+const ITEM = 'group w-[4.75rem] text-center text-[0.8125rem] outline-offset-4';
+
+const StoryCircle: React.FC<{ stories: Post[]; onOpen: () => void }> = ({ stories, onOpen }) => {
+  const now = useNow();
+  const { author, at } = stories[stories.length - 1];
+  const fresh = stories.some((story) => !story.seen);
+  return (
+    <button type="button" onClick={onOpen} aria-label={`${author.displayName}’s story, ${fresh ? 'new' : 'seen'}, ${formatListTime(at, now)}`} className={ITEM}>
+      <span className={CIRCLE}>
+        <Ring stories={stories} />
+        <Avatar name={author.displayName} photoURL={author.photoURL} className="block h-16 w-16 text-xl" />
       </span>
-      <span className="absolute inset-x-2.5 bottom-2">
-        <span className="block truncate text-sm font-semibold leading-tight">{mine ? 'Your story' : author.displayName}</span>
-        <span className="flex items-center gap-1 text-xs">
-          {mine && views > 0 ? (
-            <>
-              <Eye size={13} /> {views}
-            </>
-          ) : (
-            formatListTime(story.at, now)
-          )}
-        </span>
-      </span>
+      <span className={`mt-1.5 block truncate ${fresh ? 'font-semibold' : 'text-muted'}`}>{author.displayName.split(' ')[0]}</span>
     </button>
   );
 };
 
-const PostForm: React.FC<{ me: User }> = ({ me }) => {
+/** Opens my stories, or starts the first one. The plus always adds another. */
+const MyStory: React.FC<{ me: User; stories?: Post[]; onOpen: () => void; onAdd: () => void }> = ({ me, stories, onOpen, onAdd }) => (
+  <div className="relative">
+    <button type="button" onClick={stories ? onOpen : onAdd} aria-label={stories ? 'Open your story' : 'Add to your story'} className={ITEM}>
+      <span className={CIRCLE}>
+        {stories && <Ring stories={stories.map((story) => ({ ...story, seen: false }))} />}
+        <Avatar name={me.displayName} photoURL={me.photoURL} className={`block text-xl ${stories ? 'h-16 w-16' : 'h-[4.5rem] w-[4.5rem]'}`} />
+      </span>
+      <span className="mt-1.5 block truncate font-medium">Your story</span>
+    </button>
+    <button type="button" onClick={onAdd} tabIndex={stories ? 0 : -1} aria-label="Add another story" aria-hidden={!stories} className="absolute right-[-0.625rem] top-[2.625rem] flex h-11 w-11 items-center justify-center transition duration-200 ease-out-expo active:scale-90">
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-white ring-[3px] ring-surface">
+        <Plus size={17} strokeWidth={3} />
+      </span>
+    </button>
+  </div>
+);
+
+const SCENES: { sticker: StickerId; sky: StoryStyle; place: string; delay: string }[] = [
+  { sticker: 'chai', sky: 'sunset', place: 'left-[4%] top-11 -rotate-[10deg]', delay: '-1.5s' },
+  { sticker: 'six', sky: 'mint', place: 'right-[4%] top-11 rotate-[10deg]', delay: '-3s' },
+  { sticker: 'party', sky: 'candy', place: 'left-1/2 top-6 -ml-[3.875rem] z-[1] scale-110', delay: '0s' },
+];
+
+/** What a new person sees: a taste of what their friends will share. */
+const FirstPost: React.FC<{ onStory: () => void; onWrite: () => void }> = ({ onStory, onWrite }) => (
+  <section aria-label="Nothing posted yet" className="brand-sky relative m-4 overflow-hidden rounded-3xl pb-6 text-center shadow-card">
+    <div aria-hidden className="relative mx-auto h-60 max-w-sm">
+      {SCENES.map(({ sticker, sky, place, delay }) => (
+        <div key={sticker} className={`absolute ${place}`}>
+          <div className="snap-shot w-[7.75rem] rounded-xl bg-white p-1.5 pb-4 shadow-lift" style={{ animationDelay: delay }}>
+            <div className="flex aspect-square items-center justify-center rounded-lg" style={{ background: STORY_STYLES[sky].background }}>
+              <Sticker id={sticker} bare play className="h-24 w-24" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+    <h2 className="text-balance px-6 text-[1.625rem] font-bold leading-tight tracking-tight">Be the first to share something</h2>
+    <p className="mx-auto mt-2 max-w-[19rem] text-balance px-2">Chai breaks, match days, random thoughts. Your friends see them here.</p>
+    <div className="mt-5 flex flex-wrap justify-center gap-2.5 px-4">
+      <button type="button" onClick={onStory} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-5 font-semibold text-[#0b63c9] transition duration-200 ease-out-expo active:scale-95">
+        <Camera size={19} /> Add a story
+      </button>
+      <button type="button" onClick={onWrite} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#06336b]/40 px-5 font-semibold text-white transition duration-200 ease-out-expo active:scale-95">
+        <PenLine size={18} /> Write a post
+      </button>
+    </div>
+  </section>
+);
+
+const PostForm: React.FC<{ me: User; textRef: React.RefObject<HTMLTextAreaElement> }> = ({ me, textRef }) => {
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const textRef = useRef<HTMLTextAreaElement>(null);
 
   const pickPhoto = (file: File) =>
     readPhoto(file).then(
@@ -136,6 +192,7 @@ const PostForm: React.FC<{ me: User }> = ({ me }) => {
 
 const Timeline: React.FC<{ me: User }> = ({ me }) => {
   const { posts, stories, hasOlder } = timeline.use((state) => state);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   /** The stories as they were when the viewer opened, so that they don't move around under it. */
@@ -151,29 +208,28 @@ const Timeline: React.FC<{ me: User }> = ({ me }) => {
   return (
     <div className="pb-6">
       <section aria-label="Stories" className="pt-4">
-        <div className="flex items-baseline justify-between px-4">
-          <h2 className="text-lg font-semibold">Stories</h2>
-          <p className="text-sm text-muted">Gone in 24 hours</p>
-        </div>
-        <div className="no-scrollbar flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-5 pt-3">
-          <button type="button" onClick={() => setAdding(true)} className={`${CARD} brand-sky flex flex-col justify-end p-3 shadow-card`}>
-            <Sticker id="hi" bare className="absolute left-1/2 top-1 h-24 w-24 -translate-x-1/2" />
-            <span className="mb-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#0b63c9]">
-              <Plus size={22} strokeWidth={2.75} />
-            </span>
-            <span className="font-semibold leading-tight">Add to your story</span>
-          </button>
-          {mine && <StoryCard stories={mine} mine onOpen={() => setWatching({ people: [mine], start: 0 })} />}
+        <h2 className="px-4 text-lg font-semibold">Stories</h2>
+        {/* Shared by every ring below. */}
+        <svg aria-hidden className="absolute h-0 w-0">
+          <linearGradient id="story-ring" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#00c6ff" />
+            <stop offset=".55" stopColor="#1a73e8" />
+            <stop offset="1" stopColor="#a23df0" />
+          </linearGradient>
+        </svg>
+        <ul className="no-scrollbar flex gap-3.5 overflow-x-auto px-4 pb-4 pt-3">
+          <li className="shrink-0">
+            <MyStory me={me} stories={mine} onAdd={() => setAdding(true)} onOpen={() => mine && setWatching({ people: [mine], start: 0 })} />
+          </li>
           {friends.map((list, i) => (
-            <StoryCard key={list[0].author.id} stories={list} mine={false} onOpen={() => setWatching({ people: friends, start: i })} />
+            <li key={list[0].author.id} className="shrink-0">
+              <StoryCircle stories={list} onOpen={() => setWatching({ people: friends, start: i })} />
+            </li>
           ))}
-          {!friends.length && posts && (
-            <p className="flex w-44 shrink-0 items-center px-3 text-sm text-muted">When friends share a story, it shows up here for a day.</p>
-          )}
-        </div>
+        </ul>
       </section>
 
-      <PostForm me={me} />
+      <PostForm me={me} textRef={textRef} />
 
       {!posts ? (
         <div className="animate-pulse space-y-4 p-5" role="status" aria-label="Loading posts">
@@ -201,11 +257,7 @@ const Timeline: React.FC<{ me: User }> = ({ me }) => {
           )}
         </>
       ) : (
-        <div className="flex flex-col items-center gap-2 px-8 py-8 text-center">
-          <Sticker id="chill" play className="h-36 w-36" />
-          <h2 className="font-semibold">Nothing here yet</h2>
-          <p className="text-muted">Post a photo or a thought. Friends you’ve chatted with will see it.</p>
-        </div>
+        <FirstPost onStory={() => setAdding(true)} onWrite={() => textRef.current?.focus()} />
       )}
 
       {adding && <StoryComposer onClose={() => setAdding(false)} />}

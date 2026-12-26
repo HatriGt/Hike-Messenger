@@ -127,18 +127,20 @@ export const loadActivity = async () =>
 
 export const photoOf = (post: Post) => `/api/posts/${post.id}/photo`;
 
-/** Shrinks a photo to a sensible size. Drawing it again also drops hidden details such as the location. */
-export async function readPhoto(file: File) {
+/** Shrinks a photo to a sensible size, and can cut out its middle square. Drawing it again also drops hidden details such as the location. */
+export async function readPhoto(file: File, most = 1440, square = false) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height));
+  const side = Math.min(bitmap.width, bitmap.height);
+  const [width, height] = square ? [side, side] : [bitmap.width, bitmap.height];
+  const scale = Math.min(1, most / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext('2d');
   if (!context) throw new Error('No canvas');
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return canvas.toDataURL('image/jpeg', 0.82);
 }

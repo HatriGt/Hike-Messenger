@@ -16,6 +16,7 @@
   --line: #e8ecf1;
   --link: #1668d6;
   --danger: #b42318;
+  --ring-seen: #c3cad4;
   --lift: 0 18px 50px -12px rgb(40 140 220 / 0.35);
   --card: 0 3px 12px rgb(30 60 100 / 0.13);
 }
@@ -32,6 +33,7 @@
   --line: #2b323e;
   --link: #74b4ff;
   --danger: #ff9b90;
+  --ring-seen: #4a5362;
   --lift: 0 18px 50px -12px rgb(0 0 0 / 0.6);
   --card: 0 2px 8px rgb(0 0 0 / 0.4);
 }
@@ -511,6 +513,16 @@ button:active > .nudge-icon {
   --epr-text-color: var(--muted);
   border: 0;
   font-family: inherit;
+}
+
+/* The snapshots on an empty timeline drift a little, each in its own time. */
+@keyframes drift {
+  50% {
+    transform: translateY(-8px) rotate(1.5deg);
+  }
+}
+.snap-shot {
+  animation: drift 5s ease-in-out infinite;
 }
 
 @keyframes typing-dot {

@@ -9,6 +9,7 @@ export const isOnlyEmojis = (text: string) =>
 
 export const previewText = ({ kind, text, uid }: Message, myUid: string) => {
   if (kind === 'nudge') return uid === myUid ? 'You sent a nudge' : 'Nudged you';
+  if (kind === 'gif') return 'GIF';
   return kind === 'sticker' ? `${labelOf(text)} (sticker)` : text;
 };
 

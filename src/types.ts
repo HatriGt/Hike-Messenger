@@ -9,14 +9,14 @@ export interface Contact {
   lastSeen: Date | null;
 }
 
-export type MessageKind = 'text' | 'sticker' | 'nudge';
+export type MessageKind = 'text' | 'sticker' | 'nudge' | 'gif';
 
 export interface Message {
   id: string;
   /** The server's order. */
   seq: number;
   kind: MessageKind;
-  /** The words, or a sticker's id. Empty for a nudge. */
+  /** The words, a sticker's id, or a GIF's address and size. Empty for a nudge. */
   text: string;
   createdAt: Date;
   uid: string;

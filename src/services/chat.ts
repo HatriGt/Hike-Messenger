@@ -9,6 +9,7 @@ const chatWith = (contactId: string) => live.get().chats?.[contactId] ?? EMPTY_C
 
 export const sendText = (contactId: string, text: string) => queueMessage(contactId, 'text', text);
 export const sendSticker = (contactId: string, sticker: string) => queueMessage(contactId, 'sticker', sticker);
+export const sendGif = (contactId: string, text: string) => queueMessage(contactId, 'gif', text);
 export const sendNudge = (contactId: string) => queueMessage(contactId, 'nudge', '');
 
 export const setTyping = (contactId: string, typing: boolean) => tellTyping(contactId, typing);

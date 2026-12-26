@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { inTransaction, type Db } from './db.ts';
 
-export const KINDS = ['text', 'sticker', 'nudge'] as const;
+export const KINDS = ['text', 'sticker', 'nudge', 'gif'] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** How many of a chat's messages come with the first snapshot, and with each older page. */

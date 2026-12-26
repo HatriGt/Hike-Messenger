@@ -2,6 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Copy, SmilePlus } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { isSticker } from '../stickers';
+import { isMovingEmoji, readGif } from '../services/gifs';
 import type { Message, Status } from '../types';
 import { formatTime, isOnlyEmojis } from '../utils';
 import MessageStatus from './MessageStatus';
@@ -40,6 +41,28 @@ const withHighlight = (text: string, term: string) => {
       <mark className="rounded bg-yellow-300 text-black">{text.slice(at, at + term.length)}</mark>
       {text.slice(at + term.length)}
     </>
+  );
+};
+
+/** Takes up its final space from the start, so the chat doesn't jump when it loads. */
+const GifImage: React.FC<{ text: string }> = ({ text }) => {
+  const [failed, setFailed] = useState(false);
+  const gif = readGif(text);
+  if (!gif || failed) return <span className="on-scene mb-1 rounded-2xl px-4 py-3 text-sm">This GIF isn’t available any more.</span>;
+  const emoji = isMovingEmoji(text);
+  // At most 15rem wide and 17rem tall.
+  const ratio = Math.min(3, Math.max(0.4, gif.width / gif.height));
+  return (
+    <img
+      src={gif.src}
+      alt={emoji ? 'Moving emoji' : 'GIF'}
+      decoding="async"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={`mb-1 max-w-full ${emoji ? '' : 'rounded-2xl bg-soft object-cover shadow-sm'}`}
+      style={{ width: emoji ? '7.5rem' : `${Math.min(15, 17 * ratio)}rem`, aspectRatio: ratio }}
+    />
   );
 };
 
@@ -136,6 +159,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
         >
           {kind === 'nudge' ? (
             <Nudge mine={mine} play={fresh} />
+          ) : kind === 'gif' ? (
+            <GifImage text={text} />
           ) : kind === 'sticker' ? (
             isSticker(text) ? (
               <Sticker id={text} play={fresh} className="h-36 w-36" />

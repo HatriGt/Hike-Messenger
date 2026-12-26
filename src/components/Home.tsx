@@ -16,6 +16,8 @@ type Tab = 'timeline' | 'chats' | 'stickers';
 
 interface HomeProps {
   me: User;
+  /** Out of sight behind the profile, but still where it was. */
+  hidden: boolean;
   selectedId: string | null;
   hasUnread: boolean;
   onSelect: (id: string) => void;
@@ -29,7 +31,7 @@ const TABS = [
   { id: 'stickers', label: 'Stickers', Icon: StickersIcon },
 ] as const;
 
-const Home: React.FC<HomeProps> = ({ me, selectedId, hasUnread, onSelect, onNewChat, onOpenProfile }) => {
+const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect, onNewChat, onOpenProfile }) => {
   const [tab, setTab] = useState<Tab>('chats');
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState('');
@@ -112,7 +114,7 @@ const Home: React.FC<HomeProps> = ({ me, selectedId, hasUnread, onSelect, onNewC
   const marked = { timeline: news, chats: hasUnread, stickers: false };
 
   return (
-    <section aria-label="Hike" className="list-enter brand-sky relative flex h-full w-full shrink-0 flex-col md:w-[26rem]">
+    <section aria-label="Hike" className={`list-enter brand-sky relative h-full w-full shrink-0 flex-col md:w-[26rem] ${hidden ? 'hidden' : 'flex'}`}>
       <header className="flex min-h-[4.25rem] shrink-0 items-center gap-1 pl-5 pr-3 pt-[env(safe-area-inset-top)]">
         {searching ? (
           <>

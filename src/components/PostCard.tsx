@@ -100,7 +100,7 @@ const Comments: React.FC<{ post: Post; myUid: string; now: Date; onError: (messa
 };
 
 const ACTION =
-  'inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[0.9375rem] font-medium tabular-nums text-muted transition duration-200 ease-out-expo hover:bg-soft active:scale-95';
+  'inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[0.9375rem] font-medium tabular-nums transition duration-200 ease-out-expo hover:bg-soft active:scale-95';
 
 const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
   const now = useNow();
@@ -151,7 +151,7 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
       <div className="flex items-center gap-1 px-2.5 pt-1.5">
         <button
           type="button"
-          className={`${ACTION} ${post.liked ? 'text-[#d61f55] dark:text-[#ff6b92]' : ''}`}
+          className={`${ACTION} ${post.liked ? 'text-[#d61f55] dark:text-[#ff6b92]' : 'text-muted'}`}
           aria-pressed={post.liked}
           aria-label={`Like, ${post.likes} so far`}
           onClick={() => setLiked(post.id, !post.liked).catch(() => setError('Your like wasn’t saved. Try again.'))}
@@ -159,7 +159,7 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
           <Heart key={String(post.liked)} size={22} className={post.liked ? 'pop-in fill-current' : ''} />
           {post.likes || 'Like'}
         </button>
-        <button type="button" className={ACTION} aria-expanded={open} aria-label={`Comments, ${post.comments} so far`} onClick={() => setOpen(!open)}>
+        <button type="button" className={`${ACTION} text-muted`} aria-expanded={open} aria-label={`Comments, ${post.comments} so far`} onClick={() => setOpen(!open)}>
           <MessageCircle size={22} />
           {post.comments || 'Comment'}
         </button>
