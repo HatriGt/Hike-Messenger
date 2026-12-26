@@ -113,7 +113,7 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
 
   return (
     <div className="flex h-dvh items-center justify-center md:p-6">
-      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl">
+      <div className="flex h-full w-full max-w-[92rem] flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl">
         {!messages && !online && (
           <p role="alert" className="border-b border-line px-5 py-2 text-center text-sm font-medium text-danger">
             Can’t reach Hike. Trying again…

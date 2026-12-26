@@ -10,7 +10,6 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import NudgeSendIcon from '../media/images/NudgeSend.svg';
 import { useIsTyping } from '../hooks/useLive';
 import { markRead as saveRead, sendMessage, setReaction, setTheme, setTyping } from '../services/chat';
 import { stickerText, type StickerId } from '../stickers';
@@ -19,6 +18,7 @@ import { formatDay, formatPresence, isActive, isSameDay, motionOk, NUDGE, search
 import Avatar from './Avatar';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
 import MessageBubble from './MessageBubble';
+import { NudgeIcon } from './Nudge';
 import Sticker from './Sticker';
 
 const THEMES: { name: ThemeName; label: string; color: string }[] = [
@@ -27,6 +27,9 @@ const THEMES: { name: ThemeName; label: string; color: string }[] = [
   { name: 'sunset', label: 'Sunset', color: '#c2410c' },
   { name: 'grape', label: 'Grape', color: '#7c3aed' },
 ];
+
+/** The longest pause, in milliseconds, between the two taps of a nudge. */
+const DOUBLE_TAP = 500;
 
 /** Unsent text per chat, kept while the app is open. */
 const drafts = new Map<string, string>();
@@ -76,7 +79,6 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   /** Messages already here when the chat opened. Only later ones animate in. */
   const [opened] = useState(() => new Set(messages.map((m) => m.id)));
   const lastTap = useRef(0);
-  const lastNudge = useRef(0);
   const typingSentAt = useRef(0);
   const marking = useRef(new Set<string>());
   const typing = useIsTyping(room.typing[contact.id]);
@@ -134,7 +136,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     if (!last || last.id === lastId.current) return;
     const opening = !lastId.current;
     lastId.current = last.id;
-    if (opening) scrollToBottom();
+    // A nudge shows at once, in place. Its own poke is the movement.
+    if (opening || (last.text === NUDGE && (follow.current || last.uid === myUid))) scrollToBottom();
     else if (follow.current || last.uid === myUid) glideToBottom();
     else setMissed(true);
   }, [last, myUid, scrollToBottom, glideToBottom]);
@@ -258,8 +261,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   };
 
   const handleNudge = () => {
-    if (!online || Date.now() - lastNudge.current < 1500) return;
-    lastNudge.current = Date.now();
+    if (!online) return;
+    navigator.vibrate?.(25);
     send(NUDGE);
   };
 
@@ -273,10 +276,14 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
     [contact.id],
   );
 
-  // Double click or double tap on empty space sends a nudge.
+  /** With a mouse, a double click on words selects them. */
+  const selectsText = (e: React.MouseEvent) =>
+    !!(e.target as HTMLElement).closest('[data-words]') && (e.nativeEvent as PointerEvent).pointerType !== 'touch';
+
+  // Every second tap in a row sends a nudge.
   const handleAreaClick = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('[data-message], button')) return;
-    if (e.timeStamp - lastTap.current < 300) {
+    if ((e.target as HTMLElement).closest('button, a') || selectsText(e)) return;
+    if (e.timeStamp - lastTap.current < DOUBLE_TAP) {
       lastTap.current = 0;
       handleNudge();
     } else lastTap.current = e.timeStamp;
@@ -378,6 +385,10 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           ref={scrollRef}
           onScroll={handleScroll}
           onClick={handleAreaClick}
+          onMouseDown={(e) => {
+            // Quick taps would otherwise select the text next to them.
+            if (e.detail > 1 && !(e.target as HTMLElement).closest('[data-words]')) e.preventDefault();
+          }}
           className="relative h-full touch-manipulation overflow-y-auto overflow-x-hidden px-4 py-4 md:px-6"
         >
           <div ref={listRef} className={messages.length ? undefined : 'h-full'}>
@@ -512,13 +523,13 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           </button>
           <button
             type="button"
-            className="icon-button"
+            className="icon-button nudge-button"
             onClick={handleNudge}
             disabled={!online}
             aria-label="Send a nudge"
             title="Send a nudge"
           >
-            <img src={NudgeSendIcon} alt="" className="h-6 w-9 object-contain" />
+            <NudgeIcon size={24} />
           </button>
           <div className="relative mx-1 flex min-w-0 flex-1">
             <textarea

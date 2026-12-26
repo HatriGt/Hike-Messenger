@@ -4,6 +4,8 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Kept readable at the smaller root size set in index.css.
+      fontSize: { xs: ['0.8rem', '1.1rem'], sm: ['0.9rem', '1.3rem'] },
       colors: {
         hike: '#00acff',
         'on-brand': 'var(--on-brand)',

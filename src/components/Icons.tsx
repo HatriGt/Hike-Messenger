@@ -1,7 +1,7 @@
 import React from 'react';
 
 type IconProps = React.SVGProps<SVGSVGElement> & { size?: number };
-const Icon: React.FC<IconProps> = ({ size = 28, children, ...rest }) => (
+const Icon: React.FC<IconProps> = ({ size = 25, children, ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...rest}>
     {children}
   </svg>

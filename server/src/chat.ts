@@ -56,7 +56,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
         },
       },
       config: {
-        rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (request) => `send:${request.user.id}` },
+        rateLimit: { max: 300, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (request) => `send:${request.user.id}` },
       },
     },
     async (request, reply) => {

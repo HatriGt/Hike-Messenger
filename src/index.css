@@ -37,9 +37,17 @@
 }
 
 @layer base {
+  /* Everything is measured in rem, so this sets the size of the whole app. */
   html {
+    font-size: 93.75%;
     font-family: 'Inter', system-ui, sans-serif;
     font-feature-settings: 'cv11';
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 87.5%;
+    }
   }
 
   body {
@@ -203,6 +211,60 @@
 .story-progress {
   transform-origin: left;
   animation: fill 5s linear;
+}
+
+/* iPhones zoom into the page when a smaller field is tapped. */
+@media (pointer: coarse) {
+  input:not([type='file']),
+  textarea:not([hidden]) {
+    font-size: max(1rem, 16px);
+  }
+}
+
+.nudge-button:not(:disabled) {
+  color: var(--bubble);
+}
+@keyframes poke {
+  30% {
+    transform: translateX(-9%);
+  }
+  55% {
+    transform: translateX(7%);
+  }
+}
+@keyframes poke-lines {
+  0%,
+  35% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+.nudge[data-play] .nudge-hand {
+  animation: poke 380ms ease-in-out 2;
+}
+.nudge[data-play] .nudge-lines {
+  animation: poke-lines 380ms ease-out 2;
+}
+.nudge-button:hover .nudge-hand,
+.nudge-button:active .nudge-hand {
+  animation: poke 380ms ease-in-out;
+}
+
+/* Home tabs sit side by side, so a swipe moves between them. */
+.pager {
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+.pager > * {
+  width: 100%;
+  flex-shrink: 0;
+  overflow: hidden auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .no-scrollbar {

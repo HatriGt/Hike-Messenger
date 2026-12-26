@@ -1,11 +1,10 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { SmilePlus } from 'lucide-react';
-import NudgeReceiveIcon from '../media/images/NudgeReceive.svg';
-import NudgeSendIcon from '../media/images/NudgeSend.svg';
 import { stickerIn } from '../stickers';
 import type { Message } from '../types';
 import { formatTime, isOnlyEmojis, NUDGE } from '../utils';
 import MessageStatus from './MessageStatus';
+import Nudge from './Nudge';
 import Sticker from './Sticker';
 
 const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
@@ -89,7 +88,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   const meta = (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 text-[0.7rem] tabular-nums ${
+      className={`inline-flex shrink-0 items-center gap-1 text-[0.785rem] tabular-nums ${
         mine && !bare ? 'text-white' : 'text-muted'
       }`}
     >
@@ -106,7 +105,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
       <div className={`flex max-w-[85%] items-center gap-1 md:max-w-[70%] ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           data-message
-          className={`min-w-0 ${fresh ? 'message-in' : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
+          data-words={bare ? undefined : ''}
+          className={`min-w-0 ${fresh && !nudge ? 'message-in' : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
             bare
               ? `flex flex-col ${mine ? 'items-end' : 'items-start'}`
               : mine
@@ -117,7 +117,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
           {sticker ? (
             <Sticker id={sticker.id} play={fresh} className="h-36 w-36" />
           ) : nudge ? (
-            <img src={mine ? NudgeSendIcon : NudgeReceiveIcon} alt="Nudge" className="h-12 w-[4.5rem]" />
+            <Nudge mine={mine} play={fresh} />
           ) : (
             <span
               className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${bare ? 'text-5xl leading-tight' : 'text-[0.95rem]'}`}
