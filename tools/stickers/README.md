@@ -7,3 +7,15 @@ Everything in `src/assets/stickers` with a dash in its name is made here. The ot
 3. `python edge.py out sheet.png 9 [names]` (needs pillow, numpy, scipy) adds the white edge and saves the `.webp` files.
 
 `art.mjs` holds each sticker's label, search words and design. The labels and words are copied into `src/stickers.ts`.
+
+## Stickers while typing
+
+`src/meaning.ts` finds stickers by what a message means. It reads `src/assets/meaning.bin`, a list of 10,000
+common English words with 48 numbers each. To make it again:
+
+1. Put `model.safetensors` and `tokenizer.json` of [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M)
+   (MIT licence) in a folder outside the repo. They are 30 MB, so they are not kept here.
+2. `pip install numpy tokenizers wordfreq`
+3. `python meaning.py <that folder> ../../src/assets/meaning.bin 10000 48`
+
+The ways to say something are the lines at the top of `src/meaning.ts`. Add one there when a message finds nothing.
