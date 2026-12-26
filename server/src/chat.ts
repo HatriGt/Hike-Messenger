@@ -3,7 +3,7 @@ import { fail, type Context } from './app.ts';
 import { inTransaction } from './db.ts';
 import { FILE_KINDS } from './files.ts';
 import { GIF_ADDRESS } from './media.ts';
-import { chatIdFor, KINDS, listOlder, markSeen, openChat, saveMessage, searchChat, type Kind } from './messages.ts';
+import { chatIdFor, countShared, isBlocked, KINDS, listOlder, listShared, markSeen, openChat, saveMessage, searchChat, SHARED_KINDS, type Kind, type SharedKind } from './messages.ts';
 import { findUser, toContact, type UserRow } from './users.ts';
 
 export const THEMES = [
@@ -20,7 +20,21 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
   app.get<{ Params: { contactId: string }; Querystring: { before: number } }>(
     '/api/chats/:contactId/messages',
     { schema: { querystring: { type: 'object', required: ['before'], properties: { before: SEQ } } } },
-    (request) => listOlder(db, chatIdFor(request.user.id, request.params.contactId), request.query.before)
+    (request) => listOlder(db, chatIdFor(request.user.id, request.params.contactId), request.user.id, request.query.before)
+  );
+
+  app.get<{ Params: { contactId: string }; Querystring: { kind: SharedKind; before: number } }>(
+    '/api/chats/:contactId/shared',
+    {
+      schema: {
+        querystring: { type: 'object', required: ['kind'], properties: { kind: { enum: SHARED_KINDS }, before: { ...SEQ, default: Number.MAX_SAFE_INTEGER } } },
+      },
+    },
+    ({ user, params, query }) => listShared(db, chatIdFor(user.id, params.contactId), user.id, query.kind, query.before)
+  );
+
+  app.get<{ Params: { contactId: string } }>('/api/chats/:contactId/shared/counts', ({ user, params }) =>
+    countShared(db, chatIdFor(user.id, params.contactId), user.id)
   );
 
   app.get<{ Params: { contactId: string }; Querystring: { q: string } }>(
@@ -31,7 +45,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       },
       config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (r) => `search:${r.user.id}` } },
     },
-    (request) => searchChat(db, chatIdFor(request.user.id, request.params.contactId), request.query.q.trim().replaceAll('\0', ''))
+    (request) => searchChat(db, chatIdFor(request.user.id, request.params.contactId), request.user.id, request.query.q.trim().replaceAll('\0', ''))
   );
 
   app.get<{ Querystring: { q: string } }>(
@@ -81,6 +95,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       if (to === me || !fine || fileId === undefined) return fail(reply, 400, 'invalid');
       const { rows } = await db.query<UserRow>('select * from users where id = $1', [to]);
       if (!rows[0]) return fail(reply, 404, 'no-such-user');
+      if (await isBlocked(db, chatIdFor(me, to))) return fail(reply, 403, 'blocked');
       if (fileId) {
         const { rowCount } = await db.query('select 1 from files where id::text = $1 and owner_id = $2 and kind = $3 and received = size', [fileId, me, kind]);
         if (!rowCount) return fail(reply, 400, 'invalid');
@@ -130,8 +145,8 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       const me = request.user.id;
       const { id } = request.params;
       const { emoji } = request.body;
-      const { rows } = await db.query<{ between: string[] }>(
-        `select array_agg(them.user_id) as between
+      const { rows } = await db.query<{ between: string[]; blocked: boolean }>(
+        `select array_agg(them.user_id) as between, bool_or(them.blocked) as blocked
          from messages m
            join chat_members mine on mine.chat_id = m.chat_id and mine.user_id = $2
            join chat_members them on them.chat_id = m.chat_id
@@ -139,6 +154,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
         [id, me]
       );
       if (!rows[0]) return fail(reply, 404, 'not-found');
+      if (rows[0].blocked) return fail(reply, 403, 'blocked');
       if (emoji) {
         await db.query(
           `insert into reactions (message_id, user_id, emoji) values ($1, $2, $3)
@@ -163,6 +179,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       const { theme } = request.body;
       const { rowCount } = await db.query('select 1 from users where id = $1 and id <> $2', [contactId, me]);
       if (!rowCount) return fail(reply, 404, 'no-such-user');
+      if (await isBlocked(db, chatIdFor(me, contactId))) return fail(reply, 403, 'blocked');
       await inTransaction(db, async (client) => {
         const chat = await openChat(client, me, contactId);
         await client.query('update chats set theme = $2 where id = $1', [chat.id, theme]);
@@ -171,4 +188,47 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       return reply.code(204).send();
     }
   );
+
+  /** Only for the person who asks, on all their devices. */
+  app.put<{ Params: { contactId: string }; Body: { muted?: boolean; blocked?: boolean } }>(
+    '/api/chats/:contactId/settings',
+    {
+      schema: {
+        body: { type: 'object', minProperties: 1, additionalProperties: false, properties: { muted: { type: 'boolean' }, blocked: { type: 'boolean' } } },
+      },
+    },
+    async (request, reply) => {
+      const me = request.user.id;
+      const { contactId } = request.params;
+      const { muted = null, blocked = null } = request.body;
+      const { rowCount } = await db.query('select 1 from users where id = $1 and id <> $2', [contactId, me]);
+      if (!rowCount) return fail(reply, 404, 'no-such-user');
+      const settings = await inTransaction(db, async (client) => {
+        const chat = await openChat(client, me, contactId);
+        const { rows } = await client.query<{ muted: boolean; blocked: boolean }>(
+          'update chat_members set muted = coalesce($3, muted), blocked = coalesce($4, blocked) where chat_id = $1 and user_id = $2 returning muted, blocked',
+          [chat.id, me, muted, blocked]
+        );
+        return rows[0];
+      });
+      hub.send([me], { type: 'settings', between: [me, contactId], ...settings });
+      // Their posts and stories come or go with it.
+      if (blocked !== null) hub.send([me], { type: 'timeline', by: contactId, about: 'person' });
+      return reply.code(204).send();
+    }
+  );
+
+  /** Deletes the chat for the person who asks. The other one keeps theirs. */
+  app.delete<{ Params: { contactId: string } }>('/api/chats/:contactId', async (request, reply) => {
+    const me = request.user.id;
+    const { contactId } = request.params;
+    const { rows } = await db.query<{ cleared_seq: string }>(
+      `update chat_members m set cleared_seq = coalesce(c.last_seq, 0) from chats c
+       where c.id = m.chat_id and m.chat_id = $1 and m.user_id = $2 returning cleared_seq`,
+      [chatIdFor(me, contactId), me]
+    );
+    if (!rows[0]) return fail(reply, 404, 'not-found');
+    hub.send([me], { type: 'cleared', between: [me, contactId], seq: Number(rows[0].cleared_seq) });
+    return reply.code(204).send();
+  });
 }

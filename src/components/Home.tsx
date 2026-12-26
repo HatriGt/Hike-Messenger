@@ -8,6 +8,7 @@ import { motionOk } from '../utils';
 import ActivityDialog from './ActivityDialog';
 import Avatar from './Avatar';
 import ChatList from './ChatList';
+import Dock from './Dock';
 import { ChatsIcon, HiMark, StickersIcon, TimelineIcon } from './Icons';
 import StickerShop from './StickerShop';
 import Timeline from './Timeline';
@@ -82,9 +83,39 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
   useBack(tab !== 'chats', () => open(1));
   useBack(searching, closeSearch);
 
-  /** The mark behind the open tab stays under the finger. */
-  const placePill = (position: number) => {
-    navRef.current?.style.setProperty('--at', `${position}`);
+  /** The mark over the open tab stays under the finger, and gets longer on its way to the next one. */
+  const placeMark = (position: number) => {
+    const at = Math.min(TABS.length - 1, Math.max(0, position));
+    const longer = Math.sin(Math.PI * (at % 1)) * 0.15;
+    navRef.current?.style.setProperty('--left', `${at - longer}`);
+    navRef.current?.style.setProperty('--right', `${at + 1 + longer}`);
+  };
+
+  /** Sliding along the bar moves the pages. They don't snap until it is let go. */
+  const dragFrom = useRef<number | null>(null);
+  const drag = (tabs: number) => {
+    const pager = pagerRef.current;
+    if (!pager) return;
+    dragFrom.current ??= pager.scrollLeft;
+    target.current = null;
+    pager.style.scrollSnapType = 'none';
+    pager.scrollLeft = dragFrom.current + tabs * pager.clientWidth;
+  };
+  const drop = () => {
+    const pager = pagerRef.current;
+    dragFrom.current = null;
+    if (!pager) return;
+    const next = Math.round(pager.scrollLeft / pager.clientWidth);
+    const snap = () => {
+      clearTimeout(timer);
+      pager.removeEventListener('scrollend', snap);
+      if (dragFrom.current === null) pager.style.scrollSnapType = '';
+    };
+    const timer = setTimeout(snap, 700);
+    pager.addEventListener('scrollend', snap);
+    target.current = next;
+    pager.scrollTo({ left: next * pager.clientWidth, behavior: motionOk() ? 'smooth' : 'auto' });
+    show(next);
   };
 
   const handleSwipe = (e: React.UIEvent<HTMLDivElement>) => {
@@ -92,7 +123,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
     // Lists inside the pager scroll too, and a hidden pager has no width.
     if (e.target !== pager || !pager.clientWidth) return;
     const position = pager.scrollLeft / pager.clientWidth;
-    placePill(position);
+    placeMark(position);
     if (target.current !== null) {
       if (Math.abs(position - target.current) > 0.02) return;
       target.current = null;
@@ -107,7 +138,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
     const align = () => {
       target.current = null;
       pager.scrollTo({ left: latest.current * pager.clientWidth, behavior: 'instant' });
-      placePill(latest.current);
+      placeMark(latest.current);
     };
     align();
     const watcher = new ResizeObserver(align);
@@ -119,7 +150,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
       (panel as HTMLElement).inert = i !== index;
     });
   }, [index]);
-  const marked = { timeline: news, chats: hasUnread, stickers: false };
+  const marked = [news, hasUnread, false];
 
   return (
     <section aria-label="Hike" className={`list-enter brand-sky relative h-full w-full shrink-0 flex-col md:w-[26rem] ${hidden ? 'hidden' : 'flex'}`}>
@@ -192,7 +223,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
           onScroll={handleSwipe}
           onPointerDown={() => (target.current = null)}
           onWheel={() => (target.current = null)}
-          className="pager sheet-corners no-scrollbar h-full text-ink"
+          className="pager dock-room sheet-corners no-scrollbar h-full text-ink"
         >
           <div>
             <Timeline me={me} />
@@ -210,22 +241,8 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
             <StickerShop search={tab === 'stickers' ? search : ''} />
           </div>
         </div>
+        <Dock ref={navRef} tabs={TABS} index={index} marked={marked} onOpen={open} onDrag={drag} onDrop={drop} />
       </div>
-
-      <nav ref={navRef} aria-label="Main" className="tab-bar">
-        <div className="relative grid grid-cols-3">
-          <span aria-hidden className="tab-mark" />
-          {TABS.map(({ id, label, Icon }, i) => (
-            <button key={id} type="button" onClick={() => open(i)} aria-current={tab === id ? 'page' : undefined} aria-label={marked[id] ? `${label}, new` : label} className="tab">
-              <Icon active={tab === id} />
-              <span className="relative">
-                {label}
-                {marked[id] && tab !== id && <span className="pop-in absolute -right-2.5 top-0 h-2 w-2 rounded-full bg-accent" />}
-              </span>
-            </button>
-          ))}
-        </div>
-      </nav>
 
       {showActivity && <ActivityDialog onClose={() => setShowActivity(false)} />}
     </section>

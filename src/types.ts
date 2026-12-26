@@ -53,6 +53,9 @@ export interface Chat {
   messages: Message[];
   hasOlder: boolean;
   theme: ThemeName;
+  /** What I chose for this chat. The other person isn't told. */
+  muted: boolean;
+  blocked: boolean;
   myRead: number;
   /** How far the other person's messages from me have got. */
   delivered: number;

@@ -1,3 +1,4 @@
+import { BellOff } from 'lucide-react';
 import React, { memo, useLayoutEffect, useRef } from 'react';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
@@ -51,7 +52,10 @@ const Row = memo<RowProps>(({ contact, chat, myUid, selected, onSelect }) => {
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end self-stretch text-muted">
-          <span className="text-[0.8125rem] leading-6 tabular-nums">{last && formatListTime(last.createdAt, now)}</span>
+          <span className="flex items-center gap-1 text-[0.8125rem] leading-6 tabular-nums">
+            {chat.muted && <BellOff size={14} aria-label="Muted" />}
+            {last && formatListTime(last.createdAt, now)}
+          </span>
           {unread > 0 ? (
             <span key={unread} className="pop-in count">
               {unread > 99 ? '99+' : unread}

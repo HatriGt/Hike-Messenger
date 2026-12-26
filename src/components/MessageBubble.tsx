@@ -5,7 +5,7 @@ import { useBack } from '../hooks/useBack';
 import { isSticker } from '../stickers';
 import { isMovingEmoji, readGif } from '../services/gifs';
 import type { Message, Status } from '../types';
-import { formatTime, isOnlyEmojis } from '../utils';
+import { formatTime, isOnlyEmojis, LINK } from '../utils';
 import MessageStatus from './MessageStatus';
 import Nudge from './Nudge';
 import { Document, Picture, PlaceCard } from './Attachment';
@@ -13,7 +13,6 @@ import { QuotedMessage } from './Quote';
 import Sticker from './Sticker';
 
 const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
-const LINK = /(https?:\/\/[^\s<>"]+[^\s<>".,!?;:)\]}'])/g;
 /** How long a finger rests on a message, in milliseconds, before its reactions open. */
 const HOLD = 380;
 /** How far, in pixels, a message is pulled aside before letting go answers it. */

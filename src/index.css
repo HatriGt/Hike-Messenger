@@ -20,6 +20,8 @@
   --link: #1668d6;
   --danger: #b42318;
   --ring-seen: #c3cad4;
+  --dock: #ffffff;
+  --dock-shine: #ffffff;
   --lift: 0 18px 50px -12px rgb(40 140 220 / 0.35);
   --card: 0 3px 12px rgb(30 60 100 / 0.13);
 }
@@ -37,6 +39,8 @@
   --link: #74b4ff;
   --danger: #ff9b90;
   --ring-seen: #4a5362;
+  --dock: #272e3a;
+  --dock-shine: rgb(255 255 255 / 0.1);
   --lift: 0 18px 50px -12px rgb(0 0 0 / 0.6);
   --card: 0 2px 8px rgb(0 0 0 / 0.4);
 }
@@ -403,12 +407,14 @@ button:active > .nudge-icon {
 ::view-transition-new(root) {
   animation-duration: 240ms;
 }
-[data-move='push'] .chat-enter,
-[data-move='pop'] .chat-enter {
+:is([data-move='push'], [data-move='pop'])[data-page='chat'] .chat-enter,
+:is([data-move='push'], [data-move='pop'])[data-page='contact'] .contact-page,
+:is([data-move='push'], [data-move='pop'])[data-page='shared'] .shared-page {
   view-transition-name: chat;
 }
-[data-move='push'] .chat-enter > header [data-face],
-[data-move='pop'] .chat-enter > header [data-face] {
+/* The picture at the top of a chat, which also travels to the person's own page and back. */
+:is([data-move='push'], [data-move='pop']):not([data-page='shared']) .chat-enter:not(:has(~ .contact-page)) > header [data-face],
+:is([data-move='push'], [data-move='pop'])[data-page='contact'] .contact-face [data-face] {
   view-transition-name: face;
 }
 [data-move='face'] .my-face {
@@ -481,33 +487,134 @@ button:active > .nudge-icon {
   }
 }
 
-/* Three equal tabs. The mark fills the open one exactly, and Home.tsx keeps --at next to the finger. */
-.tab-bar {
-  flex-shrink: 0;
-  padding: 0.5rem 0.75rem max(0.5rem, env(safe-area-inset-bottom));
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-}
-.tab-mark {
+/*
+ * The floating bar. There are two copies of its tabs: a grey one, and a white one on blue that can only be seen
+ * through the mark. So a tab changes colour exactly where the mark passes over it. Home.tsx sets --left and --right,
+ * counted in tabs, to keep the mark next to the finger.
+ */
+.dock {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(100% / 3);
-  border-radius: 0.875rem;
-  background: var(--accent);
-  transform: translateX(calc(var(--at, 1) * 100%));
+  inset: auto 0 0;
+  z-index: 6;
+  padding: 2rem 1rem max(0.875rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--surface) 88%, transparent) 75%);
+  transition: transform 380ms var(--glide), opacity 200ms;
 }
-.tab {
-  @apply relative flex h-11 items-center justify-center gap-2 rounded-[0.875rem] text-[0.9375rem] font-medium text-muted transition-colors duration-200 hover:text-ink aria-[current]:font-semibold aria-[current]:text-white;
+.dock-bar {
+  position: relative;
+  width: min(23rem, 100%);
+  height: 3.875rem;
+  margin: auto;
+  padding: 0.3125rem;
+  border-radius: 99px;
+  pointer-events: auto;
+  touch-action: none;
+  background: color-mix(in srgb, var(--dock) 78%, transparent);
+  backdrop-filter: blur(22px) saturate(1.9);
+  box-shadow:
+    inset 0 1px 0 var(--dock-shine),
+    0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent),
+    0 2px 6px rgb(10 30 70 / 0.08),
+    0 16px 36px -10px rgb(10 40 100 / 0.32);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .dock-bar {
+    background: var(--dock);
+  }
+}
+.dock-cells {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: 100%;
+}
+.dock-lit {
+  position: absolute;
+  inset: 0.3125rem;
+  height: auto;
+  pointer-events: none;
+  color: #fff;
+  background: linear-gradient(rgb(255 255 255 / 0.16), transparent 55%), linear-gradient(90deg, #0873cb, #1a66e6 50%, #3d52e0);
+  clip-path: inset(0 calc((3 - var(--right, 2)) / 3 * 100%) 0 calc(var(--left, 1) / 3 * 100%) round 99px);
   /* What is cut out of a filled icon. */
-  --surface: var(--accent);
+  --surface: #1a66e6;
 }
-.tab > svg {
-  width: 1.375rem;
-  height: 1.375rem;
+/* The mark's own shadow. It can't be cast by something that is clipped. */
+.dock-glow {
+  position: absolute;
+  top: 0.3125rem;
+  bottom: 0.3125rem;
+  left: calc(0.3125rem + var(--left, 1) / 3 * (100% - 0.625rem));
+  right: calc(0.3125rem + (3 - var(--right, 2)) / 3 * (100% - 0.625rem));
+  border-radius: 99px;
+  box-shadow: 0 7px 18px -5px rgb(26 102 230 / 0.75);
+}
+.dock-tab {
+  @apply flex min-w-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold;
+}
+button.dock-tab {
+  @apply text-muted transition-colors duration-200 hover:text-ink;
+}
+.dock-tab > svg {
+  width: 1.4375rem;
+  height: 1.4375rem;
+  flex-shrink: 0;
   transition: transform 300ms var(--spring);
 }
-.tab:active > svg {
-  transform: scale(0.84);
+.dock-bar:has(button:nth-child(1):active) .dock-tab:nth-child(1) > svg,
+.dock-bar:has(button:nth-child(2):active) .dock-tab:nth-child(2) > svg,
+.dock-bar:has(button:nth-child(3):active) .dock-tab:nth-child(3) > svg {
+  transform: scale(0.82);
+}
+@keyframes dock-hop {
+  35% {
+    transform: translateY(-3px) scale(1.14) rotate(-7deg);
+  }
+}
+.dock-lit [data-open] > svg {
+  animation: dock-hop 460ms var(--spring);
+}
+/* The last things in a list can be scrolled clear of the bar. */
+.dock-room > * {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+/* Out of the way of the keyboard. */
+@media (pointer: coarse) {
+  .list-enter:has(textarea:focus, input:focus) .dock {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+/* What was shared: a line under the open tab, which follows a swipe. */
+.shared-mark {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 25%;
+  padding: 0 1.125rem;
+  transform: translateX(calc(var(--at, 0) * 100%));
+}
+.shared-mark::before {
+  content: '';
+  display: block;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.contact-page {
+  animation: none;
+}
+@media (min-width: 1280px) {
+  .contact-page {
+    animation: contact-in 380ms var(--glide);
+  }
+}
+@keyframes contact-in {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
 }
 
 /* Picking a reaction: the rest of the chat steps back, and the faces arrive one by one. */

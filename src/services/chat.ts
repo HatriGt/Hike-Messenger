@@ -1,8 +1,8 @@
 import type { ThemeName } from '../themes';
 import type { Chat, Contact, Message, Reply, Status } from '../types';
 import { session } from './account';
-import { api } from './api';
-import { applyReaction, applyTheme, EMPTY_CHAT, live, queueMessage, tellTyping } from './live';
+import { api, ApiError } from './api';
+import { applyReaction, applySettings, applyTheme, EMPTY_CHAT, live, queueMessage, tellTyping } from './live';
 
 const myId = () => session.get().user?.id ?? '';
 const chatWith = (contactId: string) => live.get().chats?.[contactId] ?? EMPTY_CHAT;
@@ -37,6 +37,23 @@ export async function setTheme(contactId: string, theme: ThemeName) {
     throw error;
   }
 }
+
+/** Mutes or blocks someone. Shows at once, and goes back if the server refuses. */
+export async function changeSettings(contactId: string, settings: Partial<Pick<Chat, 'muted' | 'blocked'>>) {
+  const { muted, blocked } = chatWith(contactId);
+  applySettings(contactId, settings);
+  try {
+    await api('PUT', `/chats/${encodeURIComponent(contactId)}/settings`, settings);
+  } catch (error) {
+    applySettings(contactId, { muted, blocked });
+    throw error;
+  }
+}
+
+/** Empties my copy of a chat. The server then tells all of my devices. */
+export const deleteChat = (contactId: string) => api('DELETE', `/chats/${encodeURIComponent(contactId)}`);
+
+export const isBlockedError = (error: unknown) => error instanceof ApiError && error.code === 'blocked';
 
 const unreadCounts = new WeakMap<Chat, number>();
 /** Chats are never changed in place, so each one is only counted once. */

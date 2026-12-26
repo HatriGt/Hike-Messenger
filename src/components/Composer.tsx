@@ -4,7 +4,7 @@ import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
-import { sendGif, sendLocation, sendSticker, sendText, setTyping } from '../services/chat';
+import { isBlockedError, sendGif, sendLocation, sendSticker, sendText, setTyping } from '../services/chat';
 import { fileError, isCancelled, sendFile, tooBig, type Picked } from '../services/files';
 import { uploadGif } from '../services/gifs';
 import type { Message } from '../types';
@@ -121,6 +121,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     }
   };
 
+  const reason = (error: unknown, otherwise: string) => (isBlockedError(error) ? `${contactName} can’t get messages from you.` : otherwise);
+
   const handleSend = async () => {
     const body = text.trim();
     if (!body || !online) return;
@@ -132,7 +134,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       await sendText(contactId, body, replying);
     } catch (e) {
       console.error('Could not send message:', e);
-      onError('Your message wasn’t sent. Try again.');
+      onError(reason(e, 'Your message wasn’t sent. Try again.'));
       // Put the text back, unless they have started typing something new.
       setText((current) => current || body);
       if (replying) onReplying(replying);
@@ -145,7 +147,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     onError('');
     remember('stickers', id);
     onReplying(null);
-    sendSticker(contactId, id, replying).catch(() => onError('Your sticker wasn’t sent. Try again.'));
+    sendSticker(contactId, id, replying).catch((e) => onError(reason(e, 'Your sticker wasn’t sent. Try again.')));
   };
 
   const handleGif = (gif: string) => {
@@ -153,13 +155,13 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     onError('');
     remember('gifs', gif);
     onReplying(null);
-    sendGif(contactId, gif, replying).catch(() => onError('Your GIF wasn’t sent. Try again.'));
+    sendGif(contactId, gif, replying).catch((e) => onError(reason(e, 'Your GIF wasn’t sent. Try again.')));
   };
 
   const handleLocation = (place: string) => {
     onError('');
     onReplying(null);
-    sendLocation(contactId, place, replying).catch(() => onError('Your location wasn’t sent. Try again.'));
+    sendLocation(contactId, place, replying).catch((e) => onError(reason(e, 'Your location wasn’t sent. Try again.')));
   };
 
   const choose = useCallback(
@@ -178,7 +180,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     files.forEach(({ file, caption }, i) => {
       const answering = i ? null : replying;
       const sent = file.kind === 'gif' ? uploadGif(file.data as File).then((gif) => sendGif(contactId, gif, answering)) : sendFile(contactId, file, caption, answering);
-      sent.catch((e) => isCancelled(e) || onError(fileError(e, file.name)));
+      sent.catch((e) => isCancelled(e) || onError(reason(e, fileError(e, file.name))));
     });
   };
 

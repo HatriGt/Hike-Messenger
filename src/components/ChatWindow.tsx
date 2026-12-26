@@ -1,33 +1,36 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Palette, Search, X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
-import { sendNudge, sendSticker, setReaction, setTheme } from '../services/chat';
+import { movePage, onPhone } from '../motion';
+import { changeSettings, isBlockedError, sendNudge, sendSticker, setReaction, setTheme } from '../services/chat';
 import { EMPTY_CHAT, live, reportSeen, searchMessages } from '../services/live';
 import { isNight } from '../themes';
 import type { Contact, Message } from '../types';
 import { formatPresence, isActive, motionOk } from '../utils';
 import Avatar from './Avatar';
 import Composer from './Composer';
+import ContactPage from './ContactPage';
 import MessageList from './MessageList';
 import ThemePicker from './ThemePicker';
 import ThemeScene from './ThemeScene';
 
-const Title: React.FC<{ contact: Contact; typingAt: number }> = ({ contact, typingAt }) => {
+/** Who this chat is with. Opens their page. */
+const Title: React.FC<{ contact: Contact; typingAt: number; blocked: boolean; onOpen: () => void }> = ({ contact, typingAt, blocked, onOpen }) => {
   const now = useNow();
   const typing = useIsTyping(typingAt);
-  const line = typing ? 'Typing…' : formatPresence(contact, now) || (contact.username && `@${contact.username}`);
+  const line = blocked ? 'Blocked' : typing ? 'Typing…' : formatPresence(contact, now) || (contact.username && `@${contact.username}`);
   return (
-    <>
-      <Avatar name={contact.displayName} photoURL={contact.photoURL} active={isActive(contact, now)} className="h-10 w-10 text-base" />
-      <div className="min-w-0 flex-1 pl-1">
-        <h2 className="truncate text-[1.0625rem] font-semibold leading-tight">{contact.displayName}</h2>
-        <p className={`h-5 truncate text-sm ${typing ? 'text-link' : 'text-muted'}`} aria-live="polite">
+    <button type="button" onClick={onOpen} title={`About ${contact.displayName}`} className="flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-1 rounded-2xl px-1 text-left transition duration-200 ease-out-expo hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] active:scale-[0.98]">
+      <Avatar name={contact.displayName} photoURL={contact.photoURL} active={!blocked && isActive(contact, now)} className="h-10 w-10 text-base" />
+      <span className="min-w-0 flex-1 pl-1">
+        <span className="block truncate text-[1.0625rem] font-semibold leading-tight">{contact.displayName}</span>
+        <span className={`block h-5 truncate text-sm ${typing ? 'text-link' : 'text-muted'}`} aria-live="polite">
           {line}
-        </p>
-      </div>
-    </>
+        </span>
+      </span>
+    </button>
   );
 };
 
@@ -52,6 +55,8 @@ function useSearch(contactId: string, words: string) {
   return words ? results : null;
 }
 
+const beside = () => matchMedia('(min-width: 1280px)').matches;
+
 interface ChatWindowProps {
   myUid: string;
   contact: Contact;
@@ -68,6 +73,9 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [replying, setReplying] = useState<Message | null>(null);
+  const [showContact, setShowContact] = useState(false);
+  /** A message to go to, from the person's page. */
+  const [goTo, setGoTo] = useState<{ id: string } | null>(null);
   const windowRef = useRef<HTMLElement>(null);
   const term = searching ? search.trim() : '';
   const results = useSearch(contactId, term);
@@ -77,6 +85,30 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
     setSearch('');
   }, []);
   useBack(searching, closeSearch);
+  // Not autoFocus: coming from the person's page, the chat can't take the focus until that has closed.
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searching) searchRef.current?.focus();
+  }, [searching]);
+
+  const { blocked } = chat;
+  const openContact = () => (onPhone() ? movePage('push', () => setShowContact(true), undefined, 'contact') : setShowContact((open) => !open));
+  const closeContact = useCallback((then?: () => void) => {
+    const change = () => {
+      setShowContact(false);
+      then?.();
+    };
+    if (onPhone()) movePage('pop', change, undefined, 'contact');
+    else change();
+  }, []);
+  const leaveContact = useCallback(() => closeContact(), [closeContact]);
+  /** On a wide screen the page sits next to the chat, so it can stay open. */
+  const backToChat = (then: () => void) => (beside() ? then() : closeContact(then));
+
+  // Nothing in a covered chat can be reached with the keyboard.
+  useLayoutEffect(() => {
+    if (windowRef.current) windowRef.current.inert = showContact && !beside();
+  }, [showContact]);
 
   // Everything here counts as read, but only while the chat is actually on screen.
   const newest = chat.messages.reduce((seq, m) => (m.uid !== myUid ? Math.max(seq, m.seq) : seq), 0);
@@ -105,11 +137,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
   }, [last, myUid]);
 
   const handleNudge = useCallback(() => {
-    if (!online) return;
+    if (!online || blocked) return;
     navigator.vibrate?.(25);
     setError('');
-    sendNudge(contactId).catch(() => setError('Your nudge wasn’t sent. Try again.'));
-  }, [contactId, online]);
+    sendNudge(contactId).catch((e) => setError(isBlockedError(e) ? `${contact.displayName} can’t get messages from you.` : 'Your nudge wasn’t sent. Try again.'));
+  }, [contactId, contact.displayName, online, blocked]);
 
   const handleReact = useCallback(
     (messageId: string, emoji: string | null) => {
@@ -122,6 +154,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
   );
 
   return (
+    <div className="relative isolate flex min-w-0 flex-1">
     <section
       ref={windowRef}
       aria-label={`Chat with ${contact.displayName}`}
@@ -134,8 +167,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
         </button>
         {searching ? (
           <input
+            ref={searchRef}
             type="search"
-            autoFocus
             enterKeyHint="search"
             value={search}
             maxLength={100}
@@ -146,7 +179,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
             className="field pop-in min-w-0 flex-1 rounded-full py-2"
           />
         ) : (
-          <Title contact={contact} typingAt={chat.typingAt} />
+          <Title contact={contact} typingAt={chat.typingAt} blocked={blocked} onOpen={openContact} />
         )}
         {results && (
           <span className="shrink-0 pl-2 text-sm tabular-nums text-muted" role="status">
@@ -154,7 +187,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
             <span className="sr-only"> found</span>
           </span>
         )}
-        {!searching && (
+        {!searching && !blocked && (
           <button type="button" className="icon-button" onClick={() => setShowThemes(true)} aria-label="Chat theme" title="Chat theme">
             <Palette size={21} />
           </button>
@@ -176,7 +209,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
           myUid={myUid}
           contact={contact}
           chat={chat}
-          online={online}
+          online={online && !blocked}
+          goTo={goTo}
           results={results}
           term={results ? term : ''}
           onNudge={handleNudge}
@@ -185,6 +219,14 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
           onReply={setReplying}
           onError={setError}
         />
+        {blocked ? (
+          <footer className="relative z-[6] flex shrink-0 items-center gap-3 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+            <p className="min-w-0 flex-1 text-sm text-muted">{error || `You blocked ${contact.displayName}.`}</p>
+            <button type="button" className="quiet-button min-h-11" onClick={() => changeSettings(contactId, { blocked: false }).then(() => setError(''), () => setError('That didn’t work. Try again.'))}>
+              Unblock
+            </button>
+          </footer>
+        ) : (
         <Composer
           myUid={myUid}
           contactId={contactId}
@@ -197,7 +239,29 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
           replying={replying}
           onReplying={setReplying}
         />
+        )}
       </div>
+    </section>
+
+      {showContact && (
+        <ContactPage
+          myUid={myUid}
+          contact={contact}
+          chat={chat}
+          online={online}
+          onClose={leaveContact}
+          onSearch={() => backToChat(() => setSearching(true))}
+          onTheme={() => setShowThemes(true)}
+          onNudge={() => backToChat(handleNudge)}
+          onShow={(id) =>
+            backToChat(() => {
+              closeSearch();
+              setGoTo({ id });
+            })
+          }
+          onDeleted={onBack}
+        />
+      )}
 
       {showThemes && (
         <ThemePicker
@@ -207,7 +271,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
           onClose={() => setShowThemes(false)}
         />
       )}
-    </section>
+    </div>
   );
 };
 

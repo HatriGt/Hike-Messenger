@@ -6,6 +6,8 @@ export const GLIDE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 export const LEAVE = 'cubic-bezier(0.4, 0, 0.8, 0.4)';
 
 /** How the page changes: a phone's screens push and pop, the profile only moves the picture, dark mode spreads out. */
+/** Which page slides over the others: a chat, what there is to know about a person, or what was shared with them. */
+export type PageName = 'chat' | 'contact' | 'shared';
 type Move = 'push' | 'pop' | 'face' | 'spread';
 interface PageTransition {
   ready: Promise<void>;
@@ -51,7 +53,7 @@ function markFace(chatId: string) {
 let running: PageTransition | null = null;
 
 /** Changes the page with a movement that the browser draws. Without support for that, it just changes. */
-export function movePage(move: Move, change: () => void, chatId?: string) {
+export function movePage(move: Move, change: () => void, chatId?: string, name: PageName = 'chat') {
   const page = document as Page;
   if (!page.startViewTransition || !motionOk() || phoneMoved || document.visibilityState !== 'visible') return change();
   const root = document.documentElement;
@@ -59,6 +61,7 @@ export function movePage(move: Move, change: () => void, chatId?: string) {
   root.style.setProperty('--press-x', `${x}px`);
   root.style.setProperty('--press-y', `${y}px`);
   root.dataset.move = move;
+  root.dataset.page = name;
   // Going in, the row is on the old page. Coming back, it is on the new one.
   let unmark = move === 'push' && chatId ? markFace(chatId) : undefined;
   const transition = page.startViewTransition(() => {

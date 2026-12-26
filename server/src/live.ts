@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Context } from './app.ts';
 import { SIGNED_OUT, type Client } from './hub.ts';
-import { listChats } from './messages.ts';
+import { chatIdFor, isBlocked, listChats } from './messages.ts';
 import { findSession, sessionId } from './sessions.ts';
 import { contactIds, listContacts, toContact, type UserRow } from './users.ts';
 
@@ -46,6 +46,7 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
         try {
           const event = parse(String(data));
           if (event?.type === 'typing' && typeof event.to === 'string') {
+            if (await isBlocked(db, chatIdFor(user.id, event.to))) return;
             hub.send([event.to], { type: 'typing', from: user.id, typing: event.typing === true });
           } else if (event?.type === 'ping') {
             if (!(await findSession(db, token))) return socket.close(SIGNED_OUT);

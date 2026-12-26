@@ -23,6 +23,8 @@ interface MessageListProps {
   /** The messages a search found, or null when not searching. */
   results: Message[] | null;
   term: string;
+  /** A message to scroll to. */
+  goTo: { id: string } | null;
   onNudge: () => void;
   onWave: () => void;
   onReact: (messageId: string, emoji: string | null) => void;
@@ -30,7 +32,7 @@ interface MessageListProps {
   onError: (message: string) => void;
 }
 
-const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, onNudge, onWave, onReact, onReply, onError }) => {
+const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, goTo, onNudge, onWave, onReact, onReply, onError }) => {
   const { messages, hasOlder } = chat;
   const now = useNow();
   const typing = useIsTyping(chat.typingAt);
@@ -158,6 +160,10 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
     },
     [contact.id, onError]
   );
+
+  useEffect(() => {
+    if (goTo) jumpTo(goTo.id);
+  }, [goTo, jumpTo]);
 
   const handleScroll = () => {
     const area = areaRef.current;

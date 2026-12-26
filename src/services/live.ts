@@ -7,7 +7,7 @@ import { createStore } from './store';
 const PENDING = Number.MAX_SAFE_INTEGER;
 const SIGNED_OUT = 4401;
 
-export const EMPTY_CHAT: Chat = { messages: [], hasOlder: false, theme: 'sky', myRead: 0, delivered: 0, read: 0, typingAt: 0 };
+export const EMPTY_CHAT: Chat = { messages: [], hasOlder: false, theme: 'sky', muted: false, blocked: false, myRead: 0, delivered: 0, read: 0, typingAt: 0 };
 
 interface LiveState {
   connected: boolean;
@@ -23,7 +23,7 @@ const EMPTY: LiveState = { connected: false, contacts: null, chats: null, found:
 
 export const live = createStore(EMPTY);
 
-interface WireMessage {
+export interface WireMessage {
   id: string;
   seq: number;
   from: string;
@@ -47,6 +47,8 @@ type LiveEvent =
   | ({ type: 'seen'; by: string; delivered: number; read: number } & Between)
   | ({ type: 'reaction'; messageId: string; by: string; emoji: string | null } & Between)
   | ({ type: 'theme'; theme: Chat['theme'] } & Between)
+  | ({ type: 'settings'; muted: boolean; blocked: boolean } & Between)
+  | ({ type: 'cleared'; seq: number } & Between)
   | { type: 'typing'; from: string; typing: boolean }
   | { type: 'contact'; contact: WireContact }
   | ({ type: 'timeline' } & TimelineChange)
@@ -96,7 +98,7 @@ const toContact = (contact: WireContact): Contact => ({
   lastSeen: contact.lastSeen ? new Date(contact.lastSeen) : null,
 });
 
-const toMessage = (wire: WireMessage): Message => ({
+export const toMessage = (wire: WireMessage): Message => ({
   id: wire.id,
   seq: wire.seq,
   kind: wire.kind,
@@ -140,6 +142,12 @@ export const applyReaction = (contactId: string, messageId: string, by: string, 
   }));
 
 export const applyTheme = (contactId: string, theme: Chat['theme']) => changeChat(contactId, () => ({ theme }));
+
+export const applySettings = (contactId: string, settings: Partial<Pick<Chat, 'muted' | 'blocked'>>) => changeChat(contactId, () => settings);
+
+/** Forgets everything up to a message. Anything still being sent stays. */
+export const applyCleared = (contactId: string, seq: number) =>
+  changeChat(contactId, (chat) => ({ messages: chat.messages.filter((m) => m.seq > seq), hasOlder: false }));
 
 /** Positions waiting to be reported. A burst of messages becomes one request. */
 const unreported = new Map<string, { delivered: number; read: number }>();
@@ -236,6 +244,12 @@ function handle(event: LiveEvent) {
       break;
     case 'theme':
       applyTheme(other, event.theme);
+      break;
+    case 'settings':
+      applySettings(other, { muted: event.muted, blocked: event.blocked });
+      break;
+    case 'cleared':
+      applyCleared(other, event.seq);
       break;
     case 'timeline':
       timelineListeners.forEach((listener) => listener(event));

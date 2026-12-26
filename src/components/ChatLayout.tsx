@@ -21,7 +21,7 @@ function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen:
   return useCallback(
     (message: Message) => {
       const hidden = document.visibilityState !== 'visible';
-      if (muted) return;
+      if (muted || live.get().chats?.[message.uid]?.muted) return;
       // A message in the chat you're looking at only needs a soft sound.
       play(message.kind === 'nudge' ? 'nudge' : !hidden && message.uid === openChat ? 'received' : 'alert');
       if (!hidden || !('Notification' in window) || Notification.permission !== 'granted') return;

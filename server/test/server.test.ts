@@ -827,3 +827,88 @@ test('the move to conversations keeps everything that was there', async () => {
     await old.end();
   }
 });
+
+test('what was shared in a chat is listed by kind, page by page', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  const say = (kind: string, text: string) => ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, kind, text });
+  await say('text', 'no link here, just http:// and words');
+  await say('text', 'look https://example.com/a and https://example.org');
+  await say('location', '12.9716,77.5946');
+  for (let i = 0; i < 41; i++) await say('text', `https://example.com/${i}`);
+  const shared = (who: Browser, query: string, other = ann.id) => who.call('GET', `/api/chats/${other}/shared${query}`);
+  assert.deepEqual((await shared(bob, '/counts')).data, { media: 0, files: 0, links: 43, places: 1 });
+  const first = (await shared(bob, '?kind=links')).data;
+  assert.deepEqual([first.messages.length, first.hasOlder, first.messages[0].text], [40, true, 'https://example.com/40']);
+  const second = (await shared(bob, `?kind=links&before=${first.messages[39].seq}`)).data;
+  assert.deepEqual([second.messages.length, second.hasOlder, second.messages[1].text], [2, false, 'look https://example.com/a and https://example.org']);
+  assert.equal((await shared(bob, '?kind=places')).data.messages[0].text, '12.9716,77.5946');
+  assert.equal((await shared(bob, '?kind=secrets')).status, 400);
+  assert.deepEqual((await shared(eve, '/counts')).data, { media: 0, files: 0, links: 0, places: 0 });
+});
+
+test('muting is private, and reaches all of your devices', async () => {
+  const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  await send(ann, bob.id, 'hi');
+  const [annLive, bobLive] = [await live(ann), await live(bob)];
+  assert.equal((await ann.call('PUT', `/api/chats/${bob.id}/settings`, { muted: true })).status, 204);
+  const event = await annLive.next('settings');
+  assert.deepEqual([event.muted, event.blocked], [true, false]);
+  assert.deepEqual([(await live(ann)).snapshot.chats[0].muted, (await live(bob)).snapshot.chats[0].muted], [true, false]);
+  assert.ok(!bobLive.events.some((e) => e.type === 'settings'));
+  assert.equal((await ann.call('PUT', `/api/chats/${bob.id}/settings`, {})).status, 400);
+  assert.equal((await ann.call('PUT', `/api/chats/${ann.id}/settings`, { muted: true })).status, 404);
+});
+
+test('blocking stops messages, reactions, typing, posts and presence both ways', async () => {
+  const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  const { data: hello } = await send(ann, bob.id, 'hi');
+  await send(bob, ann.id, 'hey');
+  const post = randomUUID();
+  await bob.call('POST', '/api/posts', { id: post, text: 'from bob' });
+  const posts = async (who: Browser) => (await who.call('GET', '/api/timeline')).data.posts.map((p: { text: string }) => p.text);
+  assert.deepEqual(await posts(ann), ['from bob']);
+  const [annLive, bobLive] = [await live(ann), await live(bob)];
+  await ann.call('PUT', `/api/chats/${bob.id}/settings`, { blocked: true });
+  await annLive.next('settings', (event) => event.blocked === true);
+
+  assert.deepEqual((await send(bob, ann.id, 'hello?')).data, { code: 'blocked' });
+  assert.equal((await send(ann, bob.id, 'bye')).status, 403);
+  assert.equal((await bob.call('PUT', `/api/messages/${hello.id}/reaction`, { emoji: '👍' })).status, 403);
+  assert.equal((await bob.call('PUT', `/api/chats/${ann.id}/theme`, { theme: 'mint' })).status, 403);
+  const before = annLive.events.length;
+  bobLive.socket.send(JSON.stringify({ type: 'typing', to: ann.id, typing: true }));
+  await db.query(`update users set last_seen = now() - interval '5 minutes' where id = $1`, [bob.id]);
+  bobLive.socket.send('{"type":"ping","active":true}');
+  await bobLive.next('contact', (event) => event.contact.id === bob.id);
+  assert.equal(annLive.events.length, before, 'nothing from them arrives');
+  assert.deepEqual([await posts(ann), await posts(bob)], [[], ['from bob']]);
+  assert.equal((await ann.call('PUT', `/api/posts/${post}/like`, { liked: true })).status, 404);
+  const { contacts, chats } = (await live(ann)).snapshot;
+  const theirs = contacts.find((c: { id: string }) => c.id === bob.id);
+  assert.deepEqual([theirs.displayName, theirs.lastSeen, chats[0].blocked, chats[0].messages.length], ['Bob', null, true, 2]);
+  assert.equal((await live(bob)).snapshot.chats[0].blocked, false);
+
+  await ann.call('PUT', `/api/chats/${bob.id}/settings`, { blocked: false });
+  assert.equal((await send(bob, ann.id, 'back')).status, 200);
+  assert.deepEqual(await posts(ann), ['from bob']);
+  assert.ok((await live(ann)).snapshot.contacts.find((c: { id: string }) => c.id === bob.id).lastSeen);
+});
+
+test('deleting a chat only empties your own copy', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  await send(ann, bob.id, 'old https://example.com');
+  const { data: last } = await send(bob, ann.id, 'older words');
+  const annLive = await live(ann);
+  assert.equal((await ann.call('DELETE', `/api/chats/${bob.id}`)).status, 204);
+  assert.equal((await annLive.next('cleared')).seq, last.seq);
+  assert.equal((await eve.call('DELETE', `/api/chats/${bob.id}`)).status, 404);
+  const chatOf = async (who: Browser) => (await live(who)).snapshot.chats[0];
+  assert.deepEqual([(await chatOf(ann)).messages.length, (await chatOf(ann)).hasOlder, (await chatOf(bob)).messages.length], [0, false, 2]);
+  const { data: fresh } = await send(bob, ann.id, 'new words');
+  assert.deepEqual((await chatOf(ann)).messages.map((m: { id: string }) => m.id), [fresh.id]);
+  assert.equal((await chatOf(ann)).hasOlder, false);
+  const ask = async (who: Browser, other: string, path: string) => (await who.call('GET', `/api/chats/${other}/${path}`)).data;
+  assert.equal((await ask(ann, bob.id, `messages?before=${fresh.seq}`)).messages.length, 0);
+  assert.deepEqual([(await ask(ann, bob.id, 'search?q=words')).length, (await ask(bob, ann.id, 'search?q=words')).length], [1, 2]);
+  assert.deepEqual([(await ask(ann, bob.id, 'shared/counts')).links, (await ask(bob, ann.id, 'shared/counts')).links], [0, 1]);
+});
