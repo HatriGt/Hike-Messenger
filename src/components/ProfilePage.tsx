@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Bell, Camera, LogOut, Mail, Moon } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { ArrowLeft, Ban, Bell, Camera, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Star, UserX } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { authErrorMessage, removePicture, saveProfile, setPicture, signOut, type User } from '../services/account';
+import { totalBlocked } from '../services/chat';
+import { live } from '../services/live';
+import { askForPush, push } from '../services/push';
 import { photoData, readPhoto } from '../services/timeline';
+import { install, installApp, needsHomeScreen } from '../install';
+import { BlockedDialog, DeleteAccountDialog, PasswordDialog } from './AccountDialogs';
 import Avatar from './Avatar';
+import { StarredDialog } from './MessageDialogs';
 import PhotoInput from './PhotoInput';
 import Switch from './Switch';
 import UsernameField from './UsernameField';
@@ -15,6 +21,7 @@ interface ProfilePageProps {
   onToggleDark: () => void;
   onToggleMuted: () => void;
   onClose: () => void;
+  onOpenChat: (id: string, messageId?: string) => void;
 }
 
 const Picture: React.FC<{ me: User }> = ({ me }) => {
@@ -73,16 +80,33 @@ const Picture: React.FC<{ me: User }> = ({ me }) => {
   );
 };
 
+const Row: React.FC<{ label: string; icon: React.ReactNode; value?: string | number; danger?: boolean; onClick: () => void }> = ({ label, icon, value, danger, onClick }) => (
+  <button type="button" onClick={onClick} className={`flex min-h-14 w-full items-center gap-3 text-left ${danger ? 'text-danger' : ''}`}>
+    <span className={danger ? '' : 'text-muted'}>{icon}</span>
+    <span className="flex-1">{label}</span>
+    {value !== undefined && <span className="tabular-nums text-muted">{value}</span>}
+    {!danger && <ChevronRight size={19} aria-hidden className="text-muted" />}
+  </button>
+);
+
 /** Takes the place of the home screen, so on a computer the open chat stays next to it. */
-const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark, onToggleMuted, onClose }) => {
+const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark, onToggleMuted, onClose, onOpenChat }) => {
   const [name, setName] = useState(me.displayName);
   const [username, setUsername] = useState(me.username);
   const [phone, setPhone] = useState(me.phone);
+  const [about, setAbout] = useState(me.about);
+  const [dialog, setDialog] = useState<'starred' | 'blocked' | 'password' | 'delete' | null>(null);
+  const [note, setNote] = useState('');
+  const closeDialog = useCallback(() => setDialog(null), []);
+  const starred = live.use((state) => state.starred.size);
+  const blocked = live.use((state) => totalBlocked(state.chats));
+  const permission = push.use((state) => state.permission);
+  const offer = install.use((state) => state.offer);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
-  const changed = name.trim() !== me.displayName || username.trim() !== me.username || phone.trim() !== me.phone;
+  const changed = name.trim() !== me.displayName || username.trim() !== me.username || phone.trim() !== me.phone || about.trim() !== me.about;
   useBack(true, onClose);
 
   const save = async (e: React.FormEvent) => {
@@ -90,17 +114,22 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
     setBusy(true);
     setError('');
     try {
-      const user = await saveProfile({ name: name.trim(), username: username.trim(), phone: phone.trim() });
+      const user = await saveProfile({ name: name.trim(), username: username.trim(), phone: phone.trim(), about: about.trim() });
       // The server tidies these up a little.
       setName(user.displayName);
       setUsername(user.username);
       setPhone(user.phone);
+      setAbout(user.about);
       setSaved(true);
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
       setBusy(false);
     }
+  };
+  const setPrivacy = (change: { hideSeen?: boolean; hideRead?: boolean }) => {
+    setNote('');
+    saveProfile(change).catch((e) => setNote(authErrorMessage(e)));
   };
   const leave = () => {
     setBusy(true);
@@ -130,6 +159,10 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
               Name
               <input className="field mt-1 text-base font-normal" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="name" required />
             </label>
+            <label className="block text-sm font-medium">
+              About (optional)
+              <input className="field mt-1 text-base font-normal" value={about} onChange={(e) => setAbout(e.target.value)} maxLength={140} autoComplete="off" placeholder="A few words about you" />
+            </label>
             <UsernameField value={username} mine={me.username} onChange={setUsername} />
             <div>
               <label className="block text-sm font-medium">
@@ -150,17 +183,43 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
             </button>
           </form>
 
+          <div className="mt-6 border-y border-line">
+            <Row label="Starred messages" icon={<Star size={20} />} value={starred || undefined} onClick={() => setDialog('starred')} />
+          </div>
+
           <h2 className="mt-8 text-lg font-semibold">Settings</h2>
           <div className="mt-1 divide-y divide-line">
             <Switch label="Dark mode" icon={<Moon size={20} />} on={dark} onToggle={onToggleDark} />
             <Switch label="Notifications and sound" icon={<Bell size={20} />} on={!muted} onToggle={onToggleMuted} />
+            {!muted && permission === 'default' && <Row label="Get messages while Hike is closed" icon={<Bell size={20} />} onClick={() => askForPush().catch(() => undefined)} />}
+            {!muted && permission === 'denied' && <p className="py-3 text-sm text-muted">Your browser blocks notifications from Hike. You can allow them in its settings for this site.</p>}
+            {offer && <Row label="Install Hike on this device" icon={<Download size={20} />} onClick={() => installApp()} />}
+            {needsHomeScreen() && <p className="py-3 text-sm text-muted">To get messages while Hike is closed, tap Share in Safari, then Add to Home Screen, and open Hike from there.</p>}
+          </div>
+
+          <h2 className="mt-8 text-lg font-semibold">Privacy</h2>
+          <div className="mt-1 divide-y divide-line">
+            <Switch label="Show when I was last here" icon={<Eye size={20} />} on={!me.hideSeen} onToggle={() => setPrivacy({ hideSeen: !me.hideSeen })} />
+            <Switch label="Show when I’ve read a message" icon={<CheckCheck size={20} />} on={!me.hideRead} onToggle={() => setPrivacy({ hideRead: !me.hideRead })} />
+            <Row label="Blocked people" icon={<Ban size={20} />} value={blocked || undefined} onClick={() => setDialog('blocked')} />
+          </div>
+
+          <h2 className="mt-8 text-lg font-semibold">Account</h2>
+          <div className="mt-1 divide-y divide-line">
             <p className="flex min-h-14 items-center gap-3">
               <Mail size={20} className="shrink-0 text-muted" />
               <span className="shrink-0">Email</span>
               <span className="min-w-0 flex-1 truncate text-right text-muted">{me.email}</span>
             </p>
+            <Row label={me.hasPassword ? 'Change password' : 'Set a password'} icon={<KeyRound size={20} />} onClick={() => setDialog('password')} />
+            <Row label="Delete account" danger icon={<UserX size={20} />} onClick={() => setDialog('delete')} />
           </div>
 
+          {note && (
+            <p role="status" className="mt-3 text-sm font-medium">
+              {note}
+            </p>
+          )}
           <div className="mt-5">
             {confirming ? (
               <div className="flex items-center gap-2">
@@ -179,6 +238,29 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
           </div>
         </div>
       </div>
+
+      {dialog === 'starred' && (
+        <StarredDialog
+          myUid={me.id}
+          onClose={closeDialog}
+          onOpen={(contactId, messageId) => {
+            closeDialog();
+            onOpenChat(contactId, messageId);
+          }}
+        />
+      )}
+      {dialog === 'blocked' && <BlockedDialog onClose={closeDialog} />}
+      {dialog === 'delete' && <DeleteAccountDialog hasPassword={me.hasPassword} onClose={closeDialog} />}
+      {dialog === 'password' && (
+        <PasswordDialog
+          hasPassword={me.hasPassword}
+          onClose={closeDialog}
+          onDone={() => {
+            closeDialog();
+            setNote('Your password is changed.');
+          }}
+        />
+      )}
     </section>
   );
 };

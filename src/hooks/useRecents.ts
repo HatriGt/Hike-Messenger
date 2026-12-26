@@ -1,6 +1,6 @@
 import { createStore } from '../services/store';
 import { isSticker, type StickerId } from '../stickers';
-import { read, write } from './usePreferences';
+import { read, write } from '../storage';
 
 /** What was used last on this device, newest first. None of these ever contain a comma. */
 const KEYS = { emoji: 'hike-recent-emoji', gifs: 'hike-recent-gifs', stickers: 'hike-recent' } as const;

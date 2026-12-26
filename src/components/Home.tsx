@@ -21,7 +21,7 @@ interface HomeProps {
   hidden: boolean;
   selectedId: string | null;
   hasUnread: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, messageId?: string) => void;
   onNewChat: () => void;
   onOpenProfile: () => void;
 }

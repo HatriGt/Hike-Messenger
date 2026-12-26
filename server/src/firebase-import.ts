@@ -98,7 +98,8 @@ async function importMessages(client: PoolClient, docs: Doc[], known: Set<string
       await client.query(
         `update chat_members c set
            delivered_seq = greatest(c.delivered_seq, m.seq),
-           read_seq = case when $3 then greatest(c.read_seq, m.seq) else c.read_seq end
+           read_seq = case when $3 then greatest(c.read_seq, m.seq) else c.read_seq end,
+           shown_read_seq = case when $3 then greatest(c.shown_read_seq, m.seq) else c.shown_read_seq end
          from messages m where m.id = $1 and c.chat_id = m.chat_id and c.user_id = $2`,
         [doc.id, to, doc.read === true]
       );

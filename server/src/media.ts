@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { fail, type Context } from './app.ts';
 import { announce, type UserRow } from './users.ts';
 
-const MAX_AVATAR = 512 * 1024;
+export const MAX_AVATAR = 512 * 1024;
 const MAX_GIF = 5 * 1024 * 1024;
 /** Pictures never change under the same address. */
 export const FOREVER = 'private, max-age=31536000, immutable';
@@ -56,7 +56,10 @@ export async function mediaRoutes(app: FastifyInstance, { db, hub, config, requi
 
   // The keys can't be guessed, so only people who were shown a picture or GIF can open it.
   app.get<{ Params: { key: string } }>('/api/photos/:key', async (request, reply) => {
-    const { rows } = await db.query<{ jpeg: Buffer }>('select jpeg from user_photos where key = $1', [request.params.key]);
+    const { rows } = await db.query<{ jpeg: Buffer }>(
+      'select jpeg from user_photos where key = $1 union all select jpeg from chat_photos where key = $1',
+      [request.params.key]
+    );
     if (!rows[0]) return fail(reply, 404, 'not-found');
     return reply.headers({ 'content-type': 'image/jpeg', 'cache-control': FOREVER }).send(rows[0].jpeg);
   });

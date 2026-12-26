@@ -1,6 +1,6 @@
 import { createStore } from '../services/store';
 import { PACKS } from '../stickers';
-import { read, write } from './usePreferences';
+import { read, write } from '../storage';
 
 const starters = PACKS.filter((pack) => pack.starter).map((pack) => pack.id);
 const saved = read('hike-packs')?.split(',').filter(Boolean);

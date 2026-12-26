@@ -1,22 +1,29 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Copy, Reply as ReplyArrow, SmilePlus } from 'lucide-react';
+import { Ban, Check, CornerUpRight, MoreHorizontal, Reply as ReplyArrow, Star } from 'lucide-react';
 import { burstFrom, emojisIn, STICKER_BITS } from '../burst';
-import { useBack } from '../hooks/useBack';
 import { isSticker } from '../stickers';
 import { isMovingEmoji, readGif } from '../services/gifs';
-import type { Message, Status } from '../types';
-import { formatTime, isOnlyEmojis, LINK } from '../utils';
+import type { Contact, Message, Status } from '../types';
+import { colorFor, formatTime, isOnlyEmojis, LINK, previewText } from '../utils';
+import Avatar from './Avatar';
 import MessageStatus from './MessageStatus';
 import Nudge from './Nudge';
 import { Document, Picture, PlaceCard } from './Attachment';
 import { QuotedMessage } from './Quote';
 import Sticker from './Sticker';
+import VoiceNote from './VoiceNote';
 
-const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
-/** How long a finger rests on a message, in milliseconds, before its reactions open. */
+/** How long a finger rests on a message, in milliseconds, before its menu opens. */
 const HOLD = 380;
 /** How far, in pixels, a message is pulled aside before letting go answers it. */
 const PULL = 56;
+
+export interface Place {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
 
 interface MessageBubbleProps {
   message: Message;
@@ -31,9 +38,19 @@ interface MessageBubbleProps {
   fresh: boolean;
   myUid: string;
   highlight: string;
-  canReact: boolean;
-  /** Who the other person is, for quotes. */
-  name: string;
+  /** Connected, and not looking at what a search found. */
+  canOpen: boolean;
+  /** Also false in a blocked chat. */
+  canAnswer: boolean;
+  /** Who wrote it, when that isn't clear from the chat: in groups. */
+  author: Contact | null;
+  starred: boolean;
+  /** Its menu is open. */
+  open: boolean;
+  /** Null unless messages are being picked. */
+  selected: boolean | null;
+  onMenu: (messageId: string, at: Place) => void;
+  onSelect: (messageId: string) => void;
   onReact: (messageId: string, emoji: string | null) => void;
   onReply: (message: Message) => void;
   /** Goes to the message that a quote is from. */
@@ -75,9 +92,7 @@ const GifImage: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, grouped, tail, fresh, myUid, highlight, canReact, name, onReact, onReply, onJump }) => {
-  /** Where the reaction picker opens, or null while it is closed. */
-  const [picking, setPicking] = useState<'above' | 'below' | null>(null);
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, grouped, tail, fresh, myUid, highlight, canOpen, canAnswer, author, starred, open, selected, onMenu, onSelect, onReact, onReply, onJump }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -97,10 +112,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     return all;
   }, {});
 
-  const react = (emoji: string) => {
-    onReact(message.id, emoji === myReaction ? null : emoji);
-    setPicking(null);
-  };
+  const react = (emoji: string) => onReact(message.id, emoji === myReaction ? null : emoji);
 
   /** Emojis and party stickers throw a handful of themselves in the air. */
   const bits = emojiOnly ? emojisIn(text) : kind === 'sticker' && isSticker(text) ? (STICKER_BITS[text] ?? []) : [];
@@ -135,11 +147,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     if (added.length) burstFrom(chipsRef.current, added.map(([, emoji]) => emoji));
   }, [reactions]);
 
-  const answer = () => {
-    setPicking(null);
-    onReply(message);
-  };
-  const canReply = canReact && !message.pending && kind !== 'nudge';
+  const answer = () => onReply(message);
+  const picking = selected !== null;
+  const canReply = canAnswer && !picking && !message.pending && kind !== 'nudge' && kind !== 'deleted';
   const setPull = (by: number) => rootRef.current?.style.setProperty('--pull', `${by}`);
   const endPull = (e: React.PointerEvent) => {
     const now = pull.current;
@@ -152,7 +162,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
   /** Pulling a message to the right answers it. The far left belongs to the phone's own back swipe. */
   const pulls = canReply && {
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType !== 'mouse' && e.clientX > 24 && !picking) pull.current = { x: e.clientX, y: e.clientY, by: 0, on: false };
+      if (e.pointerType !== 'mouse' && e.clientX > 24) pull.current = { x: e.clientX, y: e.clientY, by: 0, on: false };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const now = pull.current;
@@ -177,20 +187,18 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     onPointerCancel: endPull,
   };
 
-  const openPicker = () => {
-    const root = rootRef.current;
-    if (!root) return;
-    const area = root.closest('.overflow-y-auto')?.getBoundingClientRect().top ?? 0;
-    setPicking(root.getBoundingClientRect().top - area < 130 ? 'below' : 'above');
+  const openMenu = () => {
+    const body = bodyRef.current?.getBoundingClientRect();
+    if (body) onMenu(message.id, { left: body.left, right: body.right, top: body.top, bottom: body.bottom });
   };
 
-  /** A finger that opened the reactions must not also open the photo or link under it. */
+  /** A finger that opened the menu must not also open the photo or link under it. */
   const held = useRef(false);
   const letGo = () => {
     clearTimeout(hold.current?.timer);
     hold.current = null;
   };
-  const holds = canReact && !message.pending && {
+  const holds = canOpen && !picking && !message.pending && {
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType === 'mouse') return;
       letGo();
@@ -198,7 +206,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
       const timer = window.setTimeout(() => {
         held.current = true;
         navigator.vibrate?.(12);
-        openPicker();
+        openMenu();
       }, HOLD);
       hold.current = { timer, x: e.clientX, y: e.clientY };
     },
@@ -207,30 +215,32 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     },
     onPointerUp: letGo,
     onPointerCancel: letGo,
-    onContextMenu: (e: React.MouseEvent) => matchMedia('(pointer: coarse)').matches && e.preventDefault(),
+    onContextMenu: (e: React.MouseEvent) => {
+      if (matchMedia('(pointer: coarse)').matches) return e.preventDefault();
+      // The browser's own menu is still there for links and for words that are selected.
+      if ((e.target as HTMLElement).closest('a') || getSelection()?.toString()) return;
+      e.preventDefault();
+      openMenu();
+    },
   };
   useEffect(() => letGo, []);
   const ignoreHeld = (e: React.MouseEvent) => {
-    if (!held.current && !picking) return;
-    // The next tap only puts the reactions away.
-    if (!held.current) setPicking(null);
+    if (!held.current) return;
     held.current = false;
     e.preventDefault();
     e.stopPropagation();
   };
 
-  useBack(!!picking, () => setPicking(null));
-  useEffect(() => {
-    if (!picking) return;
-    const close = (e: PointerEvent) => !rootRef.current?.contains(e.target as Node) && setPicking(null);
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(null);
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [picking]);
+  const writer = author && !grouped && (
+    <span className={`block truncate text-[0.8125rem] font-semibold leading-5 ${bare ? 'on-scene mb-1 rounded-full px-2.5' : framed ? 'px-2.5 pt-1' : ''}`} style={{ color: `color-mix(in srgb, ${colorFor(author.displayName)} 62%, var(--ink))` }}>
+      {author.displayName}
+    </span>
+  );
+  const passedOn = message.forwarded && (
+    <span className={`flex items-center gap-1 text-[0.8125rem] italic leading-5 ${bare ? 'on-scene mb-1 rounded-full px-2.5 text-muted' : `${framed ? 'px-2.5 pt-0.5' : ''} ${mine ? 'text-white' : 'text-muted'}`}`}>
+      <CornerUpRight size={14} aria-hidden /> Forwarded
+    </span>
+  );
 
   const meta = (
     <span
@@ -238,6 +248,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
         bare ? 'on-scene rounded-full px-2 py-px text-muted' : mine || timeInside ? 'text-white' : 'text-muted'
       }`}
     >
+      {starred && <Star size={12} fill="currentColor" aria-label="Starred" />}
+      {message.edited && <span>Edited</span>}
       {formatTime(message.createdAt)}
       {mine && status && <MessageStatus status={status} />}
     </span>
@@ -248,9 +260,21 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
       ref={rootRef}
       {...pulls}
       data-id={message.id}
-      data-picking={picking ? '' : undefined}
-      className={`message group relative flex flex-col ${picking ? 'z-10' : ''} ${mine ? 'items-end' : 'items-start'} ${grouped ? 'mt-1' : 'mt-3.5'}`}
+      data-picking={open ? '' : undefined}
+      className={`message group relative flex flex-col ${mine ? 'items-end' : 'items-start'} ${author ? 'pl-10' : ''} ${picking ? 'choosing' : ''} ${selected ? 'chosen' : ''} ${grouped ? 'mt-1' : 'mt-3.5'}`}
     >
+      {picking && !message.pending && (
+        <button type="button" role="checkbox" aria-checked={!!selected} aria-label={`${author ? `${author.displayName}, ` : mine ? 'You, ' : ''}${previewText(message, myUid)}, ${formatTime(message.createdAt)}`} onClick={() => onSelect(message.id)} className="absolute -inset-x-2 -inset-y-0.5 z-[2] flex items-center rounded-xl px-2">
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 shadow-sm transition duration-200 ${selected ? 'border-accent bg-accent text-white' : 'border-muted bg-surface'}`}>
+            {selected && <Check size={15} strokeWidth={3} className="pop-in" />}
+          </span>
+        </button>
+      )}
+      {author && tail && (
+        <span className="author-face absolute bottom-0 left-0 flex transition-opacity duration-200">
+          <Avatar name={author.displayName} photoURL={author.photoURL} className="h-8 w-8 text-xs" />
+        </span>
+      )}
       {canReply && (
         <span aria-hidden className="pull-hint">
           <ReplyArrow size={18} />
@@ -258,7 +282,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
       )}
       <div className={`pulled flex max-w-[85%] items-center gap-1 md:max-w-[70%] ${mine ? 'flex-row-reverse' : ''}`}>
         <div className={`flex min-w-0 flex-col ${mine ? 'items-end origin-bottom-right' : 'items-start origin-bottom-left'} ${fresh && kind !== 'nudge' ? (mine ? 'message-in message-out' : 'message-in') : ''}`}>
-          {reply && <QuotedMessage reply={reply} myUid={myUid} name={name} tucked={!bare} onOpen={() => onJump(reply.id)} />}
+          {reply && <QuotedMessage reply={reply} myUid={myUid} tucked={!bare} onOpen={() => onJump(reply.id)} />}
           <div
             ref={bodyRef}
             {...holds}
@@ -266,13 +290,19 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             onClickCapture={ignoreHeld}
             data-message
             data-words={bare || !text ? undefined : ''}
-            className={`relative min-w-0 max-w-full transition-transform duration-200 ease-out-expo ${picking ? 'scale-[1.03]' : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
+            className={`relative min-w-0 max-w-full transition-transform duration-200 ease-out-expo ${open ? 'scale-[1.03]' : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
               bare
                 ? `flex flex-col ${mine ? 'items-end' : 'items-start'}`
                 : `rounded-[1.25rem] shadow-sm ${framed ? 'p-[0.2rem]' : 'px-3.5 py-2'} ${mine ? `my-bubble text-white ${pointed ? 'rounded-br-md' : ''}` : `their-bubble ${pointed ? 'rounded-bl-md' : ''}`}`
             }`}
           >
-            {kind === 'nudge' ? (
+            {writer}
+            {passedOn}
+            {kind === 'deleted' ? (
+              <span className="flex items-center gap-1.5 text-[0.95rem] italic opacity-80">
+                <Ban size={16} aria-hidden /> {previewText(message, myUid)}
+              </span>
+            ) : kind === 'nudge' ? (
               <Nudge mine={mine} play={fresh} />
             ) : kind === 'gif' ? (
               <GifImage text={text} />
@@ -284,6 +314,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
               )
             ) : kind === 'location' ? (
               <PlaceCard text={text} />
+            ) : file && kind === 'voice' ? (
+              <VoiceNote file={file} wave={text} />
             ) : file && kind === 'file' ? (
               <Document file={file} />
             ) : (
@@ -293,7 +325,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
                 </Picture>
               )
             )}
-            {(kind === 'text' || (file && text)) && (
+            {(kind === 'text' || (file && text && kind !== 'voice')) && (
               <span className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${emojiOnly ? 'text-5xl leading-tight' : 'text-[0.95rem]'} ${framed ? 'block w-0 min-w-full px-2.5 pt-1.5' : file ? 'block w-0 min-w-full pt-1' : ''}`}>
                 {text.split(LINK).map((part, i) =>
                   i % 2 ? (
@@ -311,7 +343,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             ) : (
               !timeInside && (
                 <span className={kind === 'text' ? 'float-right ml-3 mt-1.5' : `flex items-center justify-end ${framed ? 'gap-2 px-2.5 pb-1 pt-1' : ''}`}>
-                  {kind === 'location' && <span className="mr-auto text-[0.9rem] font-medium">{mine ? 'My location' : `${name}’s location`}</span>}
+                  {kind === 'location' && <span className="mr-auto text-[0.9rem] font-medium">{mine ? 'My location' : 'Their location'}</span>}
                   {meta}
                 </span>
               )
@@ -323,56 +355,21 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             <ReplyArrow size={18} />
           </button>
         )}
-        {canReact && !message.pending && (
+        {canOpen && !picking && !message.pending && (
           // Fingers hold the message instead. The button stays for screen readers.
           <button
             type="button"
-            onClick={() => (picking ? setPicking(null) : openPicker())}
-            aria-label="React to message"
-            aria-expanded={!!picking}
+            onClick={openMenu}
+            aria-label="React and more"
+            title="React and more"
+            aria-haspopup="menu"
+            aria-expanded={open}
             className="icon-button h-9 w-9 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:sr-only"
           >
-            <SmilePlus size={18} />
+            <MoreHorizontal size={19} />
           </button>
         )}
       </div>
-
-      {picking && (
-        <div
-          data-message
-          className={`pop-in absolute flex items-center rounded-full border border-line bg-surface p-1 shadow-lg ${
-            picking === 'above' ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top'
-          }`}
-        >
-          {REACTIONS.map((emoji, i) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => react(emoji)}
-              aria-label={`React with ${emoji}`}
-              aria-pressed={emoji === myReaction}
-              style={{ animationDelay: `${i * 28}ms` }}
-              className="reaction group/r h-11 w-10 rounded-full text-[1.4rem] aria-pressed:bg-soft"
-            >
-              <span className="block transition-transform duration-300 ease-spring group-active/r:scale-90 [@media(hover:hover)]:group-hover/r:-translate-y-1 [@media(hover:hover)]:group-hover/r:scale-125">{emoji}</span>
-            </button>
-          ))}
-          {kind === 'text' && (
-            <button
-              type="button"
-              className="icon-button ml-0.5 h-11 w-10"
-              aria-label="Copy message"
-              title="Copy message"
-              onClick={() => {
-                navigator.clipboard?.writeText(text).catch(() => undefined);
-                setPicking(null);
-              }}
-            >
-              <Copy size={18} />
-            </button>
-          )}
-        </div>
-      )}
 
       {Object.keys(counts).length > 0 && (
         <div ref={chipsRef} data-message className={`pulled relative z-[1] flex gap-1 ${bare ? 'mt-1' : '-mt-1.5 px-2'}`}>
@@ -380,7 +377,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             <button
               key={emoji}
               type="button"
-              disabled={!canReact}
+              disabled={!canAnswer}
               onClick={() => react(emoji)}
               aria-label={`${emoji} ${count}${emoji === myReaction ? ', remove your reaction' : ''}`}
               className={`pop-in rounded-full border bg-surface px-2 py-0.5 text-sm shadow-sm ${emoji === myReaction ? 'border-link' : 'border-line'}`}

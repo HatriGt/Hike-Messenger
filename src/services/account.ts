@@ -1,5 +1,6 @@
 import type { Contact } from '../types';
 import { api, ApiError, isOffline } from './api';
+import { clearDrafts } from './drafts';
 import { createStore } from './store';
 
 /** The signed-in person. Only they see their own email and phone number. */
@@ -8,6 +9,10 @@ export type User = Omit<Contact, 'lastSeen'> & {
   phone: string;
   /** The username was made up for them, so they should be asked for one. */
   pickUsername: boolean;
+  hideSeen: boolean;
+  hideRead: boolean;
+  /** False for someone who only signs in with Google. */
+  hasPassword: boolean;
 };
 
 export const session = createStore<{ user: User | null; loading: boolean; unreachable: boolean }>({
@@ -17,7 +22,11 @@ export const session = createStore<{ user: User | null; loading: boolean; unreac
 });
 
 const enter = (user: User) => session.set({ user, loading: false, unreachable: false });
-const leave = () => session.set({ user: null, loading: false, unreachable: false });
+/** Drops what this device remembers about the person. */
+const leave = () => {
+  clearDrafts();
+  session.set({ user: null, loading: false, unreachable: false });
+};
 
 /** Asks the server who is signed in. Keeps the current answer if it can't be reached. */
 export async function checkSession() {
@@ -50,7 +59,14 @@ export const sendResetLink = (email: string) => api('POST', '/auth/forgot', { em
 export const choosePassword = async (token: string, password: string) =>
   enter(await api<User>('POST', '/auth/reset', { token, password }));
 
-export async function saveProfile(changes: { name?: string; username?: string; phone?: string }) {
+export const changePassword = async (current: string, password: string) => enter(await api<User>('PUT', '/me/password', { current, password }));
+
+export async function deleteAccount(password: string) {
+  await api('POST', '/me/delete', { password });
+  leave();
+}
+
+export async function saveProfile(changes: { name?: string; username?: string; phone?: string; about?: string; hideSeen?: boolean; hideRead?: boolean }) {
   const user = await api<User>('PATCH', '/me', changes);
   enter(user);
   return user;

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { colorFor } from '../utils';
 
 interface AvatarProps {
   name: string;
@@ -7,14 +8,9 @@ interface AvatarProps {
   className?: string;
 }
 
-const COLORS = ['#1a73e8', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
-
 /** Lit from the top left, so that it doesn't look flat. */
 const shade = (color: string) =>
   `linear-gradient(145deg, color-mix(in oklab, ${color}, white 20%), ${color} 55%, color-mix(in oklab, ${color}, black 16%))`;
-
-const colorFor = (name: string) =>
-  COLORS[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % COLORS.length];
 
 const initials = (name: string) => {
   const words = name.trim().split(/\s+/).filter(Boolean);

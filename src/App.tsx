@@ -7,7 +7,7 @@ const ChatLayout = lazy(() => import('./components/ChatLayout'));
 
 const App: React.FC = () => {
   const { user, loading, unreachable } = session.use((state) => state);
-  // Emailed links and failed Google sign-ins put their details after the #.
+  // Emailed links, notifications and failed Google sign-ins put their details after the #.
   const [link, setLink] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
   const resetToken = link.get('reset');
 
@@ -33,7 +33,7 @@ const App: React.FC = () => {
   if (user && !resetToken) {
     return (
       <Suspense fallback={<SkeletonLoader />}>
-        <ChatLayout key={user.id} user={user} />
+        <ChatLayout key={user.id} user={user} startWith={link.get('chat')} />
       </Suspense>
     );
   }

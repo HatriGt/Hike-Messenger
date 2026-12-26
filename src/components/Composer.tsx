@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, Paperclip, SendHorizontal, Smile, WifiOff } from 'lucide-react';
+import { Check, Keyboard, Mic, Paperclip, SendHorizontal, Smile, Trash2, WifiOff } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
-import { isBlockedError, sendGif, sendLocation, sendSticker, sendText, setTyping } from '../services/chat';
-import { fileError, isCancelled, sendFile, tooBig, type Picked } from '../services/files';
+import { ApiError } from '../services/api';
+import { editMessage, isBlockedError, sendGif, sendLocation, sendSticker, sendText, setTyping } from '../services/chat';
+import { drafts, setDraft } from '../services/drafts';
+import { fileError, formatLength, isCancelled, sendFile, sendVoice, tooBig, type Picked } from '../services/files';
 import { uploadGif } from '../services/gifs';
 import type { Message } from '../types';
 import type { StickerId } from '../stickers';
+import { canRecord, LONGEST, useRecorder } from '../voice';
 import AttachPanel from './AttachPanel';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
 import { StickerFace } from './Icons';
@@ -16,9 +19,6 @@ import { NudgeIcon } from './Nudge';
 import { ReplyBar } from './Quote';
 import SendFiles from './SendFiles';
 import SendLocation from './SendLocation';
-
-/** Unsent text per chat, kept while the app is open. */
-const drafts = new Map<string, string>();
 
 interface ComposerProps {
   myUid: string;
@@ -32,6 +32,9 @@ interface ComposerProps {
   /** The message being answered. */
   replying: Message | null;
   onReplying: (message: Message | null) => void;
+  /** My own message being changed. */
+  editing: Message | null;
+  onEditing: (message: Message | null) => void;
 }
 
 /** More than this at once is likely a slip of the finger. */
@@ -42,9 +45,8 @@ type Side = 'recent' | 'attach' | 'stickers';
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The message box. Its round button nudges while the box is empty, and sends once there is something to send. */
-const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying }) => {
-  const draftKey = `${myUid}_${contactId}`;
-  const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
+const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying, editing, onEditing }) => {
+  const [text, setText] = useState(() => drafts.get()[contactId] ?? '');
   const [panel, setPanel] = useState<PanelTab | 'attach' | null>(null);
   const [picked, setPicked] = useState<{ files: File[]; asDocuments: boolean } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -52,7 +54,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const typingSentAt = useRef(0);
   const sentAt = useRef(0);
-  const ready = !!text.trim();
+  const ready = !!text.trim() || !!editing;
+  const unchanged = !!editing && (!text.trim() || text.trim() === editing.text);
 
   const showPanel = useCallback((next: PanelTab | 'attach' | null) => {
     heightBefore.current = rootRef.current?.offsetHeight ?? null;
@@ -93,7 +96,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   // Answering makes the message box taller. The chat glides up to make room, and back down.
   const quoteRef = useRef<HTMLDivElement>(null);
   const quoteHeight = useRef(0);
-  const replyId = replying?.id;
+  const replyId = (editing ?? replying)?.id;
   useLayoutEffect(() => {
     const before = quoteHeight.current;
     quoteHeight.current = quoteRef.current?.offsetHeight ?? 0;
@@ -113,7 +116,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
 
   const updateText = (value: string) => {
     setText(value);
-    drafts.set(draftKey, value);
+    if (editing) return;
+    setDraft(contactId, value);
     if (!value.trim()) stopTyping();
     else if (Date.now() - typingSentAt.current > 3000) {
       typingSentAt.current = Date.now();
@@ -123,12 +127,35 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
 
   const reason = (error: unknown, otherwise: string) => (isBlockedError(error) ? `${contactName} can’t get messages from you.` : otherwise);
 
+  // Changing a message borrows the box. What was being written comes back afterwards.
+  const editId = editing?.id;
+  useLayoutEffect(() => {
+    if (!editing) return;
+    setText(editing.text);
+    return () => setText(drafts.get()[contactId] ?? '');
+    // Only when another message is picked. A reaction to this one also makes it a new object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, contactId]);
+  const stopEditing = useCallback(() => onEditing(null), [onEditing]);
+  useBack(!!editing, stopEditing);
+
+  const saveEdit = async (message: Message, words: string) => {
+    stopEditing();
+    if (words === message.text) return;
+    try {
+      await editMessage(message.id, words);
+    } catch (e) {
+      onError(e instanceof ApiError && e.code === 'too-late' ? 'Messages can only be changed for an hour.' : 'Your change wasn’t saved. Try again.');
+    }
+  };
+
   const handleSend = async () => {
     const body = text.trim();
     if (!body || !online) return;
-    sentAt.current = Date.now();
-    updateText('');
     onError('');
+    sentAt.current = Date.now();
+    if (editing) return saveEdit(editing, body);
+    updateText('');
     onReplying(null);
     try {
       await sendText(contactId, body, replying);
@@ -138,7 +165,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       // Put the text back, unless they have started typing something new.
       setText((current) => current || body);
       if (replying) onReplying(replying);
-      if (!drafts.get(draftKey)) drafts.set(draftKey, body);
+      if (!drafts.get()[contactId]) setDraft(contactId, body);
     }
   };
 
@@ -163,6 +190,25 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     onReplying(null);
     sendLocation(contactId, place, replying).catch((e) => onError(reason(e, 'Your location wasn’t sent. Try again.')));
   };
+
+  const { levels, seconds, start, cancel, finish } = useRecorder(onError);
+  const recording = !!levels;
+  useBack(recording, cancel);
+  const handleVoice = useCallback(async () => {
+    const recorded = await finish();
+    if (!recorded) return;
+    onReplying(null);
+    sendVoice(contactId, recorded, replying).catch((e) => isCancelled(e) || onError(isBlockedError(e) ? `${contactName} can’t get messages from you.` : fileError(e, 'Voice message')));
+  }, [finish, contactId, contactName, replying, onReplying, onError]);
+  useEffect(() => {
+    if (seconds >= LONGEST) handleVoice();
+  }, [seconds, handleVoice]);
+  useEffect(() => {
+    if (!recording) return;
+    const escape = (e: KeyboardEvent) => e.key === 'Escape' && cancel();
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [recording, cancel]);
 
   const choose = useCallback(
     (files: File[], asDocuments = false) => {
@@ -233,7 +279,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const toggleButton = (tab: Side, icon: React.ReactNode, label: string) => (
     <button
       type="button"
-      className={`icon-button aria-expanded:text-link ${tab === 'recent' ? '' : 'w-10'}`}
+      className={`icon-button aria-expanded:text-link ${tab === 'recent' ? '' : 'w-10'} ${tab === 'stickers' && !panel ? 'max-[359px]:hidden' : ''}`}
       onClick={() => toggle(tab)}
       aria-expanded={side === tab}
       aria-label={side === tab ? 'Back to typing' : label}
@@ -242,6 +288,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       {side === tab ? <Keyboard size={22} /> : icon}
     </button>
   );
+
+  const mainLabel = recording ? 'Send voice message' : editing ? 'Save change' : ready ? 'Send message' : 'Send a nudge';
 
   return (
     <footer ref={rootRef} className="relative z-[6] shrink-0">
@@ -261,12 +309,29 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
         className={`flex items-end gap-2 px-2.5 pt-1 md:px-5 ${panel ? 'pb-2.5' : 'pb-[max(0.625rem,env(safe-area-inset-bottom))] md:pb-4'}`}
       >
         <div className="min-w-0 flex-1 rounded-[1.5625rem] bg-surface p-[0.1875rem] shadow-card ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-[var(--bubble)]">
-          {replying && (
-            <div ref={quoteRef} key={replying.id} className="quote-in">
-              <ReplyBar reply={replying} myUid={myUid} name={contactName} onClose={() => onReplying(null)} />
+          {(editing ?? replying) && (
+            <div ref={quoteRef} key={replyId} className="quote-in">
+              <ReplyBar reply={(editing ?? replying)!} myUid={myUid} editing={!!editing} onClose={() => (editing ? stopEditing() : onReplying(null))} />
             </div>
           )}
-          <div className="flex min-h-[2.75rem] items-end">
+          {levels && (
+            <div className="fade-in flex min-h-[2.75rem] items-center gap-2">
+              <button type="button" onClick={cancel} className="icon-button text-danger" aria-label="Delete recording" title="Delete recording">
+                <Trash2 size={21} />
+              </button>
+              <span className="recording h-2.5 w-2.5 shrink-0 rounded-full bg-danger" />
+              <span role="timer" aria-label="Recording" className="w-10 shrink-0 tabular-nums">
+                {formatLength(seconds)}
+              </span>
+              {/* The newest sound comes in on the right. */}
+              <span aria-hidden className="mr-3 flex h-7 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden">
+                {levels.slice(-90).map((level, i) => (
+                  <span key={i} className="w-[3px] shrink-0 rounded-full bg-link" style={{ height: `${Math.min(100, 12 + level * 420)}%` }} />
+                ))}
+              </span>
+            </div>
+          )}
+          <div className={`min-h-[2.75rem] items-end ${recording ? 'hidden' : 'flex'}`}>
           {toggleButton('recent', <Smile size={23} />, 'Emoji, GIFs and more')}
           <textarea
             ref={inputRef}
@@ -278,35 +343,55 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             onFocus={() => isTouch() && closePanel()}
             onBlur={stopTyping}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && replying) onReplying(null);
+              if (e.key === 'Escape') {
+                if (editing) stopEditing();
+                else if (replying) onReplying(null);
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSend();
               }
             }}
             placeholder="Message"
-            aria-label={`Message ${contactName}`}
+            aria-label={editing ? 'Edit message' : `Message ${contactName}`}
             className="block min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none placeholder:text-muted"
           />
-          {toggleButton('attach', <Paperclip size={21} />, 'Attach a photo, file or location')}
+          {!editing && toggleButton('attach', <Paperclip size={21} />, 'Attach a photo, file or location')}
           {/* Makes room for words. The stickers are also one tab away from the emoji. */}
           {(!ready || side === 'stickers') && toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
+          {!ready && canRecord() && (
+            <button
+              type="button"
+              className="icon-button w-10"
+              disabled={!online}
+              onClick={() => {
+                closePanel();
+                onError('');
+                start();
+              }}
+              aria-label="Record a voice message"
+              title="Record a voice message"
+            >
+              <Mic size={22} />
+            </button>
+          )}
           </div>
         </div>
         <button
-          type={ready ? 'submit' : 'button'}
+          type={ready && !recording ? 'submit' : 'button'}
           // Keeps the keyboard open while sending.
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => {
+            if (recording) return void handleVoice();
             // A second quick tap on "send" isn't meant as a nudge.
             if (!ready && Date.now() - sentAt.current > 600) onNudge();
           }}
           className="my-bubble flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white shadow-card transition duration-300 ease-spring hover:brightness-110 active:scale-[0.86] disabled:opacity-60"
-          disabled={!online}
-          aria-label={ready ? 'Send message' : 'Send a nudge'}
-          title={ready ? 'Send message' : 'Send a nudge'}
+          disabled={!online || unchanged}
+          aria-label={mainLabel}
+          title={mainLabel}
         >
-          {ready ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon size={27} /></span>}
+          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon size={27} /></span>}
         </button>
       </form>
       {panel === 'attach' && (

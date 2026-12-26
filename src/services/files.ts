@@ -1,4 +1,5 @@
 import type { Reply, SentFile } from '../types';
+import type { Recording } from '../voice';
 import { api, ApiError, isOffline } from './api';
 import { queueMessage } from './live';
 import { photoData } from './timeline';
@@ -10,7 +11,7 @@ const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 
 /** Something picked from this device, ready to be sent. */
 export interface Picked extends SentFile {
-  kind: 'photo' | 'video' | 'file' | 'gif';
+  kind: 'photo' | 'video' | 'file' | 'gif' | 'voice';
   type: string;
   data: Blob;
   /** Addresses that only work on this page. The preview is empty for documents. */
@@ -148,6 +149,11 @@ export function sendFile(contactId: string, file: Picked, caption: string, reply
   const { id, name, size, width, height, seconds } = file;
   here.set(id, file);
   return queueMessage(contactId, file.kind, caption, reply, { file: { id, name, size, width, height, seconds }, upload: () => upload(file) });
+}
+
+export function sendVoice(contactId: string, { data, seconds, wave }: Recording, reply?: Reply | null) {
+  const file: Picked = { id: crypto.randomUUID(), kind: 'voice', name: 'Voice message', size: data.size, width: null, height: null, seconds, type: data.type, data, src: URL.createObjectURL(data), preview: '' };
+  return sendFile(contactId, file, wave, reply);
 }
 
 export function fileError(error: unknown, name: string) {

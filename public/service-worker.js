@@ -39,3 +39,35 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// A message while Hike is closed. The page itself rings when it is open.
+self.addEventListener('push', (event) => {
+  const { chat, title, body } = event.data ? event.data.json() : {};
+  if (!title) return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((windows) => {
+      // Safari stops sending if a message is ever kept quiet.
+      const safari = /^((?!chrom|android).)*safari/i.test(self.navigator.userAgent);
+      if (!safari && windows.some((page) => page.visibilityState === 'visible')) return undefined;
+      return self.registration.showNotification(title, {
+        body,
+        icon: '/HikeLogo192x192.png',
+        tag: chat,
+        renotify: true,
+        data: { chat },
+      });
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { chat } = event.notification.data || {};
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then(async ([page]) => {
+      if (!page) return self.clients.openWindow(`/#chat=${encodeURIComponent(chat)}`);
+      page.postMessage({ openChat: chat });
+      return page.focus();
+    })
+  );
+});

@@ -1,21 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { movePage } from '../motion';
-
-export const read = (key: string) => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-export const write = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage can be blocked. The setting then lasts until reload.
-  }
-};
+import { read, write } from '../storage';
 
 export const startsDark = () => {
   const saved = read('hike-dark');
@@ -39,9 +24,6 @@ export function useMuted() {
   const toggle = useCallback(() => {
     write('hike-muted', muted ? '0' : '1');
     setMuted(!muted);
-    if (muted && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => undefined);
-    }
   }, [muted]);
   return [muted, toggle] as const;
 }
