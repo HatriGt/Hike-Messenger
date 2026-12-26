@@ -6,7 +6,6 @@ export default {
     extend: {
       colors: {
         hike: '#00acff',
-        brand: 'var(--brand)',
         'on-brand': 'var(--on-brand)',
         accent: 'var(--accent)',
         surface: 'var(--surface)',
@@ -21,8 +20,9 @@ export default {
       transitionTimingFunction: {
         'out-expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
       },
+      boxShadow: { lift: 'var(--lift)', card: 'var(--card)' },
       fontFamily: {
-        sans: ['Poppins', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
       },
     },
   },

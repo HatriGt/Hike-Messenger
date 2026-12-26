@@ -7,7 +7,7 @@ interface AvatarProps {
   className?: string;
 }
 
-const COLORS = ['#0077c8', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
+const COLORS = ['#1a73e8', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
 
 const colorFor = (name: string) =>
   COLORS[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % COLORS.length];

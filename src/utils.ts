@@ -13,7 +13,7 @@ export const previewText = (message: Message, myUid: string) => {
   const mine = message.uid === myUid;
   if (message.text === NUDGE) return mine ? 'You sent a nudge' : 'Nudged you';
   const sticker = stickerIn(message.text);
-  return `${mine ? 'You: ' : ''}${sticker ? `${sticker.label} (sticker)` : message.text}`;
+  return sticker ? `${sticker.label} (sticker)` : message.text;
 };
 
 /** What chat search looks through. Nudges have no words to find. */
@@ -47,8 +47,15 @@ export const formatDay = (date: Date, now = new Date()) => {
   return formatDate(date, now);
 };
 
-export const formatListTime = (date: Date, now = new Date()) =>
-  daysAgo(date, now) <= 0 ? formatTime(date) : formatDay(date, now);
+/** Short, for lists: Now, 5 min, 2 hr, Wed, 12 Jan. */
+export const formatListTime = (date: Date, now = new Date()) => {
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return 'Now';
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} hr`;
+  if (daysAgo(date, now) < 7) return date.toLocaleDateString([], { weekday: 'short' });
+  return formatDate(date, now);
+};
 
 /** Heartbeats are sent every minute, so allow a little over two. */
 export const isActive = (contact: Contact, now: Date) =>

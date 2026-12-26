@@ -50,7 +50,13 @@ type LiveEvent =
   | { type: 'theme'; room: string; theme: ThemeName }
   | { type: 'typing'; from: string; typing: boolean }
   | { type: 'contact'; contact: WireContact }
+  | ({ type: 'timeline' } & TimelineChange)
   | { type: 'pong' };
+
+export interface TimelineChange {
+  by: string;
+  about: 'post' | 'delete' | 'like' | 'unlike' | 'comment';
+}
 
 let me = '';
 let socket: WebSocket | null = null;
@@ -73,6 +79,14 @@ export const onIncoming = (listener: (message: Message) => void) => {
   incomingListeners.add(listener);
   return () => {
     incomingListeners.delete(listener);
+  };
+};
+
+const timelineListeners = new Set<(change: TimelineChange) => void>();
+export const onTimelineChange = (listener: (change: TimelineChange) => void) => {
+  timelineListeners.add(listener);
+  return () => {
+    timelineListeners.delete(listener);
   };
 };
 
@@ -205,6 +219,9 @@ function handle(event: LiveEvent) {
       break;
     case 'theme':
       applyTheme(event.room, event.theme);
+      break;
+    case 'timeline':
+      timelineListeners.forEach((listener) => listener(event));
       break;
     case 'typing':
       live.set({

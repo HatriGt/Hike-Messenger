@@ -3,7 +3,7 @@ import type { Context } from './app.ts';
 import { SIGNED_OUT, type Client } from './hub.ts';
 import { listMessages } from './messages.ts';
 import { findSession, sessionId } from './sessions.ts';
-import { listContacts, toContact, type UserRow } from './users.ts';
+import { contactIds, listContacts, toContact, type UserRow } from './users.ts';
 
 const PING_EVERY = 30_000;
 
@@ -16,7 +16,7 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
        where id = $1 and (last_seen is null or last_seen < now() - interval '50 seconds') returning *`,
       [userId]
     );
-    if (rows[0]) hub.sendAll({ type: 'contact', contact: toContact(rows[0]) });
+    if (rows[0]) hub.send([userId, ...(await contactIds(db, userId))], { type: 'contact', contact: toContact(rows[0]) });
   }
 
   app.get<{ Querystring: { limit: number } }>(
@@ -73,7 +73,7 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
 
       async function sendSnapshot() {
         const [contacts, page, themes] = await Promise.all([
-          listContacts(db),
+          listContacts(db, user.id),
           listMessages(db, user.id, request.query.limit),
           db.query<{ id: string; theme: string }>('select id, theme from rooms where user_a = $1 or user_b = $1', [
             user.id,

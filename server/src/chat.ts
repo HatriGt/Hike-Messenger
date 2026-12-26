@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { fail, type Context } from './app.ts';
 import { listMessages, markMessages, saveMessage } from './messages.ts';
+import { findUser, toContact, type UserRow } from './users.ts';
 
 const PAGE = 500;
 const THEMES = ['sky', 'mint', 'sunset', 'grape'];
@@ -26,6 +27,20 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     (request) => listMessages(db, request.user.id, PAGE, request.query.before)
   );
 
+  app.get<{ Querystring: { q: string } }>(
+    '/api/people',
+    {
+      schema: { querystring: { type: 'object', required: ['q'], properties: { q: { type: 'string', maxLength: 254 } } } },
+      // Slow enough that nobody can try out a list of phone numbers.
+      config: { rateLimit: { max: 30, timeWindow: '10 minutes', hook: 'preHandler', keyGenerator: (r) => `find:${r.user.id}` } },
+    },
+    async (request, reply) => {
+      const found = await findUser(db, request.query.q);
+      if (!found || found.id === request.user.id) return fail(reply, 404, found ? 'yourself' : 'no-such-user');
+      return { ...toContact(found), lastSeen: null };
+    }
+  );
+
   app.post<{ Body: { id: string; to: string; text: string } }>(
     '/api/messages',
     {
@@ -48,12 +63,17 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
       const me = request.user.id;
       const { id, to, text } = request.body;
       if (to === me) return fail(reply, 400, 'invalid');
-      const known = await db.query('select 1 from users where id = $1', [to]);
-      if (!known.rowCount) return fail(reply, 404, 'no-such-user');
+      const { rows } = await db.query<UserRow>('select * from users where id = $1', [to]);
+      if (!rows[0]) return fail(reply, 404, 'no-such-user');
       // Postgres can't store this character.
       const saved = await saveMessage(db, id, me, to, text.replaceAll('\0', ''));
       if (!saved) return fail(reply, 409, 'invalid');
-      if (saved.isNew) hub.send([me, to], { type: 'message', message: saved.message });
+      if (saved.isNew) {
+        // They may not know each other yet.
+        hub.send([to], { type: 'contact', contact: toContact(request.user) });
+        hub.send([me], { type: 'contact', contact: toContact(rows[0]) });
+        hub.send([me, to], { type: 'message', message: saved.message });
+      }
       return saved.message;
     }
   );
