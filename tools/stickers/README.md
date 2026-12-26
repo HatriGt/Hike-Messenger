@@ -1,6 +1,7 @@
 # Drawn stickers
 
-Everything in `src/assets/stickers` with a dash in its name is made here. The others are cut from supplied artwork.
+Everything in `art.mjs` is made here. The others are cut from supplied artwork. `sheet.py` cuts a sheet of finished stickers apart:
+the `kw…` and `mc…` ones came from it, and so did kollywood-vanakkam, -mass, -veralevel, -podadei and -superda.
 
 1. Put the fonts named in `letters.mjs` (Google Fonts, open licences) in `fonts/`, and the wordless Bruno, Babe and Dude pictures in `base/`.
    `cut.py` cuts the Dude sheet (`src/dude.png`) into `png4/`, and its wordless pictures into `base/`.

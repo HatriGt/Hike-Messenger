@@ -40,7 +40,7 @@ const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 const STICKER_GRID = 'grid grid-cols-4 gap-1 sm:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]';
 
-const StickerButton: React.FC<{ id: StickerId; online: boolean; onSend: (id: StickerId) => void }> = ({ id, online, onSend }) => (
+const StickerButton: React.FC<{ id: StickerId; online: boolean; now?: boolean; onSend: (id: StickerId) => void }> = ({ id, online, now, onSend }) => (
   <button
     type="button"
     disabled={!online}
@@ -48,7 +48,7 @@ const StickerButton: React.FC<{ id: StickerId; online: boolean; onSend: (id: Sti
     aria-label={`Send ${labelOf(id)} sticker`}
     className="sticker-button flex items-center justify-center rounded-2xl p-1 transition duration-200 ease-out-expo hover:bg-soft active:scale-90 disabled:opacity-50"
   >
-    <Sticker id={id} className="w-full max-w-[6.5rem]" />
+    <Sticker id={id} now={now} className="w-full max-w-[6.5rem]" />
   </button>
 );
 
@@ -272,7 +272,7 @@ const Stickers: React.FC<Part> = ({ recents, online, onSticker }) => {
                 <Heading>{name}</Heading>
                 <div className={STICKER_GRID}>
                   {stickers.map((sticker) => (
-                    <StickerButton key={sticker} id={sticker} online={online} onSend={onSticker} />
+                    <StickerButton key={sticker} id={sticker} online={online} now={i === open} onSend={onSticker} />
                   ))}
                 </div>
               </>
