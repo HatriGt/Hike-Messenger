@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { inTransaction, type Db } from './db.ts';
+import { chatIdFor, openChat, type Kind } from './messages.ts';
 import { importedHash } from './passwords.ts';
 
 /** An account as Firebase's admin API lists it. */
@@ -87,17 +88,41 @@ async function importMessages(client: PoolClient, docs: Doc[], known: Set<string
       skipped.push(`message ${doc.id}: ${!at ? 'no time' : !body ? 'no text' : 'its sender or recipient has no account'}`);
       continue;
     }
-    const { rows } = await client.query<{ added: boolean }>(
-      `insert into messages (id, sender_id, recipient_id, text, created_at, delivered, read)
-       values ($1, $2, $3, $4, $5, $6, $7)
-       on conflict (id) do update set delivered = messages.delivered or excluded.delivered,
-                                      read = messages.read or excluded.read
-       returning xmax = 0 as added`,
-      [doc.id, from, to, body, at, doc.delivered === true || doc.read === true, doc.read === true]
+    const chat = await openChat(client, from, to);
+    const { kind, words } = kindOf(body);
+    const { rowCount } = await client.query(
+      `insert into messages (id, chat_id, sender_id, kind, text, created_at) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing`,
+      [doc.id, chat.id, from, kind, words, at]
     );
-    if (rows[0].added) added++;
+    if (doc.delivered === true || doc.read === true) {
+      await client.query(
+        `update chat_members c set
+           delivered_seq = greatest(c.delivered_seq, m.seq),
+           read_seq = case when $3 then greatest(c.read_seq, m.seq) else c.read_seq end
+         from messages m where m.id = $1 and c.chat_id = m.chat_id and c.user_id = $2`,
+        [doc.id, to, doc.read === true]
+      );
+    }
+    if (rowCount) added++;
   }
+  await client.query(
+    `update chats c set last_seq = m.seq, last_message_at = m.at
+     from (select chat_id, max(seq) as seq, max(created_at) as at from messages group by chat_id) m
+     where m.chat_id = c.id and c.last_seq is distinct from m.seq`
+  );
+  await client.query(
+    `update chat_members c set last_sent_at = m.at
+     from (select chat_id, sender_id, max(created_at) as at from messages group by chat_id, sender_id) m
+     where m.chat_id = c.chat_id and m.sender_id = c.user_id`
+  );
   return added;
+}
+
+/** The old app wrote stickers and nudges as text. */
+function kindOf(body: string): { kind: Kind; words: string } {
+  if (body === ':nudge:') return { kind: 'nudge', words: '' };
+  const sticker = /^:sticker:([a-z]+):$/.exec(body)?.[1];
+  return sticker ? { kind: 'sticker', words: sticker } : { kind: 'text', words: body };
 }
 
 async function importRooms(client: PoolClient, docs: Doc[], known: Set<string>) {
@@ -106,12 +131,9 @@ async function importRooms(client: PoolClient, docs: Doc[], known: Set<string>) 
     const people = Array.isArray(doc.participants) ? doc.participants.filter((id) => known.has(id)).sort() : [];
     if (people.length !== 2) continue;
     if (['sky', 'mint', 'sunset', 'grape'].includes(text(doc.theme))) {
-      await client.query('insert into rooms values ($1, $2, $3, $4) on conflict do nothing', [
-        people.join('_'),
-        people[0],
-        people[1],
-        doc.theme,
-      ]);
+      const chat = await openChat(client, people[0], people[1]);
+      // Someone may have picked another one here since the last import.
+      await client.query(`update chats set theme = $2 where id = $1 and theme = 'sky'`, [chat.id, doc.theme]);
     }
     for (const [messageId, byUser] of Object.entries((doc.reactions ?? {}) as Record<string, Record<string, unknown>>)) {
       for (const [userId, emoji] of Object.entries(byUser)) {
@@ -119,8 +141,8 @@ async function importRooms(client: PoolClient, docs: Doc[], known: Set<string>) 
         // Reactions live in a shared document, so check that the message belongs to this chat.
         const { rowCount } = await client.query(
           `insert into reactions select id, $2, $3 from messages
-           where id = $1 and sender_id = any($4) and recipient_id = any($4) on conflict do nothing`,
-          [messageId, userId, text(emoji).slice(0, 32), people]
+           where id = $1 and chat_id = $4 on conflict do nothing`,
+          [messageId, userId, text(emoji).slice(0, 32), chatIdFor(people[0], people[1])]
         );
         added += rowCount ?? 0;
       }

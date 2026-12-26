@@ -1,67 +1,160 @@
-import type { Db } from './db.ts';
+import type { PoolClient } from 'pg';
+import { inTransaction, type Db } from './db.ts';
+
+export const KINDS = ['text', 'sticker', 'nudge'] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** How many of a chat's messages come with the first snapshot, and with each older page. */
+const PAGE = 40;
+/** Unread messages are all sent along, up to where the app stops counting. */
+const MOST_UNREAD = 100;
 
 interface MessageRow {
   id: string;
   seq: string;
+  chat_id: string;
   sender_id: string;
-  recipient_id: string;
+  kind: Kind;
   text: string;
   created_at: Date;
-  delivered: boolean;
-  read: boolean;
   reactions?: Record<string, string> | null;
 }
 
-export const toMessage = (row: MessageRow) => ({
+const toMessage = (row: MessageRow) => ({
   id: row.id,
   seq: Number(row.seq),
   from: row.sender_id,
-  to: row.recipient_id,
+  kind: row.kind,
   text: row.text,
   at: row.created_at,
-  delivered: row.delivered,
-  read: row.read,
   reactions: row.reactions ?? {},
 });
+type WireMessage = ReturnType<typeof toMessage>;
 
-/** One page of a user's own messages across all chats, oldest first. */
-export async function listMessages(db: Db, userId: string, limit: number, before?: number) {
+const REACTIONS = '(select json_object_agg(user_id, emoji) from reactions where message_id = m.id) as reactions';
+
+/** Same id for both people, whoever asks. */
+export const chatIdFor = (a: string, b: string) => [a, b].sort().join('_');
+
+/** Every chat this person is in, each with its newest messages, oldest first. */
+export async function listChats(db: Db, userId: string) {
+  const [chats, messages] = await Promise.all([
+    db.query<{ id: string; theme: string; contact: string; my_delivered: string; my_read: string; delivered: string; read: string; first_seq: string | null }>(
+      `select c.id, c.theme, them.user_id as contact, me.delivered_seq as my_delivered, me.read_seq as my_read, them.delivered_seq as delivered, them.read_seq as read,
+              (select min(seq) from messages where chat_id = c.id) as first_seq
+       from chat_members me
+         join chats c on c.id = me.chat_id
+         join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
+       where me.user_id = $1`,
+      [userId]
+    ),
+    db.query<MessageRow>(
+      `select m.*, ${REACTIONS}
+       from chat_members me
+         cross join lateral (
+           select count(*) as unread from (
+             select 1 from messages where chat_id = me.chat_id and seq > me.read_seq and sender_id <> $1 limit ${MOST_UNREAD}
+           ) counted
+         ) u
+         cross join lateral (
+           select * from messages where chat_id = me.chat_id order by seq desc limit ${PAGE} + u.unread
+         ) m
+       where me.user_id = $1 order by m.seq`,
+      [userId]
+    ),
+  ]);
+  const byChat = Map.groupBy(messages.rows, (row) => row.chat_id);
+  return chats.rows.map((chat) => {
+    const page = (byChat.get(chat.id) ?? []).map(toMessage);
+    return {
+      contact: chat.contact,
+      theme: chat.theme,
+      myDelivered: Number(chat.my_delivered),
+      myRead: Number(chat.my_read),
+      delivered: Number(chat.delivered),
+      read: Number(chat.read),
+      hasOlder: page.length > 0 && page[0].seq > Number(chat.first_seq),
+      messages: page,
+    };
+  });
+}
+
+/** One page of a chat's older messages, oldest first. */
+export async function listOlder(db: Db, chatId: string, before: number) {
   const { rows } = await db.query<MessageRow>(
-    `select page.*, (select json_object_agg(user_id, emoji) from reactions where message_id = page.id) as reactions
-     from (
-       (select * from messages where sender_id = $1 and ($3::bigint is null or seq < $3) order by seq desc limit $2)
-       union all
-       (select * from messages where recipient_id = $1 and ($3::bigint is null or seq < $3) order by seq desc limit $2)
-     ) page
-     order by seq desc limit $2`,
-    [userId, limit + 1, before ?? null]
+    `select m.*, ${REACTIONS} from messages m where chat_id = $1 and seq < $2 order by seq desc limit ${PAGE + 1}`,
+    [chatId, before]
   );
-  const hasOlder = rows.length > limit;
-  return { messages: rows.slice(0, limit).reverse().map(toMessage), hasOlder };
+  return { messages: rows.slice(0, PAGE).reverse().map(toMessage), hasOlder: rows.length > PAGE };
+}
+
+/** The newest messages in a chat that contain some words, oldest first. */
+export async function searchChat(db: Db, chatId: string, words: string) {
+  const { rows } = await db.query<MessageRow>(
+    `select m.*, ${REACTIONS} from messages m
+     where chat_id = $1 and kind = 'text' and position(lower($2) in lower(text)) > 0 order by seq desc limit 100`,
+    [chatId, words]
+  );
+  return rows.reverse().map(toMessage);
+}
+
+/** Makes sure the chat and its two members exist, and holds it until the transaction ends. */
+export async function openChat(client: PoolClient, a: string, b: string) {
+  const id = chatIdFor(a, b);
+  const { rows } = await client.query<{ last_seq: string | null }>('select last_seq from chats where id = $1 for update', [id]);
+  if (rows[0]) return { id, isNew: rows[0].last_seq === null };
+  await client.query('insert into chats (id) values ($1) on conflict do nothing', [id]);
+  await client.query('select 1 from chats where id = $1 for update', [id]);
+  await client.query('insert into chat_members (chat_id, user_id) values ($1, $2), ($1, $3) on conflict do nothing', [id, a, b]);
+  return { id, isNew: true };
+}
+
+interface NewMessage {
+  id: string;
+  from: string;
+  to: string;
+  kind: Kind;
+  text: string;
 }
 
 /** Saves a message. Sending the same id again returns the first copy, so retries are safe. */
-export async function saveMessage(db: Db, id: string, from: string, to: string, text: string) {
-  const added = await db.query<MessageRow>(
-    `insert into messages (id, sender_id, recipient_id, text) values ($1, $2, $3, $4)
-     on conflict (id) do nothing returning *`,
-    [id, from, to, text]
-  );
-  if (added.rows[0]) return { message: toMessage(added.rows[0]), isNew: true };
-  const { rows } = await db.query<MessageRow>(
-    'select * from messages where id = $1 and sender_id = $2 and recipient_id = $3 and text = $4',
-    [id, from, to, text]
-  );
-  return rows[0] ? { message: toMessage(rows[0]), isNew: false } : null;
-}
+export const saveMessage = (db: Db, { id, from, to, kind, text }: NewMessage) =>
+  inTransaction(db, async (client): Promise<{ message: WireMessage; isNew: boolean; firstInChat: boolean } | null> => {
+    const sameId = async () => {
+      const { rows } = await client.query<MessageRow>('select * from messages where id = $1', [id]);
+      return rows[0];
+    };
+    const repeated = (row: MessageRow) =>
+      row.sender_id === from && row.chat_id === chatIdFor(from, to) && row.kind === kind && row.text === text
+        ? { message: toMessage(row), isNew: false, firstInChat: false }
+        : null;
 
-/** Only the recipient can do this. Reading a message also means it was delivered. */
-export async function markMessages(db: Db, userId: string, ids: string[], read: boolean) {
-  const { rows } = await db.query<{ id: string; sender_id: string }>(
-    `update messages set delivered = true, read = read or $3
-     where id = any($2) and recipient_id = $1 and (not delivered or ($3 and not read))
-     returning id, sender_id`,
-    [userId, ids, read]
+    const before = await sameId();
+    if (before) return repeated(before);
+    // Holding the chat means its messages are numbered in the order they are saved. Read positions rely on that.
+    const chat = await openChat(client, from, to);
+    const { rows } = await client.query<MessageRow>(
+      `insert into messages (id, chat_id, sender_id, kind, text) values ($1, $2, $3, $4, $5)
+       on conflict (id) do nothing returning *`,
+      [id, chat.id, from, kind, text]
+    );
+    if (!rows[0]) return repeated((await sameId())!);
+    await client.query('update chats set last_seq = $2, last_message_at = $3 where id = $1', [chat.id, rows[0].seq, rows[0].created_at]);
+    await client.query('update chat_members set last_sent_at = $3 where chat_id = $1 and user_id = $2', [chat.id, from, rows[0].created_at]);
+    return { message: toMessage(rows[0]), isNew: true, firstInChat: chat.isNew };
+  });
+
+/** Moves a person's own positions forward, never back and never past the newest message. */
+export async function markSeen(db: Db, chatId: string, userId: string, seq: number, read: boolean) {
+  const { rows } = await db.query<{ delivered_seq: string; read_seq: string }>(
+    `update chat_members m set
+       delivered_seq = greatest(delivered_seq, least($3, c.last_seq)),
+       read_seq = case when $4 then greatest(read_seq, least($3, c.last_seq)) else read_seq end
+     from chats c
+     where c.id = m.chat_id and m.chat_id = $1 and m.user_id = $2
+       and least($3, c.last_seq) > case when $4 then read_seq else delivered_seq end
+     returning m.delivered_seq, m.read_seq`,
+    [chatId, userId, seq, read]
   );
-  return rows;
+  return rows[0] && { delivered: Number(rows[0].delivered_seq), read: Number(rows[0].read_seq) };
 }

@@ -1,0 +1,381 @@
+/*
+ * Chat themes. A theme changes the app's own colours inside the chat, so the top bar, the message box and the
+ * panels follow along. --a1 to --a4 colour the drawing in ThemeScene.tsx.
+ */
+.chat-theme {
+  --bubble: #1a73e8;
+  --bubble-end: #1458bd;
+  --their: #ffffff;
+  --sky: linear-gradient(#cfeaff, #eaf6ff 60%, #f6fbff);
+  --a1: #ffffff;
+  --a2: #d9eefe;
+  --a3: #bfe1fb;
+  --a4: #8cc4ee;
+  --bar: color-mix(in srgb, var(--bubble) 6%, var(--surface));
+}
+.dark .chat-theme {
+  --their: #232b38;
+  --sky: linear-gradient(#0f1f33, #101927 60%, #0e1520);
+  --a1: #1d3047;
+  --a2: #172740;
+  --a3: #26405e;
+  --a4: #4f7ba5;
+}
+
+.chat-theme[data-theme='love'] {
+  --bubble: #d6246e;
+  --bubble-end: #a81568;
+  --sky: linear-gradient(#ffe3ec, #ffeef2 55%, #ffd9e4);
+  --a1: #ffc6d7;
+  --a2: #ffb1c8;
+  --a3: #ff8fb0;
+}
+.dark .chat-theme[data-theme='love'] {
+  --their: #3a2230;
+  --sky: linear-gradient(#26121d, #2b1320);
+  --a1: #40192c;
+  --a2: #521f38;
+  --a3: #8f3258;
+}
+
+.chat-theme[data-theme='sunset'] {
+  --bubble: #c2410c;
+  --bubble-end: #ad1f5b;
+  --sky: linear-gradient(#ffd9c0, #ffc3b0 45%, #ffb0a8 75%);
+  --a1: #ffe08a;
+  --a2: #f08f8c;
+  --a3: #f6cf9d;
+  --a4: #7a3b4e;
+}
+.dark .chat-theme[data-theme='sunset'] {
+  --their: #3a2628;
+  --sky: linear-gradient(#25141f, #43202a 50%, #6b3030 78%);
+  --a1: #e08a4a;
+  --a2: #3c1d2d;
+  --a3: #2b1720;
+  --a4: #150b11;
+}
+
+.chat-theme[data-theme='monsoon'] {
+  --bubble: #47597a;
+  --bubble-end: #2f4a66;
+  --sky: linear-gradient(#b9c8d6, #d3dde5 60%, #dde5ea);
+  --a1: #9fb1c1;
+  --a2: #a3b4c3;
+  --a3: #8ba0b2;
+  --a4: #6f8aa3;
+}
+.dark .chat-theme[data-theme='monsoon'] {
+  --their: #27323e;
+  --sky: linear-gradient(#141c25, #1b2631);
+  --a1: #2b3947;
+  --a2: #243140;
+  --a3: #1a2530;
+  --a4: #5b7690;
+}
+
+.chat-theme[data-theme='ocean'] {
+  --bubble: #0b6f8c;
+  --bubble-end: #14558f;
+  --sky: linear-gradient(#c9f3f5, #9fe0ea 60%, #7fcfe0);
+  --a1: #f3dfb0;
+  --a2: #4fb39a;
+  --a3: #ff9f6b;
+  --a4: #ffffff;
+}
+.dark .chat-theme[data-theme='ocean'] {
+  --their: #1a333f;
+  --sky: linear-gradient(#0a2430, #082a3a 60%, #06202e);
+  --a1: #1c3a40;
+  --a2: #1d5c55;
+  --a3: #a85f43;
+  --a4: #5fa3b5;
+}
+
+.chat-theme[data-theme='forest'] {
+  --bubble: #2f6b3c;
+  --bubble-end: #1d5648;
+  --sky: linear-gradient(#e4efe4, #d3e5d6 60%, #c5dbca);
+  --a1: #b3cfb8;
+  --a2: #8fb698;
+  --a3: #6a9a77;
+  --a4: #ffd86b;
+}
+.dark .chat-theme[data-theme='forest'] {
+  --their: #223029;
+  --sky: linear-gradient(#0d1813, #12211a);
+  --a1: #1a3025;
+  --a2: #14271d;
+  --a3: #0c1a13;
+  --a4: #ffe27a;
+}
+
+.chat-theme[data-theme='snow'] {
+  --bubble: #2f6bb0;
+  --bubble-end: #3b53b0;
+  --sky: linear-gradient(#cfe0f3, #e2edf8 60%, #edf4fb);
+  --a1: #b4cbe4;
+  --a2: #6f93a8;
+  --a3: #f8fbff;
+  --a4: #ffffff;
+}
+.dark .chat-theme[data-theme='snow'] {
+  --their: #253246;
+  --sky: linear-gradient(#101a2b, #18263c);
+  --a1: #24374f;
+  --a2: #1a3040;
+  --a3: #3a4f6b;
+  --a4: #c9d9ec;
+}
+
+.chat-theme[data-theme='mint'] {
+  --bubble: #0b7a5c;
+  --bubble-end: #086a6a;
+  --sky: linear-gradient(#dcf7ea, #ecfbf3 60%, #d5f3e4);
+  --a1: #a4dfc3;
+  --a2: #7fcfab;
+  --a3: #bfead5;
+}
+.dark .chat-theme[data-theme='mint'] {
+  --their: #1e342c;
+  --sky: linear-gradient(#0c1f18, #10271e);
+  --a1: #18402f;
+  --a2: #1f5440;
+  --a3: #2c6d54;
+}
+
+.chat-theme[data-theme='grape'] {
+  --bubble: #7c3aed;
+  --bubble-end: #a31bae;
+  --sky: linear-gradient(#efe4ff, #f6eeff 55%, #ecd9ff);
+  --a1: #d9bdfb;
+  --a2: #c79ff6;
+  --a4: #b07cf0;
+}
+.dark .chat-theme[data-theme='grape'] {
+  --their: #2f2542;
+  --sky: linear-gradient(#1a1129, #221436);
+  --a1: #35205a;
+  --a2: #46277a;
+  --a4: #8a55d6;
+}
+
+/* Night scenes look the same in both modes. */
+.chat-theme:is([data-theme='midnight'], [data-theme='festive'], [data-theme='arcade']) {
+  color-scheme: dark;
+  color: var(--ink);
+  --ink: #f3f2fb;
+  --danger: #ffa79d;
+}
+.chat-theme[data-theme='midnight'] {
+  --bubble: #4c58d2;
+  --bubble-end: #7540bd;
+  --their: #252c56;
+  --surface: #161b3b;
+  --soft: #232a54;
+  --line: #2c3465;
+  --muted: #aab1dc;
+  --link: #a9b8ff;
+  --sky: linear-gradient(#0b1033, #1b2060 55%, #3b2f78);
+  --a1: #232a63;
+  --a2: #151a45;
+  --a3: #0d1130;
+}
+.chat-theme[data-theme='festive'] {
+  --bubble: #b84d12;
+  --bubble-end: #a0123f;
+  --their: #4b2036;
+  --surface: #2c0f20;
+  --soft: #43182f;
+  --line: #55213d;
+  --muted: #dcb0bf;
+  --link: #ffc46b;
+  --sky: linear-gradient(#2b0b22, #4d1230 60%, #6b1a34);
+  --a1: #a06a4a;
+  --a2: #360d22;
+}
+.chat-theme[data-theme='arcade'] {
+  --bubble: #ad1cc2;
+  --bubble-end: #6527d6;
+  --their: #2f1c5e;
+  --surface: #180d36;
+  --soft: #2a1858;
+  --line: #3a2173;
+  --muted: #bda9ea;
+  --link: #6fe6ff;
+  --sky: linear-gradient(#0d0626, #27105a 55%, #5b1680 80%);
+  --a1: #150833;
+  --a2: #e23cff;
+  --a3: #6fe6ff;
+}
+/* Buttons follow the bubbles. White words need a dark enough base, which every bubble colour is. */
+.chat-theme .primary-button {
+  background: linear-gradient(165deg, var(--bubble), var(--bubble-end));
+}
+
+.chat-canvas {
+  background: var(--sky);
+}
+.my-bubble {
+  background: linear-gradient(165deg, var(--bubble), var(--bubble-end));
+}
+.their-bubble {
+  background: var(--their);
+}
+/* Words that sit straight on the scene. */
+.on-scene {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+/* The scene never takes part in layout, and only moves things the graphics card can move by itself. */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  container-type: size;
+}
+.scene-ground {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: min(52%, 24rem);
+  /* Wide windows make the drawing taller than this. The scene cuts it off, not a line through the sky. */
+  overflow: visible;
+}
+.scene-top {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 5.5rem;
+}
+.scene-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(9rem, 46cqw);
+  height: min(9rem, 46cqw);
+}
+.particle {
+  position: absolute;
+  max-width: 70cqw;
+  overflow: visible;
+  animation: 10s linear infinite;
+}
+.particle-fall {
+  animation-name: scene-fall;
+}
+.particle-rise {
+  animation-name: scene-rise;
+}
+.particle-rain {
+  animation-name: scene-rain;
+}
+.particle-drift {
+  animation-name: scene-drift;
+}
+.particle-twinkle {
+  animation-name: scene-twinkle;
+  animation-timing-function: ease-in-out;
+}
+@keyframes scene-fall {
+  from {
+    transform: translate3d(0, -2rem, 0);
+  }
+  to {
+    transform: translate3d(var(--sway), 105cqh, 0) rotate(260deg);
+  }
+}
+@keyframes scene-rise {
+  from {
+    transform: translate3d(0, 102cqh, 0) scale(0.6);
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.75;
+  }
+  to {
+    transform: translate3d(var(--sway), 4cqh, 0);
+    opacity: 0;
+  }
+}
+@keyframes scene-rain {
+  from {
+    transform: translate3d(3cqh, -3rem, 0);
+  }
+  to {
+    transform: translate3d(-14cqh, 100cqh, 0);
+  }
+}
+@keyframes scene-drift {
+  from {
+    transform: translate3d(-120%, 0, 0);
+  }
+  to {
+    transform: translate3d(calc(100cqw + 20%), 0, 0);
+  }
+}
+@keyframes scene-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Parts of a drawing can't move without painting all of it again, so these only change a few times a second. */
+.scene-shimmer,
+.scene-bulb {
+  animation: scene-shimmer 2.8s steps(2) infinite;
+}
+@keyframes scene-shimmer {
+  50% {
+    opacity: 0.45;
+  }
+}
+.scene-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: scene-flame 1.2s steps(1) infinite;
+}
+@keyframes scene-flame {
+  30% {
+    transform: scale(0.92, 1.08) rotate(-2deg);
+  }
+  65% {
+    transform: scale(1.05, 0.94) rotate(2deg);
+  }
+}
+.shooting-star {
+  position: absolute;
+  top: 14%;
+  left: 70%;
+  width: 6rem;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff, transparent);
+  opacity: 0;
+  animation: shooting-star 13s ease-in infinite 3s;
+}
+@keyframes shooting-star {
+  0%,
+  92% {
+    transform: rotate(-28deg) translateX(0);
+    opacity: 0;
+  }
+  93% {
+    opacity: 1;
+  }
+  97%,
+  100% {
+    transform: rotate(-28deg) translateX(-60cqw);
+    opacity: 0;
+  }
+}
+.scene-still * {
+  animation-play-state: paused !important;
+}

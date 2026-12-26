@@ -7,6 +7,7 @@ export interface UserRow {
   email_verified: boolean;
   display_name: string;
   username: string | null;
+  username_suggested: boolean;
   phone: string | null;
   photo_url: string;
   password_hash: string | null;
@@ -24,13 +25,16 @@ export const toContact = (user: UserRow) => ({
 });
 
 /** What only the person themselves may see. */
-export const toMe = (user: UserRow) => ({ ...toContact(user), email: user.email, phone: user.phone ?? '' });
+export const toMe = (user: UserRow) => ({ ...toContact(user), email: user.email, phone: user.phone ?? '', pickUsername: user.username_suggested });
 
 /** Everyone this person has exchanged messages with. */
 export async function contactIds(db: Db, userId: string) {
   const { rows } = await db.query<{ id: string }>(
-    `select recipient_id as id from messages where sender_id = $1
-     union select sender_id from messages where recipient_id = $1`,
+    `select them.user_id as id
+     from chat_members me
+       join chats c on c.id = me.chat_id and c.last_seq is not null
+       join chat_members them on them.chat_id = c.id and them.user_id <> me.user_id
+     where me.user_id = $1`,
     [userId]
   );
   return rows.map((row) => row.id);
@@ -63,6 +67,12 @@ export async function findUser(db: Db, typed: string) {
   return rows[0] as UserRow | undefined;
 }
 
+/** A username the way it is stored, or null if it can't be one. */
+export function cleanUsername(typed: string) {
+  const username = typed.trim().toLowerCase().replace(/^@/, '');
+  return /^[a-z][a-z0-9_.]{2,19}$/.test(username) ? username : null;
+}
+
 /** Gives a person a username made from their name, so that friends can find them. */
 export async function withUsername(db: Db, user: UserRow): Promise<UserRow> {
   if (user.username) return user;
@@ -70,7 +80,7 @@ export async function withUsername(db: Db, user: UserRow): Promise<UserRow> {
   const base = letters.length < 3 ? 'hiker' : letters.slice(0, 14);
   for (let i = 0; i < 20; i++) {
     const { rows } = await db.query<UserRow>(
-      `update users set username = coalesce(username, $2) where id = $1
+      `update users set username = coalesce(username, $2), username_suggested = true where id = $1
          and not exists (select 1 from users where username = $2) returning *`,
       [user.id, i ? `${base}${randomInt(10, 99_999)}` : base]
     ).catch((error) => {

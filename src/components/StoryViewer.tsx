@@ -1,50 +1,105 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
-import { photoOf, removePost } from '../services/timeline';
+import { ChevronLeft, ChevronRight, Eye, Trash2, X } from 'lucide-react';
+import { useNow } from '../hooks/useNow';
+import { loadViewers, markStorySeen, photoOf, removePost } from '../services/timeline';
+import { STORY_STYLES, storyTextSize } from '../stories';
 import type { Post } from '../types';
 import { formatListTime } from '../utils';
 import Avatar from './Avatar';
+import FullScreen from './FullScreen';
 
 interface StoryViewerProps {
-  stories: Post[];
-  mine: boolean;
-  now: Date;
-  onSeen: (story: Post) => void;
+  /** Everyone's stories, one list per person. */
+  people: Post[][];
+  /** Whose stories to start with. */
+  start: number;
+  myUid: string;
   onClose: () => void;
 }
 
-const StoryViewer: React.FC<StoryViewerProps> = ({ stories, mine, now, onSeen, onClose }) => {
-  const ref = useRef<HTMLDialogElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const [index, setIndex] = useState(0);
+type Viewers = Awaited<ReturnType<typeof loadViewers>>;
+
+/** Starts at the first story that hasn't been seen. */
+const firstNew = (stories: Post[]) => Math.max(0, stories.findIndex((story) => !story.seen));
+
+const Seen: React.FC<{ story: Post; open: boolean; onToggle: () => void }> = ({ story, open, onToggle }) => {
+  const now = useNow();
+  const [viewers, setViewers] = useState<Viewers | null>(null);
+  useEffect(() => {
+    let current = true;
+    loadViewers(story.id).then((list) => current && setViewers(list), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [story.id]);
+  const count = viewers?.length ?? story.views;
+  return (
+    <div className={`absolute inset-x-0 bottom-0 z-[2] transition-colors ${open ? 'rounded-t-3xl bg-[#171b22]' : ''}`}>
+      <button type="button" aria-expanded={open} onClick={onToggle} disabled={!count} className="flex min-h-14 w-full items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)] font-medium">
+        <Eye size={20} />
+        {count ? `Seen by ${count}` : 'Nobody has seen this yet'}
+      </button>
+      {open && (
+        <ul className="fade-in max-h-72 overflow-y-auto px-4 pb-6">
+          {viewers?.map(({ author, at }) => (
+            <li key={author.id} className="flex items-center gap-3 py-2">
+              <Avatar name={author.displayName} photoURL={author.photoURL} className="h-10 w-10 text-sm" />
+              <span className="min-w-0 flex-1 truncate">{author.displayName}</span>
+              <span className="text-sm text-white/75">{formatListTime(at, now)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+const StoryViewer: React.FC<StoryViewerProps> = ({ people, start, myUid, onClose }) => {
+  const now = useNow();
+  const [at, setAt] = useState({ person: start, story: firstNew(people[start]) });
   const [loaded, setLoaded] = useState('');
   const [failed, setFailed] = useState('');
   const [held, setHeld] = useState(false);
-  const story = stories[index];
-  const ready = loaded === story.id;
+  const [showSeen, setShowSeen] = useState(false);
+  const press = useRef({ x: 0, y: 0, at: 0, moved: false });
+  const stories = people[at.person];
+  const story = stories[at.story];
+  const mine = story.author.id === myUid;
+  const ready = !story.photo || loaded === story.id;
+  const paused = held || showSeen;
 
   useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    // Otherwise "Previous" gets the focus and its outline crosses the photo.
-    closeRef.current?.focus();
-    return () => dialog?.close();
-  }, []);
+    if (ready && !mine) markStorySeen(story);
+  }, [ready, mine, story]);
 
-  const go = useCallback(
-    (by: number) => {
-      if (index + by >= stories.length) onClose();
-      else setIndex(Math.max(0, index + by));
+  const goTo = useCallback(
+    (person: number, index?: number) => {
+      setFailed('');
+      setShowSeen(false);
+      if (person >= people.length) onClose();
+      else if (person >= 0) setAt({ person, story: index ?? firstNew(people[person]) });
     },
-    [index, stories.length, onClose]
+    [people, onClose]
   );
+  const next = () => (at.story + 1 < stories.length ? goTo(at.person, at.story + 1) : goTo(at.person + 1));
+  const previous = () => (at.story > 0 ? goTo(at.person, at.story - 1) : goTo(at.person - 1, at.person ? people[at.person - 1].length - 1 : 0));
 
-  // The clock starts once the photo can be seen, and waits while it is held down.
-  useEffect(() => {
-    if (!ready || held) return;
-    const timer = setTimeout(() => go(1), 5000);
-    return () => clearTimeout(timer);
-  }, [ready, held, go]);
+  /** A long press only pauses, so letting go must not move on. */
+  const tap = (move: () => void) => () => {
+    const { at: since, moved } = press.current;
+    if (!moved && (!since || performance.now() - since < 350)) move();
+    press.current.at = 0;
+  };
+  const release = (e: React.PointerEvent) => {
+    setHeld(false);
+    const { x, y, at: since } = press.current;
+    if (!since || showSeen) return;
+    const dx = e.clientX - x;
+    const dy = e.clientY - y;
+    press.current.moved = Math.hypot(dx, dy) > 24;
+    if (dy > 90 && dy > Math.abs(dx)) onClose();
+    else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) goTo(at.person + (dx < 0 ? 1 : -1));
+  };
 
   const remove = async () => {
     try {
@@ -56,46 +111,62 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ stories, mine, now, onSeen, o
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-label={`Story by ${story.author.displayName}`}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
+    <FullScreen
+      label={`Story by ${story.author.displayName}`}
+      onClose={onClose}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') go(1);
-        if (e.key === 'ArrowLeft') go(-1);
+        if (e.key === 'ArrowRight') next();
+        if (e.key === 'ArrowLeft') previous();
       }}
-      onPointerDown={() => setHeld(true)}
-      onPointerUp={() => setHeld(false)}
+      onPointerDown={(e) => {
+        press.current = { x: e.clientX, y: e.clientY, at: performance.now(), moved: false };
+        setHeld(true);
+      }}
+      onPointerUp={release}
       onPointerCancel={() => setHeld(false)}
-      className="dialog h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none bg-black p-0 text-white backdrop:bg-black/80 sm:h-[min(48rem,92dvh)] sm:w-[27rem] sm:rounded-2xl"
+      onContextMenu={(e) => e.preventDefault()}
     >
-      <img
-        key={story.id}
-        src={photoOf(story)}
-        alt={story.text || `Photo from ${story.author.displayName}`}
-        onLoad={() => {
-          setLoaded(story.id);
-          onSeen(story);
-        }}
-        onError={() => setFailed('This story isn’t available any more.')}
-        className={`absolute inset-0 h-full w-full select-none object-contain transition-opacity duration-200 ${ready ? '' : 'opacity-0'}`}
-        draggable={false}
-      />
-      <button type="button" onClick={() => go(-1)} aria-label="Previous" className="group absolute inset-y-0 -outline-offset-4 outline-white left-0 flex w-1/3 items-center p-2">
-        {index > 0 && <ChevronLeft size={28} className="opacity-0 transition-opacity group-hover:opacity-90" />}
+      <div key={story.id} className="fade-in absolute inset-0 select-none" style={story.photo ? undefined : { background: STORY_STYLES[story.style || 'sky'].background }}>
+        {story.photo ? (
+          <>
+            <img
+              src={photoOf(story)}
+              alt={story.text || `Photo from ${story.author.displayName}`}
+              onLoad={() => setLoaded(story.id)}
+              onError={() => setFailed('This story isn’t available any more.')}
+              className={`h-full w-full object-contain transition-opacity duration-200 ${ready ? '' : 'opacity-0'}`}
+              draggable={false}
+            />
+            {story.text && (
+              <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-6 pb-20 pt-16 text-center text-lg font-medium [overflow-wrap:anywhere]">
+                {story.text}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="flex h-full items-center justify-center whitespace-pre-wrap px-7 text-center font-bold leading-tight tracking-tight" style={{ fontSize: storyTextSize(story.text) }}>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{story.text}</span>
+          </p>
+        )}
+      </div>
+
+      <button type="button" onClick={tap(previous)} aria-label="Previous story" className="group absolute inset-y-0 left-0 flex w-1/3 touch-none items-center p-2 outline-white -outline-offset-4">
+        <ChevronLeft size={28} className="opacity-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-90" />
       </button>
-      <button type="button" onClick={() => go(1)} aria-label="Next" className="group absolute inset-y-0 -outline-offset-4 outline-white right-0 flex w-2/3 items-center justify-end p-2">
-        <ChevronRight size={28} className="opacity-0 transition-opacity group-hover:opacity-90" />
+      <button type="button" onClick={tap(next)} aria-label="Next story" className="group absolute inset-y-0 right-0 flex w-2/3 touch-none items-center justify-end p-2 outline-white -outline-offset-4">
+        <ChevronRight size={28} className="opacity-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-90" />
       </button>
-      <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-3 pb-10 pt-3">
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-3 pb-10 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex gap-1">
           {stories.map((other, i) => (
-            <span key={other.id} className="h-0.5 flex-1 overflow-hidden rounded-full bg-white/35">
-              {(i < index || (i === index && ready)) && (
-                <span className={`block h-full bg-white ${i === index ? 'story-progress' : ''}`} style={{ animationPlayState: held ? 'paused' : undefined }} />
+            <span key={other.id} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/35">
+              {(i < at.story || (i === at.story && ready)) && (
+                <span
+                  onAnimationEnd={next}
+                  className={`block h-full bg-white ${i === at.story ? 'story-progress' : ''}`}
+                  style={{ animationPlayState: paused ? 'paused' : undefined }}
+                />
               )}
             </span>
           ))}
@@ -104,24 +175,25 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ stories, mine, now, onSeen, o
           <Avatar name={story.author.displayName} photoURL={story.author.photoURL} className="h-9 w-9 text-sm" />
           <p className="min-w-0 flex-1 truncate font-semibold">
             {mine ? 'Your story' : story.author.displayName}
-            <span className="ml-2 text-sm font-normal text-white/80">{formatListTime(story.at, now)}</span>
+            <span className="ml-2 text-sm font-normal text-white">{formatListTime(story.at, now)}</span>
           </p>
           {mine && (
             <button type="button" onClick={remove} aria-label="Delete this story" title="Delete this story" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/15">
               <Trash2 size={20} />
             </button>
           )}
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/15">
+          <button data-first type="button" onClick={onClose} aria-label="Close" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/15">
             <X size={24} />
           </button>
         </div>
       </div>
+      {mine && <Seen key={`seen-${story.id}`} story={story} open={showSeen} onToggle={() => setShowSeen(!showSeen)} />}
       {failed && (
-        <p role="alert" className="pointer-events-none absolute inset-x-6 bottom-10 rounded-xl bg-black/70 p-3 text-center">
+        <p role="alert" className="pointer-events-none absolute inset-x-6 bottom-20 rounded-xl bg-black/70 p-3 text-center">
           {failed}
         </p>
       )}
-    </dialog>
+    </FullScreen>
   );
 };
 

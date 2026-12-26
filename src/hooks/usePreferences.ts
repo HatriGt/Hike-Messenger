@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { motionOk } from '../utils';
 
@@ -49,14 +49,4 @@ export function useMuted() {
     }
   }, [muted]);
   return [muted, toggle] as const;
-}
-
-/** Ticks so that relative times and presence stay fresh. */
-export function useNow(interval = 30_000) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), interval);
-    return () => clearInterval(timer);
-  }, [interval]);
-  return now;
 }

@@ -3,7 +3,12 @@ import { api, ApiError, isOffline } from './api';
 import { createStore } from './store';
 
 /** The signed-in person. Only they see their own email and phone number. */
-export type User = Omit<Contact, 'lastSeen'> & { email: string; phone: string };
+export type User = Omit<Contact, 'lastSeen'> & {
+  email: string;
+  phone: string;
+  /** The username was made up for them, so they should be asked for one. */
+  pickUsername: boolean;
+};
 
 export const session = createStore<{ user: User | null; loading: boolean; unreachable: boolean }>({
   user: null,
@@ -27,8 +32,8 @@ export async function checkSession() {
   }
 }
 
-export const signUp = async (name: string, email: string, password: string) =>
-  enter(await api<User>('POST', '/auth/signup', { name, email, password }));
+export const signUp = async (details: { name: string; username: string; email: string; password: string }) =>
+  enter(await api<User>('POST', '/auth/signup', details));
 
 export const signIn = async (email: string, password: string) =>
   enter(await api<User>('POST', '/auth/signin', { email, password }));
@@ -47,6 +52,10 @@ export const choosePassword = async (token: string, password: string) =>
 
 export const saveProfile = async (changes: { name?: string; username?: string; phone?: string }) =>
   enter(await api<User>('PATCH', '/me', changes));
+
+/** Whether nobody has this username yet. Fails with `bad-username` if it can't be one. */
+export const isUsernameFree = async (username: string) =>
+  (await api<{ free: boolean }>('GET', `/usernames/${encodeURIComponent(username)}`)).free;
 
 /** Finds one person by their exact username, mobile number or email. */
 export const findPerson = async (query: string): Promise<Contact> => ({

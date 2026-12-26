@@ -2,9 +2,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
+import './themes.css';
 import { startsDark } from './hooks/usePreferences';
+import { followViewport } from './viewport';
 
 document.documentElement.classList.toggle('dark', startsDark());
+followViewport();
 
 if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {

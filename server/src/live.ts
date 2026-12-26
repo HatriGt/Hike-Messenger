@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Context } from './app.ts';
 import { SIGNED_OUT, type Client } from './hub.ts';
-import { listMessages } from './messages.ts';
+import { listChats } from './messages.ts';
 import { findSession, sessionId } from './sessions.ts';
 import { contactIds, listContacts, toContact, type UserRow } from './users.ts';
 
@@ -19,18 +19,9 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
     if (rows[0]) hub.send([userId, ...(await contactIds(db, userId))], { type: 'contact', contact: toContact(rows[0]) });
   }
 
-  app.get<{ Querystring: { limit: number } }>(
+  app.get(
     '/api/live',
-    {
-      websocket: true,
-      preHandler: requireUser,
-      schema: {
-        querystring: {
-          type: 'object',
-          properties: { limit: { type: 'integer', minimum: 1, maximum: 5000, default: 500 } },
-        },
-      },
-    },
+    { websocket: true, preHandler: requireUser },
     (socket, request) => {
       const { user, token } = request;
       const client: Client = { socket, userId: user.id, session: sessionId(token), queue: [] };
@@ -72,14 +63,8 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
       });
 
       async function sendSnapshot() {
-        const [contacts, page, themes] = await Promise.all([
-          listContacts(db, user.id),
-          listMessages(db, user.id, request.query.limit),
-          db.query<{ id: string; theme: string }>('select id, theme from rooms where user_a = $1 or user_b = $1', [
-            user.id,
-          ]),
-        ]);
-        socket.send(JSON.stringify({ type: 'snapshot', contacts, ...page, themes: themes.rows }));
+        const [contacts, chats] = await Promise.all([listContacts(db, user.id), listChats(db, user.id)]);
+        socket.send(JSON.stringify({ type: 'snapshot', contacts, chats }));
         client.queue?.forEach((data) => socket.send(data));
         client.queue = null;
       }

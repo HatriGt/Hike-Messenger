@@ -1,28 +1,36 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
+import { useNow } from '../hooks/useNow';
 import { findPerson } from '../services/account';
 import { ApiError } from '../services/api';
+import { live } from '../services/live';
 import type { Contact } from '../types';
 import { formatPresence, isActive } from '../utils';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
 
 interface FindPeopleProps {
+  myId: string;
   myUsername: string;
-  contacts: Contact[];
-  now: Date;
   onClose: () => void;
   onSelect: (contact: Contact) => void;
 }
 
-const FindPeople: React.FC<FindPeopleProps> = ({ myUsername, contacts, now, onClose, onSelect }) => {
+const FindPeople: React.FC<FindPeopleProps> = ({ myId, myUsername, onClose, onSelect }) => {
+  const now = useNow();
+  const contacts = live.use((state) => state.contacts);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // On a phone the keyboard would cover the list of chats.
+  useEffect(() => {
+    if (matchMedia('(pointer: fine)').matches) inputRef.current?.focus();
+  }, []);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Contact | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const query = search.trim();
-  const matches = contacts
-    .filter((c) => `${c.displayName} ${c.username}`.toLowerCase().includes(query.toLowerCase().replace(/^@/, '')))
+  const matches = Object.values(contacts ?? {})
+    .filter((c) => c.id !== myId && `${c.displayName} ${c.username}`.toLowerCase().includes(query.toLowerCase().replace(/^@/, '')))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
   const find = async (e: React.FormEvent) => {
@@ -73,7 +81,9 @@ const FindPeople: React.FC<FindPeopleProps> = ({ myUsername, contacts, now, onCl
         </label>
         <div className="flex gap-2">
           <input
+            ref={inputRef}
             id="find"
+            enterKeyHint="search"
             className="field min-w-0"
             value={search}
             onChange={(e) => {
@@ -85,7 +95,6 @@ const FindPeople: React.FC<FindPeopleProps> = ({ myUsername, contacts, now, onCl
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
-            autoFocus
           />
           <button type="submit" className="primary-button px-4" disabled={busy || !query} aria-label="Find">
             <Search size={20} />

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -108,15 +108,16 @@ class Browser {
 async function join_(name: string) {
   const browser = new Browser();
   const email = `${name}.${randomUUID().slice(0, 8)}@example.com`.toLowerCase();
-  const { status, data } = await browser.call('POST', '/api/auth/signup', { name, email, password: 'correct horse' });
+  const username = `${name}_${randomUUID().slice(0, 8)}`.toLowerCase();
+  const { status, data } = await browser.call('POST', '/api/auth/signup', { name, username, email, password: 'correct horse' });
   assert.equal(status, 200);
   browser.id = data.id;
-  return Object.assign(browser, { email });
+  return Object.assign(browser, { email, username });
 }
 
 /** Opens a live connection and collects everything it receives. */
-async function live(browser: Browser, query = '') {
-  const socket = new WebSocket(`${base.replace('http', 'ws')}/api/live${query}`, {
+async function live(browser: Browser) {
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/api/live`, {
     headers: { cookie: browser.cookie, origin: base },
   });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -140,14 +141,23 @@ async function live(browser: Browser, query = '') {
 
 const send = (from: Browser, to: string, text: string, id: string = randomUUID()) =>
   from.call('POST', '/api/messages', { id, to, text });
+const seen = (who: Browser, by: string, seq: number, read: boolean) => who.call('POST', `/api/chats/${by}/seen`, { seq, read });
 
 test('sign up, sign in and sign out', async () => {
   const ann = await join_('Ann');
   assert.equal((await ann.call('GET', '/api/me')).data.displayName, 'Ann');
 
   const other = new Browser();
-  const details = { name: 'X', email: ann.email.toUpperCase(), password: 'something else' };
+  const details = { name: 'X', username: 'someone.else', email: ann.email.toUpperCase(), password: 'something else' };
   assert.equal((await other.call('POST', '/api/auth/signup', details)).data.code, 'email-taken');
+  const sameName = { ...details, username: ` @${ann.username.toUpperCase()}`, email: 'x@example.com' };
+  assert.equal((await other.call('POST', '/api/auth/signup', sameName)).data.code, 'username-taken');
+  const me = (await ann.call('GET', '/api/me')).data;
+  assert.deepEqual([me.username, me.pickUsername], [ann.username, false]);
+  for (const [name, status, free] of [[ann.username, 200, false], ['nobody.has.this', 200, true], ['1x', 400, undefined]] as const) {
+    const answer = await other.call('GET', `/api/usernames/${name}`);
+    assert.deepEqual([answer.status, answer.data.free], [status, free], name);
+  }
   assert.equal((await other.call('POST', '/api/auth/signin', { email: ann.email, password: 'nope' })).status, 401);
   assert.equal((await other.call('POST', '/api/auth/signin', { email: 'no@one.com', password: 'nope' })).status, 401);
   const signedIn = await other.call('POST', '/api/auth/signin', { email: ` ${ann.email.toUpperCase()} `, password: 'correct horse' });
@@ -163,8 +173,8 @@ test('sign up, sign in and sign out', async () => {
 });
 
 test('bad sign-up details are refused', async () => {
-  const good = { name: 'A', email: 'a@example.com', password: '12345678' };
-  for (const change of [{ name: '  ' }, { name: 'a'.repeat(51) }, { email: 'nope' }, { password: '1234567' }, { name: null }]) {
+  const good = { name: 'A', username: 'good_name', email: 'a@example.com', password: '12345678' };
+  for (const change of [{ name: '  ' }, { name: 'a'.repeat(51) }, { email: 'nope' }, { password: '1234567' }, { name: null }, { username: 'ab' }, { username: 'a b c' }, { username: null }]) {
     const { status } = await new Browser().call('POST', '/api/auth/signup', { ...good, ...change });
     assert.equal(status, 400, JSON.stringify(change));
   }
@@ -188,9 +198,10 @@ test('nothing is available when signed out', async () => {
   for (const [method, path, body] of [
     ['GET', '/api/me'],
     ['PATCH', '/api/me', { name: 'x' }],
-    ['GET', '/api/messages?before=99'],
+    ['GET', '/api/chats/x/messages?before=99'],
     ['POST', '/api/messages', { id: randomUUID(), to: 'x', text: 'x' }],
-    ['POST', '/api/messages/mark', { ids: [], read: true }],
+    ['GET', '/api/chats/x/search?q=x'],
+    ['POST', '/api/chats/x/seen', { seq: 1, read: true }],
     ['PUT', '/api/messages/x/reaction', { emoji: 'x' }],
     ['PUT', '/api/chats/x/theme', { theme: 'mint' }],
     ['GET', '/api/people?q=ann'],
@@ -198,6 +209,8 @@ test('nothing is available when signed out', async () => {
     ['GET', '/api/activity'],
     ['GET', '/api/posts/x/photo'],
     ['GET', '/api/posts/x/comments'],
+    ['GET', '/api/posts/x/views'],
+    ['PUT', '/api/posts/x/view'],
     ['POST', '/api/posts', { id: randomUUID(), text: 'x' }],
     ['POST', '/api/posts/x/comments', { id: randomUUID(), text: 'x' }],
     ['PUT', '/api/posts/x/like', { liked: true }],
@@ -219,21 +232,27 @@ test('messages, ticks, reactions, typing and themes reach both people and nobody
   assert.equal(sent.status, 200);
   assert.equal(sent.data.text, '  hello 👋  ');
   const got = await bobLive.next('message');
-  assert.deepEqual([got.message.id, got.message.from, got.message.to, got.message.read], [id, ann.id, bob.id, false]);
+  assert.deepEqual([got.message.id, got.message.from, got.message.kind, got.between], [id, ann.id, 'text', [ann.id, bob.id]]);
   await annLive.next('message');
 
-  // The sender and strangers can't fake ticks.
-  for (const person of [ann, eve]) await person.call('POST', '/api/messages/mark', { ids: [id], read: true });
-  assert.equal((await db.query('select read from messages where id = $1', [id])).rows[0].read, false);
-  await bob.call('POST', '/api/messages/mark', { ids: [id], read: false });
-  await annLive.next('marked', (event) => !event.read && event.ids[0] === id);
-  await bob.call('POST', '/api/messages/mark', { ids: [id], read: true });
-  await annLive.next('marked', (event) => event.read && event.ids[0] === id);
+  // Everyone only moves their own position, so the sender and strangers can't fake ticks.
+  const { seq } = sent.data;
+  await seen(ann, bob.id, seq, true);
+  for (const other of [ann.id, bob.id]) await seen(eve, other, seq, true);
+  const chatOf = async (who: Browser, other: string) =>
+    (await live(who)).snapshot.chats.find((chat: { contact: string }) => chat.contact === other);
+  assert.deepEqual([(await chatOf(ann, bob.id)).delivered, (await chatOf(ann, bob.id)).read], [0, 0]);
+  await seen(bob, ann.id, seq, false);
+  await annLive.next('seen', (event) => event.by === bob.id && event.delivered === seq && event.read === 0);
+  await seen(bob, ann.id, seq + 1000, true);
+  await annLive.next('seen', (event) => event.by === bob.id && event.read === seq);
+  await seen(bob, ann.id, 1, true);
+  assert.equal((await chatOf(ann, bob.id)).read, seq, 'positions never go back');
 
   assert.equal((await eve.call('PUT', `/api/messages/${id}/reaction`, { emoji: '😈' })).status, 404);
   await bob.call('PUT', `/api/messages/${id}/reaction`, { emoji: '👍' });
   await bob.call('PUT', `/api/messages/${id}/reaction`, { emoji: '❤️' });
-  await annLive.next('reaction', (event) => event.emoji === '❤️' && event.userId === bob.id);
+  await annLive.next('reaction', (event) => event.emoji === '❤️' && event.by === bob.id);
 
   bobLive.socket.send(JSON.stringify({ type: 'typing', to: ann.id, typing: true }));
   assert.equal((await annLive.next('typing')).from, bob.id);
@@ -243,14 +262,16 @@ test('messages, ticks, reactions, typing and themes reach both people and nobody
   assert.equal((await ann.call('PUT', `/api/chats/${ann.id}/theme`, { theme: 'mint' })).status, 404);
 
   const again = await live(ann);
-  const saved = again.snapshot.messages[0];
-  assert.deepEqual([saved.read, saved.delivered, saved.reactions], [true, true, { [bob.id]: '❤️' }]);
-  assert.equal(again.snapshot.themes[0].theme, 'mint');
+  const [chat] = again.snapshot.chats;
+  assert.deepEqual([chat.contact, chat.theme, chat.messages.length, chat.hasOlder], [bob.id, 'mint', 1, false]);
+  assert.deepEqual(chat.messages[0].reactions, { [bob.id]: '❤️' });
   await bob.call('PUT', `/api/messages/${id}/reaction`, { emoji: null });
   await again.next('reaction', (event) => event.emoji === null);
 
-  assert.deepEqual((await live(eve)).snapshot.messages, []);
-  assert.deepEqual((await eve.call('GET', '/api/messages?before=999999')).data.messages, []);
+  assert.deepEqual((await live(eve)).snapshot.chats, []);
+  for (const other of [ann.id, bob.id]) {
+    assert.deepEqual((await eve.call('GET', `/api/chats/${other}/messages?before=999999`)).data.messages, []);
+  }
   const leaked = eveLive.events.filter((event) => !['snapshot', 'contact'].includes(event.type));
   assert.deepEqual(leaked, []);
   assert.ok(!JSON.stringify(eveLive.events).match(/password|scrypt|google_id/));
@@ -280,6 +301,10 @@ test('bad messages are refused', async () => {
   assert.equal((await send(ann, ann.id, 'me')).status, 400);
   assert.equal((await send(ann, 'nobody', 'x')).status, 404);
   assert.equal((await send(ann, bob.id, `a'; drop table messages; --\0`)).data.text, `a'; drop table messages; --`);
+  const kind = (body: object) => ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, ...body });
+  assert.deepEqual([(await kind({ kind: 'nudge', text: 'x' })).data.text, (await kind({ kind: 'sticker', text: 'chai' })).data.kind], ['', 'sticker']);
+  assert.equal((await kind({ kind: 'sticker', text: '<b>' })).status, 400);
+  assert.equal((await kind({ kind: 'video', text: 'x' })).status, 400);
   // Sender and time always come from the server.
   const forged = await ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, text: 'x', from: bob.id, at: 0 });
   assert.equal(forged.data.from, ann.id);
@@ -295,30 +320,52 @@ test('nothing sent while connecting is lost', async () => {
   await sending;
   for (const { snapshot, events, next } of connections) {
     await next('message', (event) => event.message.text === 'm29').catch(() => undefined);
-    const received = [...snapshot.messages, ...events.filter((e) => e.type === 'message').map((e) => e.message)];
+    const received = [...(snapshot.chats[0]?.messages ?? []), ...events.filter((e) => e.type === 'message').map((e) => e.message)];
     assert.deepEqual([...new Set(received.map((message) => message.text))], texts);
   }
 });
 
 test('older messages load page by page, in order', async () => {
   const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  const { seq } = (await send(ann, bob.id, '0')).data;
   await db.query(
-    `insert into messages (id, sender_id, recipient_id, text)
-     select 'bulk-' || $1 || n, case n % 2 when 0 then $1 else $2 end, case n % 2 when 0 then $2 else $1 end, n::text as body
-     from generate_series(1, 1200) n order by n`,
-    [ann.id, bob.id]
+    `insert into messages (id, chat_id, sender_id, text)
+     select 'bulk-' || $1 || n, $3, case n % 2 when 0 then $1 else $2 end, n::text as body from generate_series(1, 200) n order by n`,
+    [ann.id, bob.id, [ann.id, bob.id].sort().join('_')]
   );
-  const { snapshot } = await live(ann);
-  assert.equal(snapshot.messages.length, 500);
-  assert.equal(snapshot.hasOlder, true);
-  const all = [...snapshot.messages];
+  await db.query('update chats set last_seq = (select max(seq) from messages) where last_seq = $1', [seq]);
+  // Nothing is read yet, so all of the unread ones come along, up to 100 of them.
+  assert.equal((await live(bob)).snapshot.chats[0].messages.length, 140);
+  await seen(ann, bob.id, seq + 200, true);
+  const [chat] = (await live(ann)).snapshot.chats;
+  assert.deepEqual([chat.messages.length, chat.hasOlder, chat.myRead], [40, true, seq + 200]);
+  const all = [...chat.messages];
   for (let more = true; more; ) {
-    const { data } = await ann.call('GET', `/api/messages?before=${all[0].seq}`);
+    const { data } = await ann.call('GET', `/api/chats/${bob.id}/messages?before=${all[0].seq}`);
     all.unshift(...data.messages);
     more = data.hasOlder;
   }
-  assert.deepEqual(all.map((message) => Number(message.text)), Array.from({ length: 1200 }, (_, i) => i + 1));
-  assert.equal((await live(ann, '?limit=1000')).snapshot.messages.length, 1000);
+  assert.deepEqual(all.map((message) => Number(message.text)), Array.from({ length: 201 }, (_, i) => i));
+});
+
+test('search finds words anywhere in your own chat', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  for (const text of ['Chai at 5?', 'no', '100% chai', 'a_b']) await send(ann, bob.id, text);
+  const find = async (who: Browser, other: string, q: string) =>
+    (await who.call('GET', `/api/chats/${other}/search?q=${encodeURIComponent(q)}`)).data.map((m: { text: string }) => m.text);
+  assert.deepEqual(await find(bob, ann.id, ' CHAI '), ['Chai at 5?', '100% chai']);
+  assert.deepEqual([await find(ann, bob.id, '%'), await find(ann, bob.id, '_')], [['100% chai'], ['a_b']]);
+  assert.deepEqual(await find(eve, ann.id, 'chai'), []);
+});
+
+test('both people writing first at the same moment share one chat, numbered in order', async () => {
+  const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  const connection = await live(ann);
+  const sent = await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 ? send(ann, bob.id, `${i}`) : send(bob, ann.id, `${i}`))));
+  assert.ok(sent.every((r) => r.status === 200));
+  const { chats } = (await live(ann)).snapshot;
+  assert.deepEqual([chats.length, chats[0].messages.length], [1, 20]);
+  assert.equal(connection.events.filter((event) => event.type === 'message').length, 20);
 });
 
 test('renaming and being active show up for others', async () => {
@@ -342,7 +389,7 @@ test('people are found by exact username, phone or email, and strangers stay hid
   assert.deepEqual(annLive.snapshot.contacts.map((c: { id: string }) => c.id), [ann.id], 'strangers are not listed');
 
   const mine = (await bob.call('GET', '/api/me')).data;
-  assert.match(mine.username, /^(hiker|bob)\d*$/);
+  assert.equal(mine.username, bob.username);
   const digits = String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
   const saved = await bob.call('PATCH', '/api/me', { username: `@Bob_${digits}`, phone: `98${digits.slice(0, 3)} ${digits.slice(3)}` });
   assert.deepEqual([saved.data.username, saved.data.phone, saved.data.displayName], [`bob_${digits}`, `+9198${digits}`, 'Bob']);
@@ -369,9 +416,9 @@ test('people are found by exact username, phone or email, and strangers stay hid
   await send(ann, bob.id, 'hello');
   await bobLive.next('contact', (event) => event.contact.id === ann.id);
   await annLive.next('contact', (event) => event.contact.id === bob.id);
-  const seen = JSON.stringify([bobLive.events, (await live(bob)).snapshot]);
-  assert.ok(!seen.includes(ann.email) && !seen.includes(bob.email), 'emails stay private');
-  assert.ok(!seen.includes(eve.id));
+  const shown = JSON.stringify([bobLive.events, (await live(bob)).snapshot]);
+  assert.ok(!shown.includes(ann.email) && !shown.includes(bob.email), 'emails stay private');
+  assert.ok(!shown.includes(eve.id));
 
   const tries = await Promise.all(Array.from({ length: 31 }, () => eve.call('GET', '/api/people?q=nobody')));
   assert.equal(tries.filter((r) => r.status === 429).length, 1);
@@ -390,10 +437,10 @@ test('posts, stories, likes and comments reach only people the author writes to'
   await bobLive.next('timeline');
 
   const timeline = async (who: Browser) => (await who.call('GET', '/api/timeline')).data;
-  const seen = await timeline(bob);
-  assert.deepEqual(seen.posts.map((p: { id: string; text: string }) => [p.id, p.text]), [[post, 'Goa! #fun']]);
-  assert.deepEqual(seen.stories.map((p: { id: string; photo: boolean }) => [p.id, p.photo]), [[story, true]]);
-  assert.deepEqual(Object.keys(seen.posts[0].author).sort(), ['displayName', 'id', 'photoURL']);
+  const shown = await timeline(bob);
+  assert.deepEqual(shown.posts.map((p: { id: string; text: string }) => [p.id, p.text]), [[post, 'Goa! #fun']]);
+  assert.deepEqual(shown.stories.map((p: { id: string; photo: boolean }) => [p.id, p.photo]), [[story, true]]);
+  assert.deepEqual(Object.keys(shown.posts[0].author).sort(), ['displayName', 'id', 'photoURL']);
   const picture = await fetch(`${base}/api/posts/${story}/photo`, { headers: { cookie: bob.cookie } });
   assert.deepEqual([picture.status, picture.headers.get('content-type'), (await picture.arrayBuffer()).byteLength], [200, 'image/jpeg', 7]);
 
@@ -406,8 +453,21 @@ test('posts, stories, likes and comments reach only people the author writes to'
     ['POST', `/api/posts/${post}/comments`, { id: randomUUID(), text: 'x' }],
     ['PUT', `/api/posts/${post}/like`, { liked: true }],
     ['DELETE', `/api/posts/${post}`],
+    ['PUT', `/api/posts/${story}/view`],
+    ['GET', `/api/posts/${story}/views`],
   ] as const) assert.equal((await eve.call(method, path, body)).status, 404, `${method} ${path}`);
   assert.ok(!eveLive.events.some((event) => event.type === 'timeline'));
+
+  // A story counts everyone who saw it once, and only its author can see who they are.
+  for (const who of [bob, bob, ann]) assert.equal((await who.call('PUT', `/api/posts/${story}/view`)).status, 204);
+  assert.equal((await bob.call('GET', `/api/posts/${story}/views`)).status, 404);
+  assert.deepEqual((await ann.call('GET', `/api/posts/${story}/views`)).data.map((v: { author: { id: string } }) => v.author.id), [bob.id]);
+  const [toBob, toAnn] = [(await timeline(bob)).stories[0], (await timeline(ann)).stories[0]];
+  assert.deepEqual([toBob.seen, toBob.views, toAnn.views], [true, 0, 1]);
+  const words = randomUUID();
+  await ann.call('POST', '/api/posts', { id: words, text: 'Just words', story: true, style: 'candy' });
+  const wordy = (await timeline(bob)).stories[1];
+  assert.deepEqual([wordy.text, wordy.style, wordy.photo, wordy.seen], ['Just words', 'candy', false, false]);
 
   for (const liked of [true, true]) await bob.call('PUT', `/api/posts/${post}/like`, { liked });
   await bob.call('POST', `/api/posts/${post}/comments`, { id: comment, text: ' Nice ' });
@@ -422,14 +482,14 @@ test('posts, stories, likes and comments reach only people the author writes to'
   await bob.call('PUT', `/api/posts/${post}/like`, { liked: false });
   assert.equal((await timeline(ann)).posts[0].likes, 0);
 
-  await db.query(`update posts set created_at = now() - interval '25 hours'`);
+  await db.query(`update posts set created_at = created_at - interval '25 hours', expires_at = expires_at - interval '25 hours'`);
   const later = await timeline(bob);
   assert.deepEqual([later.posts.length, later.stories.length], [1, 0]);
   assert.equal((await bob.call('GET', `/api/posts/${story}/photo`)).status, 404);
   assert.equal((await bob.call('DELETE', `/api/posts/${post}`)).status, 404);
   assert.equal((await ann.call('DELETE', `/api/posts/${post}`)).status, 204);
 
-  for (const bad of [{}, { text: ' ' }, { text: 'x', story: true }, { photo: 'aGVsbG8gd29ybGQ=' }, { photo: 'eA==' }, { text: 'x'.repeat(1001) }]) {
+  for (const bad of [{}, { text: ' ' }, { text: 'x'.repeat(201), story: true }, { text: 'x', style: 'url(x)' }, { photo: 'aGVsbG8gd29ybGQ=' }, { photo: 'eA==' }, { text: 'x'.repeat(1001) }]) {
     assert.equal((await ann.call('POST', '/api/posts', { id: randomUUID(), ...bad })).status, 400, JSON.stringify(bad).slice(0, 60));
   }
   await Promise.all(Array.from({ length: 23 }, (_, i) => ann.call('POST', '/api/posts', { id: randomUUID(), text: `p${i}` })));
@@ -468,7 +528,10 @@ test('Google sign-in', async () => {
   assert.equal(first.headers.get('location'), '/');
   assert.ok(googleRequests[0].get('code_verifier'));
   const gina = (await visitor.call('GET', '/api/me')).data;
-  assert.deepEqual([gina.email, gina.displayName], ['gina@example.com', 'Gina']);
+  assert.deepEqual([gina.email, gina.displayName, gina.username, gina.pickUsername], ['gina@example.com', 'Gina', 'gina', true]);
+  await visitor.call('PATCH', '/api/me', { name: 'Gina G' });
+  assert.equal((await visitor.call('GET', '/api/me')).data.pickUsername, true);
+  assert.equal((await visitor.call('PATCH', '/api/me', { username: 'gina' })).data.pickUsername, false);
   const again = new Browser();
   await google(again, { sub: 'g1', email: 'changed@example.com' });
   assert.equal((await again.call('GET', '/api/me')).data.id, gina.id);
@@ -519,6 +582,7 @@ test('Firebase accounts, passwords and messages carry over', async () => {
     messages: [
       message('later', 5, { read: true }),
       message('early', 1, {}),
+      message('poke', 6, { text: ':nudge:' }),
       message('orphan', 2, { recipientUid: 'gone' }),
       message('empty', 3, { text: '' }),
     ],
@@ -527,7 +591,7 @@ test('Firebase accounts, passwords and messages carry over', async () => {
     ],
   };
   const first = await importFirebase(db, data);
-  assert.deepEqual([first.users, first.messages, first.reactions, first.skipped.length], [2, 2, 1, 3]);
+  assert.deepEqual([first.users, first.messages, first.reactions, first.skipped.length], [2, 3, 1, 3]);
   data.messages[1] = message('early', 1, { delivered: true });
   const second = await importFirebase(db, data);
   assert.deepEqual([second.users, second.messages, second.reactions], [0, 0, 0]);
@@ -541,9 +605,60 @@ test('Firebase accounts, passwords and messages carry over', async () => {
   assert.equal((await signIn(FIREBASE_USER.password)).status, 200);
 
   const { snapshot } = await live(one);
-  assert.deepEqual(snapshot.messages.map((m: { text: string }) => m.text), ['early', 'later']);
-  assert.deepEqual(snapshot.messages.map((m: { at: string }) => m.at), [at(1).toISOString(), at(5).toISOString()]);
-  assert.deepEqual(snapshot.messages.map((m: { delivered: boolean }) => m.delivered), [true, true]);
-  assert.equal(snapshot.themes[0].theme, 'grape');
+  const [chat] = snapshot.chats;
+  assert.deepEqual(chat.messages.map((m: { text: string }) => m.text), ['early', 'later', '']);
+  assert.deepEqual(chat.messages.map((m: { at: string }) => m.at), [at(1).toISOString(), at(5).toISOString(), at(6).toISOString()]);
+  assert.deepEqual([chat.messages[2].kind, chat.read, chat.delivered, chat.theme], ['nudge', chat.messages[1].seq, chat.messages[1].seq, 'grape']);
   assert.equal(snapshot.contacts.find((c: { id: string }) => c.id === 'fb2').displayName, 'Two from profile');
+});
+
+test('the move to conversations keeps everything that was there', async () => {
+  await db.query('create database old');
+  const url = new URL(postgres.url);
+  url.pathname = '/old';
+  const old = connect(url.href);
+  try {
+    await old.query('create table migrations (name text primary key)');
+    for (const name of ['001_start.sql', '002_search_and_timeline.sql']) {
+      await old.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+      await old.query('insert into migrations values ($1)', [name]);
+    }
+    await old.query(`
+      insert into users (id, email, display_name) values ('Zed', 'z@x.y', 'Zed'), ('amy', 'a@x.y', 'Amy'), ('bo', 'b@x.y', 'Bo');
+      insert into messages (id, sender_id, recipient_id, text, delivered, read) values
+        ('1', 'Zed', 'amy', 'hello', true, true), ('2', 'amy', 'Zed', ':sticker:chai:', true, false),
+        ('3', 'Zed', 'amy', ':nudge:', true, false), ('4', 'Zed', 'amy', 'last', false, false), ('5', 'bo', 'amy', 'hey', false, false);
+      insert into reactions values ('1', 'amy', '👍');
+      insert into rooms values ('Zed_amy', 'Zed', 'amy', 'mint'), ('Zed_bo', 'Zed', 'bo', 'grape');
+      insert into posts (id, author_id, story, text, photo, created_at) values
+        ('p', 'amy', false, 'words', null, now()), ('s', 'amy', true, '', '\\xffd8ff01', now() - interval '1 hour');
+    `);
+    await migrate(old);
+    const all = async (sql: string) => (await old.query({ text: sql, rowMode: 'array' })).rows;
+    assert.deepEqual(await all('select id, chat_id, sender_id, kind, text from messages order by seq'), [
+      ['1', 'Zed_amy', 'Zed', 'text', 'hello'],
+      ['2', 'Zed_amy', 'amy', 'sticker', 'chai'],
+      ['3', 'Zed_amy', 'Zed', 'nudge', ''],
+      ['4', 'Zed_amy', 'Zed', 'text', 'last'],
+      ['5', 'amy_bo', 'bo', 'text', 'hey'],
+    ]);
+    assert.deepEqual(await all('select id, theme, last_seq::int from chats order by id collate "C"'), [
+      ['Zed_amy', 'mint', 4], ['Zed_bo', 'grape', null], ['amy_bo', 'sky', 5],
+    ]);
+    assert.deepEqual(
+      await all('select chat_id, user_id, delivered_seq::int, read_seq::int, last_sent_at is not null from chat_members order by chat_id collate "C", user_id collate "C"'),
+      [
+        ['Zed_amy', 'Zed', 2, 0, true], ['Zed_amy', 'amy', 3, 1, true],
+        ['Zed_bo', 'Zed', 0, 0, false], ['Zed_bo', 'bo', 0, 0, false],
+        ['amy_bo', 'amy', 0, 0, false], ['amy_bo', 'bo', 0, 0, true],
+      ]
+    );
+    assert.deepEqual(await all('select emoji from reactions'), [['👍']]);
+    assert.deepEqual(
+      await all(`select p.id, has_photo, expires_at = created_at + interval '24 hours', encode(jpeg, 'hex') from posts p left join post_photos on post_id = p.id order by seq`),
+      [['p', false, null, null], ['s', true, true, 'ffd8ff01']]
+    );
+  } finally {
+    await old.end();
+  }
 });

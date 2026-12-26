@@ -1,46 +1,6 @@
-import React, { memo, useId } from 'react';
-import { STICKERS, type StickerId } from '../stickers';
-
-const INK = '#12303f';
-const HEART = 'M0 6C-9-1-7-9-2.5-9 0-9 0-6 0-6S0-9 2.5-9C7-9 9-1 0 6Z';
-
-const line = { fill: 'none', stroke: INK, strokeWidth: 4.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
-
-const Eyes = () => (
-  <g className="st-blink">
-    {[63, 97].map((x) => (
-      <g key={x}>
-        <ellipse cx={x} cy="70" rx="6" ry="8" fill={INK} />
-        <circle cx={x + 2} cy="67" r="2.4" fill="#fff" />
-      </g>
-    ))}
-  </g>
-);
-const HappyEyes = () => <path d="M55 72q8-10 16 0M89 72q8-10 16 0" {...line} />;
-const Smile = () => <path d="M69 84q11 11 22 0" {...line} />;
-const Grin = () => (
-  <>
-    <path d="M65 82h30q-1 20-15 20T65 82Z" fill={INK} />
-    <path d="M71 96q9-7 18 0-4 6-9 6t-9-6Z" fill="#ff7d8c" />
-  </>
-);
-const Heart: React.FC<{ x: number; y: number; size?: number; className?: string }> = ({ x, y, size = 1, className }) => (
-  <g transform={`translate(${x} ${y}) scale(${size})`}>
-    <path d={HEART} fill="#f43f6b" className={className} />
-  </g>
-);
-const Arm: React.FC<{ d: string; className?: string }> = ({ d, className }) => (
-  <path d={d} className={className} fill="none" stroke="var(--limb)" strokeWidth="10" strokeLinecap="round" />
-);
-
-interface Art {
-  body: string;
-  limb: string;
-  /** How the whole character moves. */
-  move?: string;
-  behind?: React.ReactNode;
-  face: React.ReactNode;
-}
+import React, { memo } from 'react';
+import { labelOf, type StickerId } from '../stickers';
+import { Arm, type Art, Eyes, Grin, HappyEyes, Heart, INK, line, PACK_ART, Smile } from './stickerArt';
 
 const BLUE = { body: '#2bb8ff', limb: '#0b8fdc' };
 
@@ -343,6 +303,7 @@ const ART: Record<StickerId, Art> = {
       </>
     ),
   },
+  ...PACK_ART,
 };
 
 interface StickerProps {
@@ -355,52 +316,45 @@ interface StickerProps {
 }
 
 const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare = false }) => {
-  const outline = `outline${useId().replace(/:/g, '')}`;
-  const { body, limb, move, behind, face } = ART[id];
-  const label = STICKERS.find((sticker) => sticker.id === id)?.label;
+  const { body, limb, move, behind, shape, face } = ART[id];
+  const label = labelOf(id);
+  const drawing = (
+    <>
+      <g className={move}>
+        {behind}
+        {shape ?? (
+          <>
+            <path
+              d="M80 32c31 0 50 18 50 44s-19 44-50 44c-5 0-10-.5-14-1.4-6 5-14 8.4-23 8.4 4-4 6.5-9 7-14.5C37 104 30 91 30 76c0-26 19-44 50-44Z"
+              fill={body}
+            />
+            <path d="M46 58q6-14 22-18" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" opacity=".55" />
+            <ellipse cx="49" cy="85" rx="7" ry="4.5" fill="#f43f6b" opacity=".35" />
+            <ellipse cx="111" cy="85" rx="7" ry="4.5" fill="#f43f6b" opacity=".35" />
+          </>
+        )}
+        {face}
+      </g>
+      {!bare && (
+        <text x="80" y="154" textAnchor="middle" fontSize={Math.min(27, 276 / label.length)} fontWeight="700" fill={INK}>
+          {label}
+        </text>
+      )}
+    </>
+  );
 
   return (
     <svg
-      viewBox={bare ? '-6 -8 172 146' : '-6 -8 172 176'}
+      viewBox={bare ? '-8 -10 176 150' : '-8 -10 176 178'}
       role="img"
       aria-label={`${label} sticker`}
       data-play={play || undefined}
       className={`sticker ${className}`}
       style={{ '--limb': limb } as React.CSSProperties}
     >
-      <filter id={outline} x="-10%" y="-10%" width="120%" height="120%">
-        <feMorphology in="SourceAlpha" operator="dilate" radius="3.5" result="grown" />
-        <feGaussianBlur in="grown" stdDeviation="1" result="soft" />
-        <feComponentTransfer in="soft" result="edge">
-          <feFuncR type="linear" slope="0" intercept="1" />
-          <feFuncG type="linear" slope="0" intercept="1" />
-          <feFuncB type="linear" slope="0" intercept="1" />
-          <feFuncA type="linear" slope="3" intercept="-1" />
-        </feComponentTransfer>
-        <feDropShadow in="edge" dx="0" dy="2" stdDeviation="2" floodColor="#0c2a3a" floodOpacity=".28" result="cut" />
-        <feMerge>
-          <feMergeNode in="cut" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
-      <g filter={`url(#${outline})`}>
-        <g className={move}>
-          {behind}
-          <path
-            d="M80 32c31 0 50 18 50 44s-19 44-50 44c-5 0-10-.5-14-1.4-6 5-14 8.4-23 8.4 4-4 6.5-9 7-14.5C37 104 30 91 30 76c0-26 19-44 50-44Z"
-            fill={body}
-          />
-          <path d="M46 58q6-14 22-18" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" opacity=".55" />
-          <ellipse cx="49" cy="85" rx="7" ry="4.5" fill="#f43f6b" opacity=".35" />
-          <ellipse cx="111" cy="85" rx="7" ry="4.5" fill="#f43f6b" opacity=".35" />
-          {face}
-        </g>
-        {!bare && (
-          <text x="80" y="154" textAnchor="middle" fontSize="27" fontWeight="700" fill={INK}>
-            {label}
-          </text>
-        )}
-      </g>
+      {/* The white cut-out edge: the same drawing, all white and a little fatter. Far cheaper than a filter. */}
+      <g className="sticker-edge">{drawing}</g>
+      {drawing}
     </svg>
   );
 };

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { authErrorMessage, saveProfile, signOut, type User } from '../services/account';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
+import UsernameField from './UsernameField';
 
 interface ProfileDialogProps {
   me: User;
@@ -59,19 +60,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({ me, dark, muted, onToggle
           Name
           <input className="field mt-1 text-base font-normal" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="name" required />
         </label>
-        <label className="block text-sm font-medium">
-          Username
-          <input
-            className="field mt-1 text-base font-normal"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            maxLength={21}
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            required
-          />
-        </label>
+        <UsernameField value={username} mine={me.username} onChange={setUsername} />
         <div>
           <label className="block text-sm font-medium">
             Mobile number (optional)

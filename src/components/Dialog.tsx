@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useBack } from '../hooks/useBack';
 
 interface DialogProps {
   title: string;
@@ -7,9 +8,10 @@ interface DialogProps {
   children: React.ReactNode;
 }
 
-/** The native dialog traps focus and closes on Escape for us. */
+/** A sheet from the bottom on phones. The native dialog traps focus and closes on Escape for us. */
 const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
   const ref = useRef<HTMLDialogElement>(null);
+  useBack(true, onClose);
 
   useEffect(() => {
     const dialog = ref.current;

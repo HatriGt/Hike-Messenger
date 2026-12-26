@@ -5,19 +5,28 @@ const PAGE = 20;
 const NEW_ID = { type: 'string', pattern: '^[A-Za-z0-9-]{20,64}$' };
 /** Photos arrive as JPEG, already made smaller by the app. */
 const MAX_PHOTO = 2 * 1024 * 1024;
+/** Few enough words to read before a story moves on. */
+const MAX_STORY = 200;
+
+/** Backgrounds for stories made of words. */
+const STYLES = ['sky', 'candy', 'sunset', 'mint', 'night', 'gold'];
 
 /**
  * Whether user $1 may see post p. People choose their audience by who they write to, so a stranger who
  * finds and messages you doesn't get to see your posts. Stories end after a day.
  */
-const VISIBLE = `(p.author_id = $1 or exists (select 1 from messages where sender_id = p.author_id and recipient_id = $1))
-  and (not p.story or p.created_at > now() - interval '24 hours')`;
+const VISIBLE = `(p.author_id = $1 or exists (
+    select 1 from chat_members me join chat_members them using (chat_id)
+    where me.user_id = $1 and them.user_id = p.author_id and them.last_sent_at is not null))
+  and (p.expires_at is null or p.expires_at > now())`;
 
 const PERSON = `json_build_object('id', u.id, 'displayName', u.display_name, 'photoURL', u.photo_url) as author`;
-const POST = `select p.id, p.seq::int, p.story, p.text, p.photo is not null as photo, p.created_at as at, ${PERSON},
+const POST = `select p.id, p.seq::int, p.expires_at is not null as story, p.text, p.style, p.has_photo as photo, p.created_at as at, ${PERSON},
     (select count(*)::int from likes where post_id = p.id) as likes,
     exists (select 1 from likes where post_id = p.id and user_id = $1) as liked,
-    (select count(*)::int from comments where post_id = p.id) as comments
+    (select count(*)::int from comments where post_id = p.id) as comments,
+    exists (select 1 from story_views where post_id = p.id and user_id = $1) as seen,
+    case when p.author_id = $1 then (select count(*)::int from story_views where post_id = p.id) else 0 end as views
   from posts p join users u on u.id = p.author_id`;
 
 export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUser }: Context) {
@@ -50,16 +59,16 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
       const me = request.user.id;
       const [posts, stories] = await Promise.all([
         db.query(
-          `${POST} where not p.story and ($2::bigint is null or p.seq < $2) and ${VISIBLE} order by p.seq desc limit ${PAGE + 1}`,
+          `${POST} where p.expires_at is null and ($2::bigint is null or p.seq < $2) and ${VISIBLE} order by p.seq desc limit ${PAGE + 1}`,
           [me, request.query.before ?? null]
         ),
-        db.query(`${POST} where p.story and ${VISIBLE} order by p.seq`, [me]),
+        db.query(`${POST} where p.expires_at is not null and ${VISIBLE} order by p.seq`, [me]),
       ]);
       return { posts: posts.rows.slice(0, PAGE), hasOlder: posts.rows.length > PAGE, stories: stories.rows };
     }
   );
 
-  app.post<{ Body: { id: string; text?: string; photo?: string; story?: boolean } }>(
+  app.post<{ Body: { id: string; text?: string; photo?: string; story?: boolean; style?: string } }>(
     '/api/posts',
     {
       bodyLimit: 3 * 1024 * 1024,
@@ -72,6 +81,7 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
             text: { type: 'string', maxLength: 1000 },
             photo: { type: 'string' },
             story: { type: 'boolean' },
+            style: { enum: STYLES },
           },
         },
       },
@@ -79,19 +89,27 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
     },
     async (request, reply) => {
       const me = request.user.id;
-      const { id, text = '', photo, story = false } = request.body;
+      const { id, text = '', photo, story = false, style = STYLES[0] } = request.body;
       const bytes = photo ? Buffer.from(photo, 'base64') : null;
       if (bytes && (bytes.length > MAX_PHOTO || bytes.toString('hex', 0, 3) !== 'ffd8ff')) return fail(reply, 400, 'bad-photo');
       const words = text.replaceAll('\0', '').trim();
-      if (!bytes && (!words || story)) return fail(reply, 400, 'invalid');
-      await db.query(`delete from posts where story and created_at < now() - interval '24 hours'`);
+      if ((!bytes && !words) || (story && words.length > MAX_STORY)) return fail(reply, 400, 'invalid');
+      await db.query('delete from posts where expires_at < now()');
       const { rowCount } = await db.query(
-        `insert into posts (id, author_id, story, text, photo) values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
-        [id, me, story, words, bytes]
+        `with post as (
+           insert into posts (id, author_id, text, has_photo, style, expires_at)
+           values ($1, $2, $3, $4::bytea is not null, $5, case when $6 then now() + interval '24 hours' end)
+           on conflict (id) do nothing returning id
+         ), photo as (
+           insert into post_photos select id, $4 from post where $4::bytea is not null
+         )
+         select id from post`,
+        [id, me, words, bytes, story && !bytes ? style : '', story]
       );
       if (rowCount) {
         const { rows } = await db.query<{ id: string }>(
-          'select distinct recipient_id as id from messages where sender_id = $1',
+          `select them.user_id as id from chat_members me join chat_members them using (chat_id)
+           where me.user_id = $1 and me.last_sent_at is not null and them.user_id <> $1`,
           [me]
         );
         hub.send([me, ...rows.map((row) => row.id)], { type: 'timeline', by: me, about: 'post' });
@@ -101,12 +119,37 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
   );
 
   app.get<{ Params: { id: string } }>('/api/posts/:id/photo', async (request, reply) => {
-    const { rows } = await db.query<{ photo: Buffer | null }>(
-      `select photo from posts p where p.id = $2 and ${VISIBLE}`,
+    const { rows } = await db.query<{ jpeg: Buffer }>(
+      `select jpeg from posts p join post_photos on post_id = p.id where p.id = $2 and ${VISIBLE}`,
       [request.user.id, request.params.id]
     );
-    if (!rows[0]?.photo) return fail(reply, 404, 'not-found');
-    return reply.headers({ 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' }).send(rows[0].photo);
+    if (!rows[0]) return fail(reply, 404, 'not-found');
+    return reply.headers({ 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' }).send(rows[0].jpeg);
+  });
+
+  /** Remembers that this person has seen a story. Their own don't count. */
+  app.put<{ Params: { id: string } }>('/api/posts/:id/view', async (request, reply) => {
+    const me = request.user.id;
+    const { id } = request.params;
+    const author = await authorOf(id, me);
+    if (!author) return fail(reply, 404, 'not-found');
+    if (author !== me) {
+      const { rowCount } = await db.query('insert into story_views (post_id, user_id) values ($1, $2) on conflict do nothing', [id, me]);
+      if (rowCount) hub.send([author, me], { type: 'timeline', by: me, about: 'view' });
+    }
+    return reply.code(204).send();
+  });
+
+  /** Who has seen a story, newest first. Only its author may ask. */
+  app.get<{ Params: { id: string } }>('/api/posts/:id/views', async (request, reply) => {
+    const { id } = request.params;
+    if ((await authorOf(id, request.user.id)) !== request.user.id) return fail(reply, 404, 'not-found');
+    const { rows } = await db.query(
+      `select v.seen_at as at, ${PERSON} from story_views v join users u on u.id = v.user_id
+       where v.post_id = $1 order by v.seen_at desc limit 200`,
+      [id]
+    );
+    return rows;
   });
 
   app.delete<{ Params: { id: string } }>('/api/posts/:id', async (request, reply) => {

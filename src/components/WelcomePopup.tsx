@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import HikeLogo from '../media/images/HikeLogo.png';
 import Sticker from './Sticker';
+import UsernameField from './UsernameField';
 import { ApiError } from '../services/api';
 import {
   authErrorMessage,
@@ -34,6 +35,7 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ resetToken, googleFailed, o
   const [options, setOptions] = useState({ google: false, reset: false });
   const isNew = mode === 'signup' || mode === 'choose';
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -75,7 +77,7 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ resetToken, googleFailed, o
     }
     run(async () => {
       if (mode === 'signin') await signIn(address, password);
-      else if (mode === 'signup') await signUp(name.trim(), address, password);
+      else if (mode === 'signup') await signUp({ name: name.trim(), username: username.trim(), email: address, password });
       else if (mode === 'choose') {
         await choosePassword(resetToken ?? '', password);
         onResetDone();
@@ -89,7 +91,7 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ resetToken, googleFailed, o
   return (
     <main className="doodles relative flex min-h-dvh flex-col items-center justify-center gap-6 brand-sky p-4 [--doodle:var(--on-brand)]">
       <img src={HikeLogo} alt="Hike" className="relative h-20 w-20" />
-      <div className="pop-in relative w-full max-w-md rounded-[2rem] bg-surface p-6 shadow-2xl sm:p-8">
+      <div className="pop-in relative w-full max-w-md rounded-[2rem] bg-surface p-6 text-ink shadow-2xl sm:p-8">
         <Sticker id="hi" play className="absolute -top-[5.75rem] right-3 h-28 w-28" />
         <h1 className="text-balance text-2xl font-semibold">{COPY[mode].title}</h1>
         <p className="mb-6 mt-1 text-muted">
@@ -97,22 +99,28 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ resetToken, googleFailed, o
             ? 'We’ll email you a link to choose a new one.'
             : mode === 'choose'
               ? 'This signs you out on your other devices.'
-              : 'Connect with friends and start chatting instantly!'}
+              : mode === 'signup'
+                ? 'Pick a username so friends can find you.'
+                : 'Your friends are waiting.'}
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'signup' && (
-            <label className="block text-sm font-medium">
-              Name
-              <input
-                className="field mt-1 text-base font-normal"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-                maxLength={50}
-                required
-              />
-            </label>
+            <>
+              <label className="block text-sm font-medium">
+                Name
+                <input
+                  className="field mt-1 text-base font-normal"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="What friends call you"
+                  autoComplete="name"
+                  maxLength={50}
+                  required
+                />
+              </label>
+              <UsernameField value={username} onChange={setUsername} />
+            </>
           )}
           {mode !== 'choose' && (
             <label className="block text-sm font-medium">

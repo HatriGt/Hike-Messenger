@@ -1,0 +1,247 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown } from 'lucide-react';
+import { useIsTyping } from '../hooks/useLive';
+import { useNow } from '../hooks/useNow';
+import { statusOf } from '../services/chat';
+import { loadOlder } from '../services/live';
+import type { Chat, Contact, Message } from '../types';
+import { formatDay, isSameDay, motionOk } from '../utils';
+import MessageBubble from './MessageBubble';
+import Sticker from './Sticker';
+
+/** The longest pause, in milliseconds, between the two taps of a nudge. */
+const DOUBLE_TAP = 500;
+
+interface MessageListProps {
+  myUid: string;
+  contact: Contact;
+  chat: Chat;
+  online: boolean;
+  /** The messages a search found, or null when not searching. */
+  results: Message[] | null;
+  term: string;
+  onNudge: () => void;
+  onWave: () => void;
+  onReact: (messageId: string, emoji: string | null) => void;
+  onError: (message: string) => void;
+}
+
+const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, onNudge, onWave, onReact, onError }) => {
+  const { messages, hasOlder } = chat;
+  const now = useNow();
+  const typing = useIsTyping(chat.typingAt);
+  const [atBottom, setAtBottom] = useState(true);
+  const [missed, setMissed] = useState(false);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Messages already here when the chat opened. Only later ones animate in. */
+  const [opened] = useState(() => messages.reduce((newest, m) => (m.pending ? newest : Math.max(newest, m.seq)), 0));
+  const lastTap = useRef(0);
+  const visible = results ?? messages;
+  const last = messages[messages.length - 1];
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const area = areaRef.current;
+    area?.scrollTo({ top: area.scrollHeight, behavior });
+    setMissed(false);
+  }, []);
+
+  /** Jumps to the end, then glides the messages up from where they were. */
+  const glideToBottom = useCallback(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const before = area.scrollTop;
+    scrollToBottom();
+    const moved = Math.min(area.scrollTop - before, 300);
+    if (moved > 0 && motionOk()) {
+      listRef.current?.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], {
+        duration: 280,
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      });
+    }
+  }, [scrollToBottom]);
+
+  // Follow new messages, unless the reader has scrolled up to older ones.
+  const follow = useRef(true);
+  const lastId = useRef<string>();
+  useLayoutEffect(() => {
+    // A reaction also updates the last message. Only a new one should move the view.
+    if (!last || last.id === lastId.current) return;
+    const opening = !lastId.current;
+    lastId.current = last.id;
+    const wanted = follow.current || last.uid === myUid;
+    // A nudge shows at once, in place. Its own poke is the movement.
+    if (opening || (last.kind === 'nudge' && wanted)) scrollToBottom();
+    else if (wanted) glideToBottom();
+    else setMissed(true);
+  }, [last, myUid, scrollToBottom, glideToBottom]);
+  useLayoutEffect(() => {
+    if (follow.current) glideToBottom();
+  }, [typing, last?.reactions, glideToBottom]);
+  useLayoutEffect(() => scrollToBottom(), [results, scrollToBottom]);
+
+  // Stay at the end when the keyboard or the sticker panel takes some of the space, or a message above gets taller.
+  useEffect(() => {
+    const area = areaRef.current;
+    const list = listRef.current;
+    if (!area || !list) return;
+    const watcher = new ResizeObserver(() => follow.current && scrollToBottom());
+    watcher.observe(area);
+    watcher.observe(list);
+    return () => watcher.disconnect();
+  }, [scrollToBottom]);
+
+  // Older messages load by themselves near the top. The same message stays in view while they are added above it.
+  const firstId = messages[0]?.id;
+  const loading = useRef(false);
+  const [stuck, setStuck] = useState(false);
+  const heightBefore = useRef(0);
+  const loadMore = useCallback(() => {
+    if (loading.current) return;
+    loading.current = true;
+    setStuck(false);
+    loadOlder(contact.id)
+      .catch(() => {
+        setStuck(true);
+        onError('Older messages didn’t load. Try again.');
+      })
+      .finally(() => (loading.current = false));
+  }, [contact.id, onError]);
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    if (area && heightBefore.current && !follow.current) area.scrollTop += area.scrollHeight - heightBefore.current;
+  }, [firstId]);
+  useLayoutEffect(() => {
+    heightBefore.current = areaRef.current?.scrollHeight ?? 0;
+  });
+  const topRef = useRef<HTMLDivElement>(null);
+  const canLoad = hasOlder && !results && !stuck;
+  useEffect(() => {
+    if (!canLoad || !topRef.current) return;
+    const watcher = new IntersectionObserver(([entry]) => entry.isIntersecting && loadMore(), {
+      root: areaRef.current,
+      rootMargin: '400px 0px 0px',
+    });
+    watcher.observe(topRef.current);
+    return () => watcher.disconnect();
+  }, [canLoad, loadMore, firstId]);
+
+  const handleScroll = () => {
+    const area = areaRef.current;
+    const list = listRef.current;
+    if (!area || !list) return;
+    // scrollHeight grows while the list glides, but offsets ignore the movement.
+    const near = list.offsetTop + list.offsetHeight - area.scrollTop - area.clientHeight < 80;
+    follow.current = near;
+    setAtBottom(near);
+    if (near) setMissed(false);
+  };
+
+  /** With a mouse, a double click on words selects them. */
+  const selectsText = (e: React.MouseEvent) =>
+    !!(e.target as HTMLElement).closest('[data-words]') && (e.nativeEvent as PointerEvent).pointerType !== 'touch';
+
+  // Every second tap in a row sends a nudge.
+  const handleTap = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button, a') || selectsText(e)) return;
+    if (e.timeStamp - lastTap.current < DOUBLE_TAP) {
+      lastTap.current = 0;
+      onNudge();
+    } else lastTap.current = e.timeStamp;
+  };
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div
+        ref={areaRef}
+        onScroll={handleScroll}
+        onClick={handleTap}
+        onMouseDown={(e) => {
+          // Quick taps would otherwise select the text next to them.
+          if (e.detail > 1 && !(e.target as HTMLElement).closest('[data-words]')) e.preventDefault();
+        }}
+        className="relative h-full touch-manipulation overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 pb-2 pt-3 [overflow-anchor:none] md:px-6"
+      >
+        <div ref={listRef} className={visible.length ? undefined : 'h-full'}>
+          {hasOlder && !results && (
+            <div ref={topRef} className="flex min-h-10 items-center justify-center pb-2">
+              {stuck ? (
+                <button type="button" className="quiet-button min-h-10 text-sm" onClick={loadMore}>
+                  Load older messages
+                </button>
+              ) : (
+                <span role="status" aria-label="Loading older messages" className="h-5 w-5 animate-spin rounded-full border-2 border-link border-t-transparent" />
+              )}
+            </div>
+          )}
+          {results && !results.length && (
+            <p className="flex h-full items-center justify-center">
+              <span className="on-scene rounded-full px-4 py-2 text-sm text-muted">No messages with “{term}”</span>
+            </p>
+          )}
+          {!results && !messages.length && (
+            <div className="flex h-full items-center justify-center">
+              <div className="on-scene flex max-w-xs flex-col items-center gap-3 rounded-3xl px-6 pb-6 pt-3 text-center">
+                <Sticker id="hi" play className="h-36 w-36" />
+                <p className="font-semibold">Say hi to {contact.displayName}</p>
+                <p className="text-sm text-muted">Double-tap anywhere here to nudge them.</p>
+                <button type="button" className="primary-button mt-1" onClick={onWave} disabled={!online}>
+                  Send a wave
+                </button>
+              </div>
+            </div>
+          )}
+          {visible.map((message, i) => {
+            const previous = visible[i - 1];
+            const next = visible[i + 1];
+            const newDay = !previous || !isSameDay(previous.createdAt, message.createdAt);
+            const mine = message.uid === myUid;
+            return (
+              <React.Fragment key={message.id}>
+                {newDay && (
+                  <p className="pointer-events-none sticky top-0 z-[5] my-3 text-center">
+                    <span className="on-scene rounded-full px-3 py-1 text-xs font-medium text-muted shadow-sm">
+                      {formatDay(message.createdAt, now)}
+                    </span>
+                  </p>
+                )}
+                <MessageBubble
+                  canReact={online && !results}
+                  message={message}
+                  mine={mine}
+                  status={mine ? statusOf(message, chat) : undefined}
+                  grouped={!newDay && previous?.uid === message.uid}
+                  tail={next?.uid !== message.uid || !isSameDay(next.createdAt, message.createdAt)}
+                  fresh={message.seq > opened}
+                  myUid={myUid}
+                  highlight={term}
+                  onReact={onReact}
+                />
+              </React.Fragment>
+            );
+          })}
+          {typing && !results && (
+            <div className="their-bubble pop-in mt-3 inline-flex origin-bottom-left gap-1 rounded-2xl rounded-bl-md px-4 py-3.5 shadow-sm" aria-hidden>
+              {[0, 1, 2].map((dot) => (
+                <span key={dot} className="typing-dot h-2 w-2 rounded-full bg-muted" style={{ animationDelay: `${dot * 150}ms` }} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {!atBottom && (
+        <button
+          type="button"
+          onClick={() => scrollToBottom('smooth')}
+          className="pop-in absolute bottom-2 right-3 inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-line bg-surface px-3 text-sm font-medium shadow-lg"
+          aria-label={missed ? undefined : 'Go to latest message'}
+        >
+          {missed && 'New messages'}
+          <ArrowDown size={20} />
+        </button>
+      )}
+    </div>
+  );
+};
+
+export default MessageList;
