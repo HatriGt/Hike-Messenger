@@ -347,7 +347,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
           results={results}
           term={results ? term : ''}
           onNudge={handleNudge}
-          onWave={() => sendSticker(contactId, 'doghi').catch(() => setError('Your sticker wasn’t sent. Try again.'))}
+          onSticker={(id) => sendSticker(contactId, id).catch(() => setError('Your sticker wasn’t sent. Try again.'))}
           onReact={handleReact}
           onReply={startReply}
           onError={setError}

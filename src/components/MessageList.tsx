@@ -5,15 +5,20 @@ import { useNow } from '../hooks/useNow';
 import { contactIn, statusOf, whatHappened } from '../services/chat';
 import { onPhone } from '../motion';
 import { live, loadOlder } from '../services/live';
+import { picksFor, type StickerId } from '../stickers';
 import type { Chat, Contact, Message } from '../types';
 import { formatDay, isSameDay, motionOk } from '../utils';
 import MessageBubble, { type Place } from './MessageBubble';
 import Sticker from './Sticker';
+import { PalPicture } from './StickerPal';
 
 /** The longest pause, in milliseconds, between the two taps of a nudge. */
 const DOUBLE_TAP = 500;
 /** About a phone's screenful. The rest is drawn once the chat has slid in, so that opening it stays smooth. */
 const FIRST = 14;
+
+/** For the first message to someone. One that fits the time of day goes with them. */
+const HELLOS: StickerId[] = ['hellohello-heythere', 'puphi', 'hiballoon', 'hellohello-whatsup', 'howsyou'];
 
 /** Messages one person sends within this many milliseconds share one time, under the last of them. */
 const SAME_MOMENT = 60_000;
@@ -56,13 +61,13 @@ interface MessageListProps {
   /** A message to scroll to. */
   goTo: { id: string } | null;
   onNudge: () => void;
-  onWave: () => void;
+  onSticker: (id: StickerId) => void;
   onReact: (messageId: string, emoji: string | null) => void;
   onReply: (message: Message) => void;
   onError: (message: string) => void;
 }
 
-const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, goTo, menuFor, selected, onMenu, onSelect, onNudge, onWave, onReact, onReply, onError }) => {
+const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, goTo, menuFor, selected, onMenu, onSelect, onNudge, onSticker, onReact, onReply, onError }) => {
   const { messages, hasOlder } = chat;
   const now = useNow();
   const contacts = live.use((state) => state.contacts);
@@ -253,14 +258,26 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
             </p>
           )}
           {!results && !messages.length && (
-            <div className="flex h-full items-center justify-center">
-              <div className="on-scene flex max-w-xs flex-col items-center gap-3 rounded-3xl px-6 pb-6 pt-3 text-center">
-                <Sticker id="hiballoon" play className="h-36 w-36" />
-                <p className="font-semibold">Say hi to {contact.displayName}</p>
-                <p className="text-sm text-muted">{chat.group ? 'Double-tap anywhere here to nudge everyone.' : 'Double-tap anywhere here to nudge them.'}</p>
-                <button type="button" className="primary-button mt-1" onClick={onWave} disabled={!writable}>
-                  Send a wave
-                </button>
+            <div className="flex min-h-full flex-col items-center justify-center">
+              <PalPicture className="pop-in relative z-[1] -mb-3 h-32" />
+              <div className="on-scene flex w-full max-w-[20rem] flex-col items-center rounded-3xl px-4 pb-4 pt-5 text-center">
+                <p className="max-w-full font-semibold [overflow-wrap:anywhere]">Say it with a sticker</p>
+                <p className="text-sm text-muted">Tap one to send it to {chat.group ? 'everyone' : contact.displayName}</p>
+                <div className="mt-3 grid w-full grid-cols-3 gap-1">
+                  {[...HELLOS, picksFor(now).stickers[0]].map((id, i) => (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={!writable}
+                      onClick={() => onSticker(id)}
+                      className="sticker-button pop-in flex justify-center rounded-2xl p-1 transition duration-200 ease-out-expo hover:scale-105 active:scale-90 disabled:opacity-60"
+                      style={{ animationDelay: `${120 + i * 60}ms`, animationFillMode: 'backwards' }}
+                    >
+                      <Sticker id={id} className="w-full max-w-[5.5rem]" />
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-3 text-[0.8125rem] text-muted">Or type a word like “hello” to see stickers for it</p>
               </div>
             </div>
           )}
