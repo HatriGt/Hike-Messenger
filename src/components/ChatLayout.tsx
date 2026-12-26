@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBack } from '../hooks/useBack';
 import { useConnection, useOnline } from '../hooks/useLive';
 import { useDarkMode, useMuted } from '../hooks/usePreferences';
 import type { User } from '../services/account';
+import { movePage, onPhone } from '../motion';
 import { contactIn, totalUnread } from '../services/chat';
 import { live } from '../services/live';
 import { play, setSoundsOff } from '../services/sounds';
@@ -46,6 +47,13 @@ function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen:
 const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
   const uid = user.id;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = useRef(selectedId);
+  selected.current = selectedId;
+  /** On a phone the chat slides over the list. On a computer they sit side by side. */
+  const openChat = useCallback((id: string) => {
+    if (onPhone() && !selected.current) movePage('push', () => setSelectedId(id), id);
+    else setSelectedId(id);
+  }, []);
   const [dialog, setDialog] = useState<'people' | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [dark, toggleDark] = useDarkMode();
@@ -59,7 +67,7 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
     play('alert');
   };
   const online = useOnline();
-  useConnection(uid, useAlerts(uid, muted, selectedId, setSelectedId));
+  useConnection(uid, useAlerts(uid, muted, selectedId, openChat));
 
   const ready = live.use((state) => !!state.chats);
   const unread = live.use((state) => totalUnread(state.chats));
@@ -71,16 +79,20 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
     };
   }, [unread]);
 
-  const closeChat = useCallback(() => setSelectedId(null), []);
+  const closeChat = useCallback(() => {
+    const id = selected.current;
+    if (onPhone() && id) movePage('pop', () => setSelectedId(null), id);
+    else setSelectedId(null);
+  }, []);
   useBack(!!selectedId, closeChat);
   const openPeople = useCallback(() => setDialog('people'), []);
-  const openProfile = useCallback(() => setShowProfile(true), []);
-  const closeProfile = useCallback(() => setShowProfile(false), []);
+  const openProfile = useCallback(() => movePage('face', () => setShowProfile(true)), []);
+  const closeProfile = useCallback(() => movePage('face', () => setShowProfile(false)), []);
   const closeDialog = useCallback(() => setDialog(null), []);
 
   return (
     <div className="app-frame md:p-5">
-      <div className="flex h-full w-full max-w-[92rem] flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl">
+      <div className="flex h-full w-full max-w-[92rem] flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl md:ring-1 md:ring-black/5 md:dark:ring-white/10">
         {!ready && !online && (
           <p role="alert" className="border-b border-line px-5 py-2 text-center text-sm font-medium text-danger">
             Can’t reach Hike. Trying again…
@@ -92,7 +104,7 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
             {showProfile && (
               <ProfilePage me={user} dark={dark} muted={muted} onToggleDark={toggleDark} onToggleMuted={toggleSound} onClose={closeProfile} />
             )}
-            <Home hidden={showProfile} me={user} selectedId={selectedId} hasUnread={unread > 0} onSelect={setSelectedId} onNewChat={openPeople} onOpenProfile={openProfile} />
+            <Home hidden={showProfile} me={user} selectedId={selectedId} hasUnread={unread > 0} onSelect={openChat} onNewChat={openPeople} onOpenProfile={openProfile} />
           </div>
           {contact ? (
             <ChatWindow key={contact.id} myUid={uid} contact={contact} online={online} dark={dark} onBack={closeChat} />
@@ -112,7 +124,7 @@ const ChatLayout: React.FC<{ user: User }> = ({ user }) => {
           onClose={closeDialog}
           onSelect={(person) => {
             live.set({ found: { ...live.get().found, [person.id]: person } });
-            setSelectedId(person.id);
+            openChat(person.id);
             setDialog(null);
           }}
         />

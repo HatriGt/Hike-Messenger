@@ -40,6 +40,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
   const pagerRef = useRef<HTMLDivElement>(null);
   /** The tab a tapped button is gliding to. Tabs passed on the way are ignored. */
   const target = useRef<number | null>(null);
+  const navRef = useRef<HTMLElement>(null);
   const index = TABS.findIndex(({ id }) => id === tab);
   const latest = useRef(index);
   latest.current = index;
@@ -81,11 +82,19 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
   useBack(tab !== 'chats', () => open(1));
   useBack(searching, closeSearch);
 
+  /** The pill behind the open tab stays under the finger, and stretches while it's between two tabs. */
+  const placePill = (position: number) => {
+    const style = navRef.current?.style;
+    style?.setProperty('--at', `${position}`);
+    style?.setProperty('--stretch', `${1 + 0.45 * Math.sin(Math.PI * Math.abs(position % 1))}`);
+  };
+
   const handleSwipe = (e: React.UIEvent<HTMLDivElement>) => {
     const pager = e.currentTarget;
     // Lists inside the pager scroll too, and a hidden pager has no width.
     if (e.target !== pager || !pager.clientWidth) return;
     const position = pager.scrollLeft / pager.clientWidth;
+    placePill(position);
     if (target.current !== null) {
       if (Math.abs(position - target.current) > 0.02) return;
       target.current = null;
@@ -100,6 +109,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
     const align = () => {
       target.current = null;
       pager.scrollTo({ left: latest.current * pager.clientWidth, behavior: 'instant' });
+      placePill(latest.current);
     };
     align();
     const watcher = new ResizeObserver(align);
@@ -170,37 +180,44 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
               </>
             )}
             <button type="button" onClick={onOpenProfile} className="brand-button" aria-label="Your profile" title={me.displayName}>
-              <Avatar name={me.displayName} photoURL={me.photoURL} className="h-8 w-8 rounded-full text-xs ring-2 ring-white/80" />
+              <span className="my-face flex rounded-full">
+                <Avatar name={me.displayName} photoURL={me.photoURL} className="h-8 w-8 rounded-full text-xs ring-2 ring-white/80" />
+              </span>
             </button>
           </>
         )}
       </header>
 
-      <div
-        ref={pagerRef}
-        onScroll={handleSwipe}
-        onPointerDown={() => (target.current = null)}
-        onWheel={() => (target.current = null)}
-        className="pager no-scrollbar min-h-0 flex-1 rounded-t-2xl bg-surface text-ink"
-      >
-        <div>
-          <Timeline me={me} />
-        </div>
-        <div>
-          <ChatList
-            myUid={me.id}
-            selectedId={selectedId}
-            search={tab === 'chats' ? search : ''}
-            onSelect={onSelect}
-            onNewChat={onNewChat}
-          />
-        </div>
-        <div>
-          <StickerShop search={tab === 'stickers' ? search : ''} />
+      <div className="min-h-0 flex-1 rounded-t-2xl bg-surface">
+        <div
+          ref={pagerRef}
+          onScroll={handleSwipe}
+          onPointerDown={() => (target.current = null)}
+          onWheel={() => (target.current = null)}
+          className="pager sheet-corners no-scrollbar h-full text-ink"
+        >
+          <div>
+            <Timeline me={me} />
+          </div>
+          <div>
+            <ChatList
+              myUid={me.id}
+              selectedId={selectedId}
+              search={tab === 'chats' ? search : ''}
+              onSelect={onSelect}
+              onNewChat={onNewChat}
+            />
+          </div>
+          <div>
+            <StickerShop search={tab === 'stickers' ? search : ''} />
+          </div>
         </div>
       </div>
 
-      <nav aria-label="Main" className="grid shrink-0 grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] text-muted">
+      <nav ref={navRef} aria-label="Main" className="relative grid shrink-0 grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] text-muted">
+        <span aria-hidden className="tab-pill">
+          <span />
+        </span>
         {TABS.map(({ id, label, Icon }, i) => (
           <button
             key={id}
@@ -208,9 +225,9 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
             onClick={() => open(i)}
             aria-current={tab === id ? 'page' : undefined}
             aria-label={marked[id] ? `${label}, new` : label}
-            className="flex h-[3.75rem] flex-col items-center justify-center gap-0.5 text-[0.785rem] font-medium transition duration-200 ease-out-expo hover:text-ink active:scale-95 aria-[current]:text-link"
+            className="group relative flex h-16 flex-col items-center justify-center gap-1 text-[0.785rem] font-medium transition-colors duration-200 hover:text-ink aria-[current]:text-link"
           >
-            <span className="relative">
+            <span className="relative transition-transform duration-300 ease-spring group-active:scale-[0.82]">
               <Icon active={tab === id} />
               {marked[id] && tab !== id && (
                 <span className="pop-in absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface" />

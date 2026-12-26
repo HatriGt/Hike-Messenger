@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, SendHorizontal, Smile, WifiOff } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
+import { GLIDE } from '../motion';
+import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
 import { sendGif, sendSticker, sendText, setTyping } from '../services/chat';
 import type { StickerId } from '../stickers';
@@ -35,7 +37,11 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const sentAt = useRef(0);
   const ready = !!text.trim();
 
-  const closePanel = useCallback(() => setPanel(null), []);
+  const showPanel = useCallback((next: PanelTab | null) => {
+    heightBefore.current = rootRef.current?.offsetHeight ?? null;
+    setPanel(next);
+  }, []);
+  const closePanel = useCallback(() => showPanel(null), [showPanel]);
   useBack(!!panel, closePanel);
   useEffect(() => {
     if (!panel) return;
@@ -51,6 +57,21 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     input.style.height = `${Math.min(input.scrollHeight, 132)}px`;
     input.style.overflowY = input.scrollHeight > 132 ? 'auto' : 'hidden';
   }, [text]);
+
+  // The panel pushes the message box and the chat up, instead of making them jump.
+  const heightBefore = useRef<number | null>(null);
+  const hasPanel = !!panel;
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const moved = heightBefore.current === null ? 0 : root.offsetHeight - heightBefore.current;
+    // Later changes, such as a second line of text, are measured from here.
+    heightBefore.current = null;
+    if (!moved || !motionOk()) return;
+    for (const part of [root, root.previousElementSibling]) {
+      part?.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: moved > 0 ? 360 : 260, easing: GLIDE });
+    }
+  }, [hasPanel]);
 
   const stopTyping = useCallback(() => {
     if (!typingSentAt.current) return;
@@ -113,13 +134,13 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const side = panel && (panel === 'stickers' ? 'stickers' : 'recent');
   const toggle = (tab: 'recent' | 'stickers') => {
     if (side === tab) {
-      setPanel(null);
+      closePanel();
       inputRef.current?.focus();
       return;
     }
     // The panel takes the keyboard's place.
     if (isTouch()) inputRef.current?.blur();
-    setPanel(tab);
+    showPanel(tab);
   };
   const toggleButton = (tab: 'recent' | 'stickers', icon: React.ReactNode, label: string) => (
     <button
@@ -182,15 +203,15 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             // A second quick tap on "send" isn't meant as a nudge.
             if (!ready && Date.now() - sentAt.current > 600) onNudge();
           }}
-          className="my-bubble flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white shadow-card transition duration-200 ease-out-expo hover:brightness-110 active:scale-90 disabled:opacity-60"
+          className="my-bubble flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white shadow-card transition duration-300 ease-spring hover:brightness-110 active:scale-[0.86] disabled:opacity-60"
           disabled={!online}
           aria-label={ready ? 'Send message' : 'Send a nudge'}
           title={ready ? 'Send message' : 'Send a nudge'}
         >
-          {ready ? <SendHorizontal key="send" size={22} className="pop-in" /> : <NudgeIcon size={27} />}
+          {ready ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon size={27} /></span>}
         </button>
       </form>
-      {panel && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={setPanel} />}
+      {panel && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={showPanel} />}
     </footer>
   );
 };

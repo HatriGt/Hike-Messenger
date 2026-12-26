@@ -4,6 +4,9 @@
 
 :root {
   color-scheme: light;
+  /* A real spring: quick, 3% too far, and back. For things that are picked up, sent or tapped. */
+  --spring: linear(0, 0.038, 0.131, 0.252, 0.383, 0.512, 0.629, 0.731, 0.815, 0.883, 0.935, 0.973, 0.999, 1.016, 1.026, 1.031, 1.031, 1.03, 1.026, 1.022, 1.018, 1.014, 1.011, 1.008, 1);
+  --glide: cubic-bezier(0.16, 1, 0.3, 1);
   --brand-from: #00c6ff;
   --brand-to: #0085ff;
   --on-brand: #ffffff;
@@ -96,13 +99,12 @@
     outline-color: currentColor;
   }
 
-  /* Hike's blue sky, with a few soft bubbles in it. */
+  /* Hike's blue sky, with the sun coming in from the top left. */
   .brand-sky {
     color: var(--on-brand);
     background:
-      radial-gradient(circle at 31% 33px, rgb(255 255 255 / 0.28) 0 5px, transparent 5.5px),
-      radial-gradient(circle at 62% 38px, rgb(255 255 255 / 0.22) 0 2.5px, transparent 3px),
-      radial-gradient(circle at 90% 20px, rgb(255 255 255 / 0.25) 0 3px, transparent 3.5px),
+      radial-gradient(22rem 11rem at 8% -3rem, rgb(255 255 255 / 0.3), transparent 70%),
+      radial-gradient(20rem 12rem at 105% 5rem, rgb(0 30 120 / 0.22), transparent 70%),
       linear-gradient(115deg, var(--brand-from), var(--brand-to));
   }
 
@@ -111,11 +113,18 @@
   }
 
   .field {
-    @apply w-full rounded-xl border border-line bg-soft px-4 py-3 text-ink placeholder:text-muted;
+    @apply w-full rounded-xl border border-line bg-soft px-4 py-3 text-ink transition-colors duration-200 placeholder:text-muted focus:border-link;
   }
 
   .primary-button {
-    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 py-2 font-semibold text-white transition duration-200 ease-out-expo hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 py-2 font-semibold text-white transition duration-300 ease-spring hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60;
+    background-image: linear-gradient(rgb(255 255 255 / 0.12), transparent 60%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 8px 18px -8px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+  .primary-button:disabled {
+    box-shadow: none;
   }
 
   .quiet-button {
@@ -150,21 +159,40 @@
 @keyframes message-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.9);
+    transform: translateY(12px) scale(0.86);
+  }
+  35% {
+    opacity: 1;
   }
 }
 .message-in {
-  animation: message-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: message-in 460ms var(--spring);
+}
+/* Mine come up out of the message box. */
+@keyframes message-out {
+  from {
+    opacity: 0;
+    transform: translateY(2.75rem) scale(0.8);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.message-out {
+  animation-name: message-out;
 }
 
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.94);
+    transform: translateY(6px) scale(0.9);
+  }
+  40% {
+    opacity: 1;
   }
 }
 .pop-in {
-  animation: pop-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: pop-in 380ms var(--spring);
 }
 
 @keyframes fade-in {
@@ -178,8 +206,10 @@
     transform: translateX(var(--from));
   }
 }
-.chat-enter {
-  animation: fade-in 220ms ease-out;
+@media (min-width: 768px) {
+  .chat-enter {
+    animation: fade-in 260ms ease-out;
+  }
 }
 @media (max-width: 639px) {
   /* On phones a dialog is a sheet that comes up from the bottom, within reach of a thumb. */
@@ -211,14 +241,17 @@
     transform: translateY(100%);
   }
 }
-@media (max-width: 767px) {
-  .chat-enter,
-  .list-enter {
-    --from: 3rem;
-    animation: slide-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .list-enter {
-    --from: -3rem;
+/* Browsers that can't move whole pages, see below, slide the new one in a little. */
+@supports not (view-transition-name: none) {
+  @media (max-width: 767px) {
+    .chat-enter,
+    .list-enter {
+      --from: 3rem;
+      animation: slide-in 320ms var(--glide);
+    }
+    .list-enter {
+      --from: -3rem;
+    }
   }
 }
 
@@ -326,20 +359,182 @@ button:active > .nudge-icon {
   scroll-snap-stop: always;
 }
 
+/* The colour sits on the box around the scroller: on the scroller itself, Chrome leaves out what is behind the corners. */
+.sheet-corners {
+  clip-path: inset(0 round 1rem 1rem 0 0);
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }
 
-.dialog[open] {
-  animation: pop-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
+.dialog:not(.dialog-full)[open] {
+  animation: pop-in 380ms var(--spring);
 }
 .dialog::backdrop {
   animation: fade-in 200ms ease-out;
 }
 
+/*
+ * Moving between pages. motion.ts puts the kind of move on <html>, and the browser moves pictures of the old and the
+ * new page. On a phone a chat slides over the list while the list drifts back, and the person's picture flies between
+ * its row and the top of the chat.
+ */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--glide);
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 320ms;
+  animation-duration: 240ms;
+}
+[data-move='push'] .chat-enter,
+[data-move='pop'] .chat-enter {
+  view-transition-name: chat;
+}
+[data-move='push'] .chat-enter > header [data-face],
+[data-move='pop'] .chat-enter > header [data-face] {
+  view-transition-name: face;
+}
+[data-move='face'] .my-face {
+  view-transition-name: face;
+}
+::view-transition-group(face) {
+  z-index: 2;
+}
+/* Both pictures show the same face, so the new one simply grows or shrinks into place. */
+::view-transition-old(face) {
+  display: none;
+}
+::view-transition-new(face) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+}
+[data-move='push']::view-transition-old(root),
+[data-move='push']::view-transition-new(root),
+[data-move='pop']::view-transition-old(root),
+[data-move='pop']::view-transition-new(root),
+[data-move='spread']::view-transition-old(root),
+[data-move='spread']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+[data-move='push']::view-transition-new(root),
+[data-move='pop']::view-transition-old(root) {
+  opacity: 0;
+}
+[data-move='push']::view-transition-old(root) {
+  animation: page-back 420ms var(--glide) both;
+}
+[data-move='push']::view-transition-new(chat) {
+  animation: page-over 420ms var(--glide) both;
+}
+[data-move='pop']::view-transition-new(root) {
+  animation: page-back 380ms var(--glide) reverse both;
+  animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
+}
+[data-move='pop']::view-transition-old(chat) {
+  animation: page-off 380ms var(--glide) both;
+}
+@keyframes page-over {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes page-off {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes page-back {
+  to {
+    transform: translateX(-24%);
+    filter: brightness(0.8);
+  }
+}
+/* Dark mode spreads out from the switch. */
+[data-move='spread']::view-transition-new(root) {
+  animation: spread 620ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--press-x) var(--press-y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--press-x) var(--press-y));
+  }
+}
+
+/* The pill behind the open tab. Home.tsx keeps --at next to the finger. */
+.tab-pill {
+  position: absolute;
+  top: 0.4rem;
+  left: 0;
+  width: calc(100% / 3);
+  height: 2rem;
+  pointer-events: none;
+  transform: translateX(calc(var(--at, 1) * 100%));
+}
+.tab-pill > span {
+  display: block;
+  width: 3.75rem;
+  height: 100%;
+  margin: auto;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  transform: scaleX(var(--stretch, 1));
+}
+
+/* Picking a reaction: the rest of the chat steps back, and the faces arrive one by one. */
+[data-list] > .message {
+  transition: opacity 220ms ease-out;
+}
+[data-list]:has([data-picking]) > .message:not([data-picking]) {
+  opacity: 0.35;
+}
+@keyframes reaction-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.3);
+  }
+}
+.reaction {
+  animation: reaction-in 420ms var(--spring) backwards;
+}
+
+@keyframes like-pop {
+  from {
+    transform: scale(0.5);
+  }
+}
+@keyframes like-ring {
+  from {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.like-burst {
+  position: relative;
+}
+.like-burst > svg {
+  animation: like-pop 460ms var(--spring);
+}
+.like-burst::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: like-ring 480ms ease-out;
 }
 
 /* The drawing again, underneath, as a plain white shape. */
@@ -557,13 +752,4 @@ button:active > .nudge-icon {
 
 .fade-in {
   animation: fade-in 180ms ease-out;
-}
-@keyframes panel-in {
-  from {
-    transform: translateY(1.5rem);
-    opacity: 0;
-  }
-}
-.panel-in {
-  animation: panel-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }

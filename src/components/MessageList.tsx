@@ -162,7 +162,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
         }}
         className="relative h-full touch-manipulation overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 pb-2 pt-3 [overflow-anchor:none] md:px-6"
       >
-        <div ref={listRef} className={visible.length ? undefined : 'h-full'}>
+        <div ref={listRef} data-list className={visible.length ? undefined : 'h-full'}>
           {hasOlder && !results && (
             <div ref={topRef} className="flex min-h-10 items-center justify-center pb-2">
               {stuck ? (

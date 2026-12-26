@@ -17,11 +17,11 @@ interface ProfilePageProps {
 }
 
 const Switch: React.FC<{ label: string; icon: React.ReactNode; on: boolean; onToggle: () => void }> = ({ label, icon, on, onToggle }) => (
-  <button type="button" role="switch" aria-checked={on} onClick={onToggle} className="flex min-h-14 w-full items-center gap-3 text-left">
+  <button type="button" role="switch" aria-checked={on} onClick={onToggle} className="group flex min-h-14 w-full items-center gap-3 text-left">
     <span className="text-muted">{icon}</span>
     <span className="flex-1">{label}</span>
     <span className={`relative h-7 w-12 rounded-full transition-colors duration-200 ${on ? 'bg-accent' : 'bg-[color-mix(in_srgb,var(--muted)_50%,var(--surface))]'}`}>
-      <span className={`absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform duration-200 ease-out-expo ${on ? 'translate-x-5' : ''}`} />
+      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all duration-300 ease-out-expo group-active:w-7 ${on ? 'left-[1.375rem] group-active:left-[1.125rem]' : 'left-0.5'}`} />
     </span>
   </button>
 );
@@ -55,7 +55,7 @@ const Picture: React.FC<{ me: User }> = ({ me }) => {
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative">
+      <div className="my-face relative">
         <Avatar name={me.displayName} photoURL={saving ?? me.photoURL} className={`block h-32 w-32 rounded-full text-5xl shadow-card ring-4 ring-surface transition-opacity ${busy ? 'opacity-60' : ''}`} />
         <PhotoInput
           label={me.photoURL ? 'Change picture' : 'Add a picture'}
@@ -120,7 +120,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
   };
 
   return (
-    <section aria-label="Your profile" className="chat-enter brand-sky relative flex h-full w-full shrink-0 flex-col md:w-[26rem]">
+    <section aria-label="Your profile" className="brand-sky relative flex h-full w-full shrink-0 flex-col md:w-[26rem]">
       <header className="flex min-h-[4.25rem] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)]">
         <button type="button" className="brand-button" onClick={onClose} aria-label="Back">
           <ArrowLeft size={23} />

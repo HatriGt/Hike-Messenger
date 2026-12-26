@@ -235,6 +235,7 @@
   pointer-events: none;
   contain: strict;
   container-type: size;
+  animation: fade-in 500ms ease-out;
 }
 .scene-ground {
   position: absolute;
