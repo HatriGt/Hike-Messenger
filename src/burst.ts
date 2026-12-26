@@ -6,6 +6,12 @@ export const emojisIn = (text: string) => text.match(EMOJI) ?? [];
 
 /** What flies out of the stickers that have something to celebrate. */
 export const STICKER_BITS: Partial<Record<StickerId, string[]>> = {
+  soexcited: ['🎉', '🎊', '✨'],
+  luckycharm: ['🍀', '✨'],
+  myprecious: ['💎', '✨'],
+  puplove: ['❤️', '💕'],
+  honeybunny: ['💕'],
+  romeo: ['❤️'],
   newyear: ['🎆', '✨', '🎉'],
   party: ['🎉', '🎊', '✨'],
   diya: ['✨', '🪔'],

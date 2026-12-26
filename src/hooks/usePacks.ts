@@ -3,7 +3,7 @@ import { PACKS } from '../stickers';
 import { read, write } from '../storage';
 
 const starters = PACKS.filter((pack) => pack.starter).map((pack) => pack.id);
-const saved = read('hike-packs')?.split(',').filter(Boolean);
+const saved = read('hike-packs')?.split(',').filter((id) => PACKS.some((pack) => pack.id === id));
 /** Packs this device has been offered. New starter packs are added once, and stay away if they are removed. */
 const offered = read('hike-packs-offered')?.split(',') ?? (saved ? ['everyday', 'moods'] : []);
 const store = createStore({
