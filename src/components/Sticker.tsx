@@ -2,7 +2,8 @@ import React, { memo } from 'react';
 import { labelOf, type StickerId } from '../stickers';
 import { Arm, type Art, Eyes, Grin, HappyEyes, Heart, INK, line, PACK_ART, Smile } from './stickerArt';
 import { LETTER_ART } from './letterArt';
-import { CAST, type Scene } from './castArt';
+import type { Scene } from './cast/parts';
+import { CAST } from './castArt';
 import StickerWords, { Lettering, twoLines } from './StickerWords';
 
 const BLUE = { body: '#2bb8ff', limb: '#0b8fdc' };
@@ -319,7 +320,6 @@ interface StickerProps {
   bare?: boolean;
 }
 
-const SCENES: Partial<Record<StickerId, Scene>> = CAST;
 
 const CastSticker: React.FC<StickerProps & { scene: Scene }> = ({ id, scene: { drawing, words }, play, className, bare }) => {
   const letters = (edge: boolean) =>
@@ -344,7 +344,7 @@ const CastSticker: React.FC<StickerProps & { scene: Scene }> = ({ id, scene: { d
 };
 
 const Sticker: React.FC<StickerProps> = ({ id, play = false, className = 'h-36 w-36', bare = false }) => {
-  const scene = SCENES[id];
+  const scene = CAST[id];
   if (scene) return <CastSticker id={id} scene={scene} play={play} className={className} bare={bare} />;
   const { body, limb, move, behind, shape, face } = ART[id]!;
   const label = labelOf(id);

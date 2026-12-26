@@ -321,67 +321,6 @@
   }
 }
 
-/* The nudge: a finger pokes, and whoever is poked squashes and springs back. */
-.nudge img {
-  filter: drop-shadow(0 5px 7px rgb(10 30 70 / 0.2));
-}
-@keyframes poke {
-  0%,
-  100% {
-    transform: none;
-  }
-  28% {
-    transform: translateX(16%) rotate(3deg);
-  }
-  48% {
-    transform: translateX(-9%);
-  }
-}
-@keyframes squash {
-  0%,
-  42% {
-    transform: none;
-  }
-  54% {
-    transform: translateX(-5%) scale(0.88, 1.05) rotate(-5deg);
-  }
-  76% {
-    transform: translateX(1%) scale(1.03, 0.98) rotate(1deg);
-  }
-}
-@keyframes hit {
-  0%,
-  44% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  50% {
-    opacity: 0.9;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.1);
-  }
-}
-.nudge-hit {
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
-  opacity: 0;
-}
-.nudge[data-play] .nudge-hand,
-.nudge:hover .nudge-hand {
-  animation: poke 560ms cubic-bezier(0.45, 0, 0.3, 1) 2;
-}
-.nudge[data-play] .nudge-face,
-.nudge:hover .nudge-face {
-  transform-origin: 40% 85%;
-  animation: squash 560ms ease-out 2;
-}
-.nudge[data-play] .nudge-hit,
-.nudge:hover .nudge-hit {
-  animation: hit 560ms ease-out 2;
-}
-
 /* The round button next to the message box: lit from above, with a soft shadow of its own colour. */
 .my-bubble.send-button {
   background: linear-gradient(160deg, var(--send, var(--bubble)), var(--send-end, var(--bubble-end)));
@@ -414,14 +353,34 @@ button:active > * > .nudge-icon .nudge-finger {
     transform: translateX(10px);
   }
 }
+.nudge:hover .nudge-finger,
 [data-tapped] .nudge-finger {
   animation: finger-poke 420ms var(--glide);
 }
+.nudge:hover .nudge-wave,
 [data-tapped] .nudge-wave {
   animation: wave-out 480ms ease-out;
 }
 [data-tapped] .nudge-wave:first-child {
   animation-duration: 620ms;
+}
+/* One that has just arrived pokes twice, and its circle feels it. */
+@keyframes nudged {
+  35% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-7px) rotate(-4deg);
+  }
+}
+.nudge[data-play] .nudge-icon {
+  animation: nudged 420ms var(--glide) 2;
+}
+.nudge[data-play] .nudge-finger {
+  animation: finger-poke 420ms var(--glide) 2;
+}
+.nudge[data-play] .nudge-wave {
+  animation: wave-out 420ms ease-out 2;
 }
 
 /* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */

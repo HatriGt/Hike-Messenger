@@ -1,4 +1,4 @@
-The pictures in this folder come from Fluent UI System Icons and Fluent Emoji by Microsoft. The hand was recoloured.
+The pictures in this folder come from Fluent UI System Icons and Fluent Emoji by Microsoft.
 
 MIT License
 
