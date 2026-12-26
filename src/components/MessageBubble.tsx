@@ -5,10 +5,11 @@ import { useBack } from '../hooks/useBack';
 import { isSticker } from '../stickers';
 import { isMovingEmoji, readGif } from '../services/gifs';
 import type { Message, Status } from '../types';
-import { formatTime, isOnlyEmojis, previewText } from '../utils';
+import { formatTime, isOnlyEmojis } from '../utils';
 import MessageStatus from './MessageStatus';
 import Nudge from './Nudge';
-import Quote from './Quote';
+import { Document, Picture, PlaceCard } from './Attachment';
+import { QuotedMessage } from './Quote';
 import Sticker from './Sticker';
 
 const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
@@ -83,9 +84,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
   const chipsRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pull = useRef<{ x: number; y: number; by: number; on: boolean } | null>(null);
-  const { kind, text, reactions, reply } = message;
+  const { kind, text, file, reactions, reply } = message;
   const emojiOnly = kind === 'text' && isOnlyEmojis(text);
-  const bare = kind !== 'text' || emojiOnly;
+  const bare = kind === 'sticker' || kind === 'nudge' || kind === 'gif' || emojiOnly;
+  /** Pictures and maps go almost to the edge of their bubble. */
+  const framed = kind === 'photo' || kind === 'video' || kind === 'location';
+  /** Shown on the picture itself, when there are no words under it. */
+  const timeInside = framed && kind !== 'location' && !text;
+  const pointed = tail && !timeInside;
   const myReaction = reactions[myUid];
   const counts = Object.values(reactions).reduce<Record<string, number>>((all, emoji) => {
     all[emoji] = (all[emoji] ?? 0) + 1;
@@ -179,6 +185,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     setPicking(root.getBoundingClientRect().top - area < 130 ? 'below' : 'above');
   };
 
+  /** A finger that opened the reactions must not also open the photo or link under it. */
+  const held = useRef(false);
   const letGo = () => {
     clearTimeout(hold.current?.timer);
     hold.current = null;
@@ -187,7 +195,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType === 'mouse') return;
       letGo();
+      held.current = false;
       const timer = window.setTimeout(() => {
+        held.current = true;
         navigator.vibrate?.(12);
         openPicker();
       }, HOLD);
@@ -201,6 +211,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     onContextMenu: (e: React.MouseEvent) => matchMedia('(pointer: coarse)').matches && e.preventDefault(),
   };
   useEffect(() => letGo, []);
+  const ignoreHeld = (e: React.MouseEvent) => {
+    if (!held.current && !picking) return;
+    // The next tap only puts the reactions away.
+    if (!held.current) setPicking(null);
+    held.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   useBack(!!picking, () => setPicking(null));
   useEffect(() => {
@@ -218,7 +236,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
   const meta = (
     <span
       className={`inline-flex shrink-0 items-center gap-1 text-[0.785rem] tabular-nums ${
-        bare ? 'on-scene rounded-full px-2 py-px text-muted' : mine ? 'text-white' : 'text-muted'
+        bare ? 'on-scene rounded-full px-2 py-px text-muted' : mine || timeInside ? 'text-white' : 'text-muted'
       }`}
     >
       {formatTime(message.createdAt)}
@@ -240,54 +258,66 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
         </span>
       )}
       <div className={`pulled flex max-w-[85%] items-center gap-1 md:max-w-[70%] ${mine ? 'flex-row-reverse' : ''}`}>
-        <div
-          ref={bodyRef}
-          {...holds}
-          onClick={replay}
-          data-message
-          data-words={bare ? undefined : ''}
-          className={`min-w-0 transition-transform duration-200 ease-out-expo ${picking ? 'scale-[1.03]' : ''} ${fresh && kind !== 'nudge' ? (mine ? 'message-in message-out' : 'message-in') : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
-            bare
-              ? `flex flex-col ${mine ? 'items-end' : 'items-start'}`
-              : mine
-                ? `my-bubble rounded-[1.25rem] px-3.5 py-2 text-white shadow-sm ${tail ? 'rounded-br-md' : ''}`
-                : `their-bubble rounded-[1.25rem] px-3.5 py-2 shadow-sm ${tail ? 'rounded-bl-md' : ''}`
-          }`}
-        >
-          {reply && (
-            <button
-              type="button"
-              onClick={() => onJump(reply.id)}
-              aria-label={`Answers ${reply.uid === myUid ? 'you' : name}: ${previewText(reply, myUid)}. Go to that message`}
-              className={`mb-1.5 block w-full min-w-[9rem] max-w-full ${bare ? 'on-scene max-w-[15rem] rounded-xl text-ink' : '-mx-1.5 mt-0.5 w-[calc(100%+0.75rem)] max-w-none'}`}
-            >
-              <Quote reply={reply} myUid={myUid} name={name} />
-            </button>
-          )}
-          {kind === 'nudge' ? (
-            <Nudge mine={mine} play={fresh} />
-          ) : kind === 'gif' ? (
-            <GifImage text={text} />
-          ) : kind === 'sticker' ? (
-            isSticker(text) ? (
-              <Sticker id={text} play={fresh} className="h-36 w-36" />
+        <div className={`flex min-w-0 flex-col ${mine ? 'items-end origin-bottom-right' : 'items-start origin-bottom-left'} ${fresh && kind !== 'nudge' ? (mine ? 'message-in message-out' : 'message-in') : ''}`}>
+          {reply && <QuotedMessage reply={reply} myUid={myUid} name={name} tucked={!bare} onOpen={() => onJump(reply.id)} />}
+          <div
+            ref={bodyRef}
+            {...holds}
+            onClick={replay}
+            onClickCapture={ignoreHeld}
+            data-message
+            data-words={bare || !text ? undefined : ''}
+            className={`relative min-w-0 max-w-full transition-transform duration-200 ease-out-expo ${picking ? 'scale-[1.03]' : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
+              bare
+                ? `flex flex-col ${mine ? 'items-end' : 'items-start'}`
+                : `rounded-[1.25rem] shadow-sm ${framed ? 'p-[0.2rem]' : 'px-3.5 py-2'} ${mine ? `my-bubble text-white ${pointed ? 'rounded-br-md' : ''}` : `their-bubble ${pointed ? 'rounded-bl-md' : ''}`}`
+            }`}
+          >
+            {kind === 'nudge' ? (
+              <Nudge mine={mine} play={fresh} />
+            ) : kind === 'gif' ? (
+              <GifImage text={text} />
+            ) : kind === 'sticker' ? (
+              isSticker(text) ? (
+                <Sticker id={text} play={fresh} className="h-36 w-36" />
+              ) : (
+                <span className="on-scene mb-1 rounded-2xl px-4 py-3 text-sm">New sticker. Reload Hike to see it.</span>
+              )
+            ) : kind === 'location' ? (
+              <PlaceCard text={text} />
+            ) : file && kind === 'file' ? (
+              <Document file={file} />
             ) : (
-              <span className="on-scene mb-1 rounded-2xl px-4 py-3 text-sm">New sticker. Reload Hike to see it.</span>
-            )
-          ) : (
-            <span className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${emojiOnly ? 'text-5xl leading-tight' : 'text-[0.95rem]'}`}>
-              {text.split(LINK).map((part, i) =>
-                i % 2 ? (
-                  <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                    {withHighlight(part, highlight)}
-                  </a>
-                ) : (
-                  <React.Fragment key={i}>{withHighlight(part, highlight)}</React.Fragment>
-                )
-              )}
-            </span>
-          )}
-          {bare ? meta : <span className="float-right ml-3 mt-1.5">{meta}</span>}
+              file && (
+                <Picture file={file} video={kind === 'video'}>
+                  {timeInside && meta}
+                </Picture>
+              )
+            )}
+            {(kind === 'text' || (file && text)) && (
+              <span className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${emojiOnly ? 'text-5xl leading-tight' : 'text-[0.95rem]'} ${framed ? 'block w-0 min-w-full px-2.5 pt-1.5' : file ? 'block w-0 min-w-full pt-1' : ''}`}>
+                {text.split(LINK).map((part, i) =>
+                  i % 2 ? (
+                    <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                      {withHighlight(part, highlight)}
+                    </a>
+                  ) : (
+                    <React.Fragment key={i}>{withHighlight(part, highlight)}</React.Fragment>
+                  )
+                )}
+              </span>
+            )}
+            {bare ? (
+              meta
+            ) : (
+              !timeInside && (
+                <span className={kind === 'text' ? 'float-right ml-3 mt-1.5' : `flex items-center justify-end ${framed ? 'gap-2 px-2.5 pb-1 pt-1' : ''}`}>
+                  {kind === 'location' && <span className="mr-auto text-[0.9rem] font-medium">{mine ? 'My location' : `${name}’s location`}</span>}
+                  {meta}
+                </span>
+              )
+            )}
+          </div>
         </div>
         {canReply && (
           <button type="button" onClick={answer} aria-label="Reply" title="Reply" className="icon-button h-9 w-9 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:sr-only">

@@ -1,5 +1,6 @@
 import { buildApp } from './app.ts';
 import { readConfig } from './config.ts';
+import { removeUnsent } from './files.ts';
 import { connect, migrate } from './db.ts';
 import { removeExpired } from './sessions.ts';
 
@@ -11,7 +12,8 @@ const app = await buildApp(db, config, { logger: true });
 await app.listen({ host: config.host, port: config.port });
 console.log(`Hike server is ready on port ${config.port}`);
 
-const clean = () => removeExpired(db).catch((error) => console.error('Clean-up failed:', error.message));
+const clean = () =>
+  Promise.all([removeExpired(db), removeUnsent(db, config.filesDir)]).catch((error) => console.error('Clean-up failed:', error.message));
 clean();
 setInterval(clean, 3_600_000).unref();
 

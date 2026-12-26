@@ -82,11 +82,9 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
   useBack(tab !== 'chats', () => open(1));
   useBack(searching, closeSearch);
 
-  /** The pill behind the open tab stays under the finger, and stretches while it's between two tabs. */
+  /** The mark behind the open tab stays under the finger. */
   const placePill = (position: number) => {
-    const style = navRef.current?.style;
-    style?.setProperty('--at', `${position}`);
-    style?.setProperty('--stretch', `${1 + 0.45 * Math.sin(Math.PI * Math.abs(position % 1))}`);
+    navRef.current?.style.setProperty('--at', `${position}`);
   };
 
   const handleSwipe = (e: React.UIEvent<HTMLDivElement>) => {
@@ -188,7 +186,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
         )}
       </header>
 
-      <div className="dock-room relative min-h-0 flex-1 rounded-t-2xl bg-surface">
+      <div className="relative min-h-0 flex-1 rounded-t-2xl bg-surface">
         <div
           ref={pagerRef}
           onScroll={handleSwipe}
@@ -214,28 +212,19 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
         </div>
       </div>
 
-      <nav ref={navRef} aria-label="Main" className="dock glass absolute left-1/2 grid w-[min(23rem,calc(100%-1.5rem))] -translate-x-1/2 grid-cols-3 rounded-full text-muted">
-        <span aria-hidden className="tab-pill">
-          <span />
-        </span>
-        {TABS.map(({ id, label, Icon }, i) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => open(i)}
-            aria-current={tab === id ? 'page' : undefined}
-            aria-label={marked[id] ? `${label}, new` : label}
-            className="group relative flex h-16 flex-col items-center justify-center gap-1 text-[0.785rem] font-medium transition-colors duration-200 hover:text-ink aria-[current]:text-link"
-          >
-            <span className="relative transition-transform duration-300 ease-spring group-active:scale-[0.82]">
+      <nav ref={navRef} aria-label="Main" className="tab-bar">
+        <div className="relative grid grid-cols-3">
+          <span aria-hidden className="tab-mark" />
+          {TABS.map(({ id, label, Icon }, i) => (
+            <button key={id} type="button" onClick={() => open(i)} aria-current={tab === id ? 'page' : undefined} aria-label={marked[id] ? `${label}, new` : label} className="tab">
               <Icon active={tab === id} />
-              {marked[id] && tab !== id && (
-                <span className="pop-in absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface" />
-              )}
-            </span>
-            {label}
-          </button>
-        ))}
+              <span className="relative">
+                {label}
+                {marked[id] && tab !== id && <span className="pop-in absolute -right-2.5 top-0 h-2 w-2 rounded-full bg-accent" />}
+              </span>
+            </button>
+          ))}
+        </div>
       </nav>
 
       {showActivity && <ActivityDialog onClose={() => setShowActivity(false)} />}

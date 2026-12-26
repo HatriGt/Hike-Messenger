@@ -10,6 +10,7 @@ const chatWith = (contactId: string) => live.get().chats?.[contactId] ?? EMPTY_C
 export const sendText = (contactId: string, text: string, reply?: Reply | null) => queueMessage(contactId, 'text', text, reply);
 export const sendSticker = (contactId: string, sticker: string, reply?: Reply | null) => queueMessage(contactId, 'sticker', sticker, reply);
 export const sendGif = (contactId: string, text: string, reply?: Reply | null) => queueMessage(contactId, 'gif', text, reply);
+export const sendLocation = (contactId: string, text: string, reply?: Reply | null) => queueMessage(contactId, 'location', text, reply);
 export const sendNudge = (contactId: string) => queueMessage(contactId, 'nudge', '');
 
 export const setTyping = (contactId: string, typing: boolean) => tellTyping(contactId, typing);

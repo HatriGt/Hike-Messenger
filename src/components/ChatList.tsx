@@ -5,9 +5,10 @@ import { GLIDE } from '../motion';
 import { contactIn, statusOf, unreadIn } from '../services/chat';
 import { live } from '../services/live';
 import type { Chat, Contact } from '../types';
-import { formatListTime, isActive, motionOk, previewText } from '../utils';
+import { formatListTime, isActive, motionOk } from '../utils';
 import Avatar from './Avatar';
 import MessageStatus from './MessageStatus';
+import { Preview } from './Quote';
 import Sticker from './Sticker';
 
 interface ChatListProps {
@@ -46,7 +47,7 @@ const Row = memo<RowProps>(({ contact, chat, myUid, selected, onSelect }) => {
         <span className="min-w-0 flex-1">
           <span className={`block truncate leading-6 ${unread ? 'font-semibold' : 'font-medium'}`}>{contact.displayName}</span>
           <span className={`block truncate text-[0.9375rem] leading-6 ${typing ? 'text-link' : unread ? 'text-ink' : 'text-muted'}`}>
-            {typing ? 'Typing…' : last ? previewText(last, myUid) : 'Say hello'}
+            {typing ? 'Typing…' : last ? <Preview message={last} myUid={myUid} /> : 'Say hello'}
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end self-stretch text-muted">

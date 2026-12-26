@@ -22,6 +22,7 @@ services:
       FIREBASE_SALT_SEPARATOR: ${FIREBASE_SALT_SEPARATOR:-}
       FIREBASE_ROUNDS: ${FIREBASE_ROUNDS:-8}
       FIREBASE_MEM_COST: ${FIREBASE_MEM_COST:-14}
+    volumes: [files:/files]
     networks: [private, dokploy-network]
     mem_limit: 512m
     labels:
@@ -60,3 +61,5 @@ networks:
 
 volumes:
   data:
+  # Photos, videos and documents sent in chats.
+  files:

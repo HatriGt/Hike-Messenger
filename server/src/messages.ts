@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { inTransaction, type Db } from './db.ts';
 
-export const KINDS = ['text', 'sticker', 'nudge', 'gif'] as const;
+export const KINDS = ['text', 'sticker', 'nudge', 'gif', 'photo', 'video', 'file', 'location'] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** How many of a chat's messages come with the first snapshot, and with each older page. */
@@ -9,12 +9,23 @@ const PAGE = 40;
 /** Unread messages are all sent along, up to where the app stops counting. */
 const MOST_UNREAD = 100;
 
+/** What the app needs to show a file before it is opened. */
+interface SentFile {
+  id: string;
+  name: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  seconds: number | null;
+}
+
 /** Enough of an answered message to quote it. */
 interface Reply {
   id: string;
   from: string;
   kind: Kind;
   text: string;
+  file: SentFile | null;
 }
 
 interface MessageRow {
@@ -27,6 +38,8 @@ interface MessageRow {
   created_at: Date;
   reactions?: Record<string, string> | null;
   reply?: Reply | null;
+  file_id: string | null;
+  file?: SentFile | null;
 }
 
 const toMessage = (row: MessageRow) => ({
@@ -38,11 +51,16 @@ const toMessage = (row: MessageRow) => ({
   at: row.created_at,
   reactions: row.reactions ?? {},
   reply: row.reply ?? null,
+  file: row.file ?? null,
 });
 type WireMessage = ReturnType<typeof toMessage>;
 
+const fileOf = (id: string) =>
+  `(select json_build_object('id', id, 'name', name, 'size', size, 'width', width, 'height', height, 'seconds', seconds) from files where id = ${id})`;
+
 const EXTRAS = `(select json_object_agg(user_id, emoji) from reactions where message_id = m.id) as reactions,
-  (select json_build_object('id', r.id, 'from', r.sender_id, 'kind', r.kind, 'text', left(r.text, 200)) from messages r where r.id = m.reply_to) as reply`;
+  (select json_build_object('id', r.id, 'from', r.sender_id, 'kind', r.kind, 'text', left(r.text, 200), 'file', ${fileOf('r.file_id')}) from messages r where r.id = m.reply_to) as reply,
+  ${fileOf('m.file_id')} as file`;
 
 /** Same id for both people, whoever asks. */
 export const chatIdFor = (a: string, b: string) => [a, b].sort().join('_');
@@ -128,17 +146,18 @@ interface NewMessage {
   text: string;
   /** The message it answers. Left out if that isn't in this chat. */
   replyTo?: string | null;
+  fileId?: string | null;
 }
 
 /** Saves a message. Sending the same id again returns the first copy, so retries are safe. */
-export const saveMessage = (db: Db, { id, from, to, kind, text, replyTo = null }: NewMessage) =>
+export const saveMessage = (db: Db, { id, from, to, kind, text, replyTo = null, fileId = null }: NewMessage) =>
   inTransaction(db, async (client): Promise<{ message: WireMessage; isNew: boolean; firstInChat: boolean } | null> => {
     const sameId = async () => {
       const { rows } = await client.query<MessageRow>(`select m.*, ${EXTRAS} from messages m where id = $1`, [id]);
       return rows[0];
     };
     const repeated = (row: MessageRow) =>
-      row.sender_id === from && row.chat_id === chatIdFor(from, to) && row.kind === kind && row.text === text
+      row.sender_id === from && row.chat_id === chatIdFor(from, to) && row.kind === kind && row.text === text && row.file_id === fileId
         ? { message: toMessage(row), isNew: false, firstInChat: false }
         : null;
 
@@ -147,10 +166,10 @@ export const saveMessage = (db: Db, { id, from, to, kind, text, replyTo = null }
     // Holding the chat means its messages are numbered in the order they are saved. Read positions rely on that.
     const chat = await openChat(client, from, to);
     const { rowCount } = await client.query(
-      `insert into messages (id, chat_id, sender_id, kind, text, reply_to)
-       values ($1, $2, $3, $4, $5, (select id from messages where id = $6 and chat_id = $2))
+      `insert into messages (id, chat_id, sender_id, kind, text, reply_to, file_id)
+       values ($1, $2, $3, $4, $5, (select id from messages where id = $6 and chat_id = $2), $7)
        on conflict (id) do nothing`,
-      [id, chat.id, from, kind, text, replyTo]
+      [id, chat.id, from, kind, text, replyTo, fileId]
     );
     const saved = (await sameId())!;
     if (!rowCount) return repeated(saved);

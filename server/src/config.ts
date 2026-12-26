@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import type { FirebaseHashParams } from './passwords.ts';
 
 export interface Config {
@@ -10,6 +11,8 @@ export interface Config {
   trustProxy: number;
   /** Folder with the built web app, or empty when Vite serves it. */
   webRoot: string;
+  /** Folder for the photos, videos and documents people send. */
+  filesDir: string;
   smtpUrl: string;
   mailFrom: string;
   google: { id: string; secret: string } | null;
@@ -26,6 +29,7 @@ export function readConfig(env = process.env): Config {
     publicUrl: (env.PUBLIC_URL ?? '').replace(/\/$/, ''),
     trustProxy: Number(env.TRUST_PROXY ?? 0),
     webRoot: env.WEB_ROOT ?? '',
+    filesDir: env.FILES_DIR || fileURLToPath(new URL('../.data-files', import.meta.url)),
     smtpUrl: env.SMTP_URL ?? '',
     mailFrom: env.MAIL_FROM ?? '',
     google:

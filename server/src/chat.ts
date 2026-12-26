@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { fail, type Context } from './app.ts';
 import { inTransaction } from './db.ts';
+import { FILE_KINDS } from './files.ts';
 import { GIF_ADDRESS } from './media.ts';
 import { chatIdFor, KINDS, listOlder, markSeen, openChat, saveMessage, searchChat, type Kind } from './messages.ts';
 import { findUser, toContact, type UserRow } from './users.ts';
@@ -9,6 +10,8 @@ export const THEMES = [
   'sky', 'mint', 'sunset', 'grape', 'midnight', 'ocean', 'monsoon', 'love', 'arcade', 'forest', 'festive', 'snow',
 ];
 const ID = { type: 'string', minLength: 1, maxLength: 128 };
+/** Latitude and longitude, like "12.97160,77.59460". */
+const PLACE = /^-?(90(\.0+)?|[1-8]?\d(\.\d{1,6})?),-?(180(\.0+)?|(1[0-7]\d|\d{1,2})(\.\d{1,6})?)$/;
 const SEQ = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 
 export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }: Context) {
@@ -45,7 +48,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     }
   );
 
-  app.post<{ Body: { id: string; to: string; kind: Kind; text: string; replyTo?: string } }>(
+  app.post<{ Body: { id: string; to: string; kind: Kind; text: string; replyTo?: string; fileId?: string } }>(
     '/api/messages',
     {
       schema: {
@@ -58,6 +61,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
             kind: { enum: KINDS, default: 'text' },
             text: { type: 'string', maxLength: 2000, default: '' },
             replyTo: ID,
+            fileId: { type: 'string', pattern: '^[0-9a-f-]{36}$' },
           },
         },
       },
@@ -68,13 +72,20 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     async (request, reply) => {
       const me = request.user.id;
       const { id, to, kind, replyTo } = request.body;
+      const holdsFile = (FILE_KINDS as readonly string[]).includes(kind);
+      const fileId = holdsFile ? request.body.fileId : null;
       // Postgres can't store this character.
       const text = kind === 'nudge' ? '' : request.body.text.replaceAll('\0', '');
-      const fine = { text: /\S/, sticker: /^[a-z0-9-]{1,40}$/, nudge: /^$/, gif: GIF_ADDRESS }[kind].test(text);
-      if (to === me || !fine) return fail(reply, 400, 'invalid');
+      // Files may come with a few words, or none.
+      const fine = holdsFile || { text: /\S/, sticker: /^[a-z0-9-]{1,40}$/, nudge: /^$/, gif: GIF_ADDRESS, location: PLACE }[kind as 'text'].test(text);
+      if (to === me || !fine || fileId === undefined) return fail(reply, 400, 'invalid');
       const { rows } = await db.query<UserRow>('select * from users where id = $1', [to]);
       if (!rows[0]) return fail(reply, 404, 'no-such-user');
-      const saved = await saveMessage(db, { id, from: me, to, kind, text, replyTo });
+      if (fileId) {
+        const { rowCount } = await db.query('select 1 from files where id::text = $1 and owner_id = $2 and kind = $3 and received = size', [fileId, me, kind]);
+        if (!rowCount) return fail(reply, 400, 'invalid');
+      }
+      const saved = await saveMessage(db, { id, from: me, to, kind, text, replyTo, fileId });
       if (!saved) return fail(reply, 409, 'invalid');
       if (saved.firstInChat) {
         // They may not know each other yet.
