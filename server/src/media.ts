@@ -6,7 +6,7 @@ import { announce, type UserRow } from './users.ts';
 const MAX_AVATAR = 512 * 1024;
 const MAX_GIF = 5 * 1024 * 1024;
 /** Pictures never change under the same address. */
-const FOREVER = 'private, max-age=31536000, immutable';
+export const FOREVER = 'private, max-age=31536000, immutable';
 
 /** Where a GIF message may point, followed by its size. Anything else could be used to track whoever opens the chat. */
 export const GIF_ADDRESS =

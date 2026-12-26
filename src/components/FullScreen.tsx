@@ -5,6 +5,8 @@ import { motionOk } from '../utils';
 
 interface FullScreenProps extends React.HTMLAttributes<HTMLDialogElement> {
   label: string;
+  /** Fills larger screens too. */
+  wide?: boolean;
   /** Called once it is out of sight. */
   onClose: () => void;
 }
@@ -13,7 +15,7 @@ export interface Screen {
 }
 
 /** Fills a phone's screen. Larger screens show it at the size of a phone. It opens out of whatever was tapped, and goes back there. */
-const FullScreen = forwardRef<Screen, FullScreenProps>(({ label, onClose, children, ...rest }, screen) => {
+const FullScreen = forwardRef<Screen, FullScreenProps>(({ label, wide, onClose, children, ...rest }, screen) => {
   const ref = useRef<HTMLDialogElement>(null);
   const leaving = useRef(false);
   const from = useRef('');
@@ -58,7 +60,7 @@ const FullScreen = forwardRef<Screen, FullScreenProps>(({ label, onClose, childr
         e.preventDefault();
         close();
       }}
-      className="dialog dialog-full mb-auto mt-0 h-[calc(100dvh-var(--keyboard,0px))] max-h-none w-screen max-w-none overflow-hidden rounded-none bg-black p-0 text-white backdrop:bg-black/80 sm:mt-auto sm:h-[min(48rem,92dvh)] sm:w-[27rem] sm:rounded-3xl"
+      className={`dialog dialog-full mb-auto mt-0 h-[calc(100dvh-var(--keyboard,0px))] max-h-none w-screen max-w-none overflow-hidden rounded-none bg-black p-0 text-white backdrop:bg-black/80 ${wide ? '' : 'sm:mt-auto sm:h-[min(48rem,92dvh)] sm:w-[27rem] sm:rounded-3xl'}`}
     >
       {children}
     </dialog>

@@ -9,7 +9,17 @@ export interface Contact {
   lastSeen: Date | null;
 }
 
-export type MessageKind = 'text' | 'sticker' | 'nudge' | 'gif';
+export type MessageKind = 'text' | 'sticker' | 'nudge' | 'gif' | 'photo' | 'video' | 'file' | 'location';
+
+/** A photo, video or document. Its bytes are loaded when needed. */
+export interface SentFile {
+  id: string;
+  name: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  seconds: number | null;
+}
 
 /** A message that another one answers. */
 export interface Reply {
@@ -17,6 +27,7 @@ export interface Reply {
   uid: string;
   kind: MessageKind;
   text: string;
+  file: SentFile | null;
 }
 
 export interface Message {
@@ -24,8 +35,9 @@ export interface Message {
   /** The server's order. */
   seq: number;
   kind: MessageKind;
-  /** The words, a sticker's id, or a GIF's address and size. Empty for a nudge. */
+  /** The words, a sticker's id, or a GIF's address and size, "latitude,longitude", or a file's caption. Empty for a nudge. */
   text: string;
+  file: SentFile | null;
   createdAt: Date;
   uid: string;
   /** Emoji by person. */

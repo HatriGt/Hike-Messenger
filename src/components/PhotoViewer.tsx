@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDownToLine, X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
@@ -7,6 +7,10 @@ import { motionOk } from '../utils';
 interface PhotoViewerProps {
   /** The small photo that was tapped. The big one grows out of it and goes back into it. */
   from: HTMLImageElement;
+  /** The full photo, when the small one is only a preview. */
+  src?: string;
+  /** Lets the photo be saved under this name. */
+  name?: string;
   alt: string;
   onClose: () => void;
 }
@@ -15,7 +19,7 @@ const CLOSER = 2.5;
 const FURTHEST = 5;
 
 /** A photo on the whole screen. Flick it away to close, pinch or double-tap to look closer. */
-const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, alt, onClose }) => {
+const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, src, name, alt, onClose }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const photoRef = useRef<HTMLImageElement>(null);
   const dimRef = useRef<HTMLDivElement>(null);
@@ -26,6 +30,16 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, alt, onClose }) => {
   const view = useRef({ x: 0, y: 0, scale: 1 });
   const speed = useRef(0);
   const tap = useRef({ at: 0, moved: 0 });
+  const [shown, setShown] = useState(from.currentSrc || from.src);
+  useEffect(() => {
+    if (!src) return;
+    const full = new Image();
+    full.onload = () => setShown(src);
+    full.src = src;
+    return () => {
+      full.onload = null;
+    };
+  }, [src]);
   const ratio = from.naturalWidth / from.naturalHeight || 1;
 
   /** The big photo, moved and cropped until it covers the small one exactly. Null when that has scrolled away. */
@@ -109,7 +123,7 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, alt, onClose }) => {
 
   const moves = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (leaving.current || (e.target as HTMLElement).closest('button')) return;
+      if (leaving.current || (e.target as HTMLElement).closest('button, a')) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       if (!fingers.current.size) tap.current.moved = 0;
       fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -168,13 +182,18 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, alt, onClose }) => {
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <img
           ref={photoRef}
-          src={from.currentSrc || from.src}
+          src={shown}
           alt={alt}
           draggable={false}
           className="pointer-events-auto max-w-none"
           style={{ aspectRatio: ratio, width: `min(100vw, ${100 * ratio}dvh)` }}
         />
       </div>
+      {src && name && (
+        <a href={src} download={name} aria-label="Save photo" title="Save photo" className="absolute right-16 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 transition duration-200 active:scale-90">
+          <ArrowDownToLine size={21} />
+        </a>
+      )}
       <button ref={closeRef} type="button" onClick={close} aria-label="Close photo" className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 transition duration-200 active:scale-90">
         <X size={22} />
       </button>

@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, SendHorizontal, Smile, WifiOff, X } from 'lucide-react';
+import { Keyboard, Paperclip, SendHorizontal, Smile, WifiOff } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
-import { sendGif, sendSticker, sendText, setTyping } from '../services/chat';
+import { sendGif, sendLocation, sendSticker, sendText, setTyping } from '../services/chat';
+import { fileError, isCancelled, sendFile, tooBig, type Picked } from '../services/files';
+import { uploadGif } from '../services/gifs';
 import type { Message } from '../types';
 import type { StickerId } from '../stickers';
+import AttachPanel from './AttachPanel';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
 import { StickerFace } from './Icons';
 import { NudgeIcon } from './Nudge';
-import Quote from './Quote';
+import { ReplyBar } from './Quote';
+import SendFiles from './SendFiles';
+import SendLocation from './SendLocation';
 
 /** Unsent text per chat, kept while the app is open. */
 const drafts = new Map<string, string>();
@@ -29,20 +34,27 @@ interface ComposerProps {
   onReplying: (message: Message | null) => void;
 }
 
+/** More than this at once is likely a slip of the finger. */
+const MOST_FILES = 20;
+
+type Side = 'recent' | 'attach' | 'stickers';
+
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The message box. Its round button nudges while the box is empty, and sends once there is something to send. */
 const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying }) => {
   const draftKey = `${myUid}_${contactId}`;
   const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
-  const [panel, setPanel] = useState<PanelTab | null>(null);
+  const [panel, setPanel] = useState<PanelTab | 'attach' | null>(null);
+  const [picked, setPicked] = useState<{ files: File[]; asDocuments: boolean } | null>(null);
+  const [locating, setLocating] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const typingSentAt = useRef(0);
   const sentAt = useRef(0);
   const ready = !!text.trim();
 
-  const showPanel = useCallback((next: PanelTab | null) => {
+  const showPanel = useCallback((next: PanelTab | 'attach' | null) => {
     heightBefore.current = rootRef.current?.offsetHeight ?? null;
     setPanel(next);
   }, []);
@@ -144,6 +156,57 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     sendGif(contactId, gif, replying).catch(() => onError('Your GIF wasn’t sent. Try again.'));
   };
 
+  const handleLocation = (place: string) => {
+    onError('');
+    onReplying(null);
+    sendLocation(contactId, place, replying).catch(() => onError('Your location wasn’t sent. Try again.'));
+  };
+
+  const choose = useCallback(
+    (files: File[], asDocuments = false) => {
+      const fine = files.filter((file) => !tooBig(file));
+      onError(fine.length < files.length ? 'Files can be up to 100 MB each.' : files.length > MOST_FILES ? `Only the first ${MOST_FILES} were picked.` : '');
+      if (!fine.length) return;
+      closePanel();
+      setPicked({ files: fine.slice(0, MOST_FILES), asDocuments });
+    },
+    [closePanel, onError]
+  );
+  const handleFiles = (files: { file: Picked; caption: string }[]) => {
+    onError('');
+    onReplying(null);
+    files.forEach(({ file, caption }, i) => {
+      const answering = i ? null : replying;
+      const sent = file.kind === 'gif' ? uploadGif(file.data as File).then((gif) => sendGif(contactId, gif, answering)) : sendFile(contactId, file, caption, answering);
+      sent.catch((e) => isCancelled(e) || onError(fileError(e, file.name)));
+    });
+  };
+
+  // Files can also be pasted, or dropped anywhere on the chat.
+  useEffect(() => {
+    const chat = rootRef.current?.closest('section');
+    if (!chat) return;
+    const over = (e: DragEvent) => e.dataTransfer?.types.includes('Files') && e.preventDefault();
+    const take = (e: Event, files?: FileList) => {
+      if (!files?.length || !online) return;
+      e.preventDefault();
+      choose([...files]);
+    };
+    const drop = (e: DragEvent) => {
+      over(e);
+      take(e, e.dataTransfer?.files);
+    };
+    const paste = (e: ClipboardEvent) => take(e, e.clipboardData?.files);
+    chat.addEventListener('dragover', over);
+    chat.addEventListener('drop', drop);
+    chat.addEventListener('paste', paste);
+    return () => {
+      chat.removeEventListener('dragover', over);
+      chat.removeEventListener('drop', drop);
+      chat.removeEventListener('paste', paste);
+    };
+  }, [choose, online]);
+
   const addEmoji = (emoji: string) => {
     remember('emoji', emoji);
     const input = inputRef.current;
@@ -153,9 +216,9 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     requestAnimationFrame(() => input?.setSelectionRange(at + emoji.length, at + emoji.length));
   };
 
-  /** The left button opens everything used lately, the right one the stickers. Each stays lit for the tabs next to it. */
-  const side = panel && (panel === 'stickers' ? 'stickers' : 'recent');
-  const toggle = (tab: 'recent' | 'stickers') => {
+  /** The left button opens everything used lately, the right ones files and stickers. The first stays lit for the tabs next to it. */
+  const side: Side | null = panel && (panel === 'stickers' || panel === 'attach' ? panel : 'recent');
+  const toggle = (tab: Side) => {
     if (side === tab) {
       closePanel();
       inputRef.current?.focus();
@@ -165,10 +228,10 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     if (isTouch()) inputRef.current?.blur();
     showPanel(tab);
   };
-  const toggleButton = (tab: 'recent' | 'stickers', icon: React.ReactNode, label: string) => (
+  const toggleButton = (tab: Side, icon: React.ReactNode, label: string) => (
     <button
       type="button"
-      className="icon-button aria-expanded:text-link"
+      className={`icon-button aria-expanded:text-link ${tab === 'recent' ? '' : 'w-10'}`}
       onClick={() => toggle(tab)}
       aria-expanded={side === tab}
       aria-label={side === tab ? 'Back to typing' : label}
@@ -197,11 +260,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       >
         <div className="min-w-0 flex-1 rounded-[1.5625rem] bg-surface p-[0.1875rem] shadow-card ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-[var(--bubble)]">
           {replying && (
-            <div ref={quoteRef} key={replying.id} className="quote-in flex items-center gap-1 pl-2 pt-1.5">
-              <Quote reply={replying} myUid={myUid} name={contactName} className="flex-1" />
-              <button type="button" onClick={() => onReplying(null)} className="icon-button h-10 w-10" aria-label="Stop replying" title="Stop replying">
-                <X size={19} />
-              </button>
+            <div ref={quoteRef} key={replying.id} className="quote-in">
+              <ReplyBar reply={replying} myUid={myUid} name={contactName} onClose={() => onReplying(null)} />
             </div>
           )}
           <div className="flex min-h-[2.75rem] items-end">
@@ -226,7 +286,9 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             aria-label={`Message ${contactName}`}
             className="block min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none placeholder:text-muted"
           />
-          {toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
+          {toggleButton('attach', <Paperclip size={21} />, 'Attach a photo, file or location')}
+          {/* Makes room for words. The stickers are also one tab away from the emoji. */}
+          {(!ready || side === 'stickers') && toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
           </div>
         </div>
         <button
@@ -245,7 +307,20 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
           {ready ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon size={27} /></span>}
         </button>
       </form>
-      {panel && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={showPanel} />}
+      {panel === 'attach' && (
+        <AttachPanel
+          camera={isTouch()}
+          disabled={!online}
+          onFiles={choose}
+          onLocation={() => {
+            closePanel();
+            setLocating(true);
+          }}
+        />
+      )}
+      {picked && <SendFiles {...picked} name={contactName} onSend={handleFiles} onClose={() => setPicked(null)} />}
+      {locating && <SendLocation name={contactName} onSend={handleLocation} onClose={() => setLocating(false)} />}
+      {panel && panel !== 'attach' && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={showPanel} />}
     </footer>
   );
 };

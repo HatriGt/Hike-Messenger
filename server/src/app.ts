@@ -7,6 +7,7 @@ import { authRoutes } from './auth.ts';
 import { chatRoutes } from './chat.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
+import { fileRoutes } from './files.ts';
 import { createGoogle, type GoogleLogin } from './google.ts';
 import { Hub } from './hub.ts';
 import { liveRoutes } from './live.ts';
@@ -39,6 +40,7 @@ export const fail = (reply: FastifyReply, status: number, code: string) => reply
 const CSP = [
   "default-src 'self'",
   "img-src 'self' https: data: blob:",
+  "media-src 'self' blob:",
   "connect-src 'self' https://api.giphy.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
@@ -117,6 +119,7 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
   await app.register((scope) => chatRoutes(scope, context));
   await app.register((scope) => timelineRoutes(scope, context));
   await app.register((scope) => mediaRoutes(scope, context));
+  await app.register((scope) => fileRoutes(scope, context));
   await app.register((scope) => liveRoutes(scope, context));
 
   if (config.webRoot) {

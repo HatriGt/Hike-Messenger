@@ -12,7 +12,6 @@
   --on-brand: #ffffff;
   --accent: #1a73e8;
   --surface: #ffffff;
-  --raised: #ffffff;
   --canvas: #e6f3fd;
   --soft: #f4f6f8;
   --ink: #14181f;
@@ -30,7 +29,6 @@
   --brand-from: #0b7bb5;
   --brand-to: #0b4fae;
   --surface: #171b22;
-  --raised: #2a313e;
   --canvas: #0d1118;
   --soft: #232934;
   --ink: #eef1f6;
@@ -139,20 +137,12 @@
   }
 
   /* Frosted glass: whatever scrolls underneath shines through. */
-  .glass {
-    background: color-mix(in srgb, var(--raised) 76%, transparent);
-    backdrop-filter: blur(20px) saturate(1.8);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent),
-      0 12px 32px -8px rgb(10 30 70 / 0.28);
-  }
   .glass-bar {
     background: color-mix(in srgb, var(--bar) 76%, transparent);
     backdrop-filter: blur(20px) saturate(1.8);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 9%, transparent);
   }
   @supports not (backdrop-filter: blur(1px)) {
-    .glass,
     .glass-bar {
       background: var(--surface);
     }
@@ -491,24 +481,33 @@ button:active > .nudge-icon {
   }
 }
 
-/* The pill behind the open tab. Home.tsx keeps --at next to the finger. */
-.tab-pill {
+/* Three equal tabs. The mark fills the open one exactly, and Home.tsx keeps --at next to the finger. */
+.tab-bar {
+  flex-shrink: 0;
+  padding: 0.5rem 0.75rem max(0.5rem, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.tab-mark {
   position: absolute;
-  top: 0.4rem;
-  left: 0;
+  inset: 0 auto 0 0;
   width: calc(100% / 3);
-  height: 2rem;
-  pointer-events: none;
+  border-radius: 0.875rem;
+  background: var(--accent);
   transform: translateX(calc(var(--at, 1) * 100%));
 }
-.tab-pill > span {
-  display: block;
-  width: 3.75rem;
-  height: 100%;
-  margin: auto;
-  border-radius: 99px;
-  background: color-mix(in srgb, var(--link) 18%, transparent);
-  transform: scaleX(var(--stretch, 1));
+.tab {
+  @apply relative flex h-11 items-center justify-center gap-2 rounded-[0.875rem] text-[0.9375rem] font-medium text-muted transition-colors duration-200 hover:text-ink aria-[current]:font-semibold aria-[current]:text-white;
+  /* What is cut out of a filled icon. */
+  --surface: var(--accent);
+}
+.tab > svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  transition: transform 300ms var(--spring);
+}
+.tab:active > svg {
+  transform: scale(0.84);
 }
 
 /* Picking a reaction: the rest of the chat steps back, and the faces arrive one by one. */
@@ -776,22 +775,6 @@ button:active > .nudge-icon {
   animation: fade-in 180ms ease-out;
 }
 
-/* The tab bar floats over the page. The lists end a little above it. */
-.dock {
-  bottom: max(0.75rem, env(safe-area-inset-bottom));
-}
-.dock-room .pager > * {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
-}
-.dock-room::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 6.5rem;
-  pointer-events: none;
-  background: linear-gradient(transparent, var(--surface) 85%);
-}
-
 .chat-theme {
   --head: calc(3.75rem + env(safe-area-inset-top));
 }
@@ -835,14 +818,50 @@ button:active > .nudge-icon {
   transition: none;
 }
 
+/* An answered message looks out from behind its answer. */
 .quote {
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--quote, var(--bubble)) 15%, transparent);
-  box-shadow: inset 0.1875rem 0 0 var(--quote, var(--bubble));
+  padding: 0.4rem 0.8rem;
+  border-radius: 1.1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--bubble) 16%, var(--surface));
+  max-width: min(100%, 17rem);
 }
-.my-bubble .quote {
-  --quote: rgb(255 255 255 / 0.85);
+.quote-tucked {
+  padding-bottom: 1.15rem;
+  margin-bottom: -0.75rem;
 }
+
+.map {
+  background: #e8e6df;
+}
+.dark .map-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88);
+}
+.dark .map {
+  background: #20242b;
+}
+.map-pin {
+  color: #fff;
+  fill: #e0336e;
+  transform: translate(-50%, -92%);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
+}
+.paper {
+  fill: #5b6b86;
+}
+.my-bubble .paper {
+  fill: rgb(255 255 255 / 0.26);
+}
+
+.attach-icon {
+  transition: transform 300ms var(--spring);
+}
+.attach:active .attach-icon {
+  transform: scale(0.88);
+}
+
 @keyframes quote-in {
   from {
     opacity: 0;

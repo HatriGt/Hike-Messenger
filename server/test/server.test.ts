@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { WebSocket } from 'ws';
 import { buildApp } from '../src/app.ts';
 import { readConfig, type Config } from '../src/config.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
+import { removeUnsent } from '../src/files.ts';
 import { importFirebase } from '../src/firebase-import.ts';
 import { createGoogle } from '../src/google.ts';
 import { startPostgres } from '../scripts/local-postgres.ts';
@@ -53,7 +54,7 @@ before(async () => {
   await migrate(db);
   await migrate(db); // Running it again must be harmless.
   await new Promise<void>((resolve) => fakeGoogle.listen(0, '127.0.0.1', resolve));
-  config = { ...readConfig({ DATABASE_URL: postgres.url }), firebaseHash: FIREBASE, trustProxy: 1 };
+  config = { ...readConfig({ DATABASE_URL: postgres.url }), firebaseHash: FIREBASE, trustProxy: 1, filesDir: join(folder, 'files') };
   app = await buildApp(db, config, {
     mail: async (to, _subject, text) => mails.push({ to, text }),
     google: createGoogle(
@@ -222,6 +223,9 @@ test('nothing is available when signed out', async () => {
     ['POST', '/api/gifs', { data: 'x' }],
     ['GET', '/api/gifs/x'],
     ['GET', '/api/gif-search'],
+    ['POST', '/api/files', { id: randomUUID(), kind: 'file', name: 'x', type: '', size: 1 }],
+    ['GET', `/api/files/${randomUUID()}`],
+    ['GET', `/api/files/${randomUUID()}/preview`],
   ] as const) {
     assert.equal((await nobody.call(method, path, body)).status, 401, `${method} ${path}`);
   }
@@ -326,7 +330,7 @@ test('replies quote a message from the same chat, and never from another one', a
 
   const bobLive = await live(bob);
   const answer = await post(bob, ann, { kind: 'sticker', text: 'hi', replyTo: first.id });
-  const quote = { id: first.id, from: ann.id, kind: 'text', text: 'x'.repeat(200) };
+  const quote = { id: first.id, from: ann.id, kind: 'text', text: 'x'.repeat(200), file: null };
   assert.deepEqual(answer.reply, quote);
   const event = await bobLive.next('message');
   assert.deepEqual(event.message.reply, quote);
@@ -457,6 +461,91 @@ test('GIFs can be uploaded and sent, and only from known places', async () => {
     assert.equal((await sendGif(text)).status, 400, text);
   }
   assert.deepEqual((await ann.call('GET', '/api/gif-search')).data, { key: '' });
+});
+
+test('photos, videos and files are sent in pieces, and only the two people can open them', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  const bobLive = await live(bob);
+  const jpeg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(1_500_000, 7)]);
+  const preview = Buffer.from('ffd8ffe000', 'hex').toString('base64');
+  const announce = (body: object, who = ann) => who.call('POST', '/api/files', { name: 'a.jpg', type: 'image/jpeg', preview, width: 40, height: 30, ...body });
+  const put = async (id: string, at: number, bytes: Buffer, who = ann) => {
+    const response = await fetch(`${base}/api/files/${id}?at=${at}`, {
+      method: 'PUT',
+      headers: { origin: base, cookie: who.cookie, 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(bytes),
+    });
+    return { status: response.status, data: (await response.json()) as { received?: number; code?: string } };
+  };
+  const get = (path: string, who: Browser, range = '') => fetch(`${base}/api/files/${path}`, { headers: { cookie: who.cookie, ...(range && { range }) } });
+  const sendFile = (body: object, who = ann) => who.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, ...body });
+
+  const id = randomUUID();
+  assert.deepEqual((await announce({ id, kind: 'photo', size: jpeg.length })).data, { received: 0 });
+  const MB = 1024 * 1024;
+  assert.deepEqual((await put(id, 0, jpeg.subarray(0, MB))).data, { received: MB });
+  assert.equal((await sendFile({ kind: 'photo', fileId: id })).status, 400, 'not all there yet');
+  assert.deepEqual((await announce({ id, kind: 'photo', size: jpeg.length })).data, { received: MB }, 'carries on');
+  assert.deepEqual((await put(id, 0, jpeg.subarray(0, MB))).data, { received: MB }, 'a repeated piece changes nothing');
+  assert.equal((await put(id, MB, jpeg.subarray(MB), eve)).status, 404);
+  assert.equal((await put(id, MB, jpeg.subarray(MB - 1))).status, 400, 'more than announced');
+  assert.deepEqual((await put(id, MB, jpeg.subarray(MB))).data, { received: jpeg.length });
+
+  assert.equal((await sendFile({ kind: 'photo', fileId: id }, eve)).status, 400, 'not theirs');
+  assert.equal((await sendFile({ kind: 'video', fileId: id })).status, 400, 'wrong kind');
+  assert.equal((await sendFile({ kind: 'photo' })).status, 400, 'no file');
+  assert.equal((await get(id, bob)).status, 404, 'not sent yet');
+  const sent = await sendFile({ kind: 'photo', fileId: id, text: 'Look' });
+  const file = { id, name: 'a.jpg', size: jpeg.length, width: 40, height: 30, seconds: null };
+  assert.deepEqual([sent.status, sent.data.file, sent.data.text], [200, file, 'Look']);
+  assert.deepEqual((await bobLive.next('message')).message.file, file);
+  assert.deepEqual((await live(bob)).snapshot.chats[0].messages[0].file, file);
+  const answer = await bob.call('POST', '/api/messages', { id: randomUUID(), to: ann.id, text: 'Nice', replyTo: sent.data.id });
+  assert.deepEqual(answer.data.reply.file, file);
+
+  const whole = await get(id, bob);
+  assert.deepEqual([whole.status, whole.headers.get('content-type')], [200, 'image/jpeg']);
+  assert.ok(Buffer.from(await whole.arrayBuffer()).equals(jpeg));
+  const part = await get(id, bob, 'bytes=10-19');
+  assert.deepEqual([part.status, part.headers.get('content-range'), (await part.arrayBuffer()).byteLength], [206, `bytes 10-19/${jpeg.length}`, 10]);
+  assert.equal((await (await get(id, bob, 'bytes=-5')).arrayBuffer()).byteLength, 5);
+  assert.equal((await get(id, bob, `bytes=${jpeg.length}-`)).status, 416);
+  assert.equal((await get(`${id}/preview`, bob)).status, 200);
+  assert.deepEqual([(await get(id, eve)).status, (await get(`${id}/preview`, eve)).status], [404, 404]);
+
+  // A page or script only ever downloads, whatever it says it is.
+  const page = randomUUID();
+  const html = Buffer.from('<script>alert(1)</script>');
+  await announce({ id: page, kind: 'file', name: '../été "x"\u202e.html', type: 'text/html', size: html.length, preview: undefined });
+  await put(page, 0, html);
+  assert.equal((await sendFile({ kind: 'file', fileId: page })).data.file.name, '..été "x".html');
+  const opened = await get(page, bob);
+  assert.equal(opened.headers.get('content-type'), 'application/octet-stream');
+  assert.match(opened.headers.get('content-disposition')!, /^attachment; filename\*=UTF-8''[\w.%-]+$/);
+
+  const fake = randomUUID();
+  await announce({ id: fake, kind: 'photo', size: html.length });
+  assert.equal((await put(fake, 0, html)).data.code, 'bad-file');
+  assert.equal((await announce({ id: randomUUID(), kind: 'video', type: 'text/html', size: 5 })).status, 400);
+  assert.equal((await announce({ id: randomUUID(), kind: 'photo', size: 5, preview: undefined })).status, 400);
+  assert.equal((await announce({ id: randomUUID(), kind: 'file', size: 101 * MB })).data.code, 'file-too-big');
+  assert.equal((await announce({ id, kind: 'photo', size: jpeg.length }, eve)).status, 409);
+
+  // Yesterday's unsent file goes. The ones in chats stay.
+  const unsent = randomUUID();
+  await announce({ id: unsent, kind: 'file', size: 3 });
+  await put(unsent, 0, Buffer.from('abc'));
+  await db.query(`update files set created_at = now() - interval '2 days' where owner_id = $1`, [ann.id]);
+  await removeUnsent(db, config.filesDir);
+  const left = await readdir(config.filesDir);
+  assert.deepEqual([left.includes(unsent), left.includes(id), left.includes(page)], [false, true, true]);
+});
+
+test('locations can be sent, and must be real places', async () => {
+  const [ann, bob] = [await join_('Ann'), await join_('Bob')];
+  const place = (text: string) => ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, kind: 'location', text });
+  for (const text of ['12.9716,77.5946', '-33.86882,151.209296', '0,0', '90,-180']) assert.equal((await place(text)).status, 200, text);
+  for (const text of ['', '91,0', '0,181', '90.5,0', '1,2,3', '12.97', 'javascript:alert(1)', '1,2\n']) assert.equal((await place(text)).status, 400, text);
 });
 
 test('people are found by exact username, phone or email, and strangers stay hidden', async () => {

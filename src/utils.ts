@@ -7,9 +7,12 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoj
 export const isOnlyEmojis = (text: string) =>
   text.trim().length > 0 && text.length <= 24 && EMOJI_ONLY.test(text);
 
-export const previewText = ({ kind, text, uid }: Omit<Reply, 'id'>, myUid: string) => {
+export const previewText = ({ kind, text, uid, file }: Omit<Reply, 'id'>, myUid: string) => {
   if (kind === 'nudge') return uid === myUid ? 'You sent a nudge' : 'Nudged you';
   if (kind === 'gif') return 'GIF';
+  if (kind === 'location') return 'Location';
+  if (kind === 'photo' || kind === 'video') return text || (kind === 'photo' ? 'Photo' : 'Video');
+  if (kind === 'file') return text || file?.name || 'File';
   return kind === 'sticker' ? `${labelOf(text)} (sticker)` : text;
 };
 

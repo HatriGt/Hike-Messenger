@@ -1,4 +1,4 @@
-import type { Chat, Contact, Message, MessageKind, Reply } from '../types';
+import type { Chat, Contact, Message, MessageKind, Reply, SentFile } from '../types';
 import { checkSession } from './account';
 import { api, isOffline } from './api';
 import { play } from './sounds';
@@ -31,6 +31,7 @@ interface WireMessage {
   text: string;
   at: string;
   reactions: Record<string, string>;
+  file: SentFile | null;
   reply: (Omit<Reply, 'uid'> & { from: string }) | null;
 }
 type WireContact = Omit<Contact, 'lastSeen'> & { lastSeen: string | null };
@@ -103,7 +104,8 @@ const toMessage = (wire: WireMessage): Message => ({
   createdAt: new Date(wire.at),
   uid: wire.from,
   reactions: wire.reactions,
-  reply: wire.reply && { id: wire.reply.id, uid: wire.reply.from, kind: wire.reply.kind, text: wire.reply.text },
+  reply: wire.reply && { id: wire.reply.id, uid: wire.reply.from, kind: wire.reply.kind, text: wire.reply.text, file: wire.reply.file },
+  file: wire.file,
   pending: false,
 });
 
@@ -195,8 +197,8 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[] }) {
     if (newest > myDelivered) arrived.push([contact, newest]);
   });
   // A first message that is still waiting to be sent has no chat on the server yet.
-  outbox.forEach(({ to }) => {
-    if (!chats[to] && before?.[to]) chats[to] = before[to];
+  Object.entries(before ?? {}).forEach(([to, chat]) => {
+    if (!chats[to] && chat.messages.some((m) => m.pending)) chats[to] = chat;
   });
   live.set({
     connected: true,
@@ -358,8 +360,12 @@ export async function loadOlder(contactId: string) {
 export const searchMessages = async (contactId: string, words: string) =>
   (await api<WireMessage[]>('GET', `/chats/${encodeURIComponent(contactId)}/search?q=${encodeURIComponent(words)}`)).map(toMessage);
 
+const forget = (to: string, id: string) => {
+  if (live.get().chats) changeChat(to, (chat) => ({ messages: chat.messages.filter((message) => message.id !== id) }));
+};
+
 /** Shows the message at once and sends it. If the connection is down, it goes out when it returns. */
-export function queueMessage(to: string, kind: MessageKind, text: string, reply: Reply | null = null) {
+export function queueMessage(to: string, kind: MessageKind, text: string, reply: Reply | null = null, attached?: { file: SentFile; upload: () => Promise<unknown> }) {
   const message: Message = {
     id: crypto.randomUUID(),
     seq: PENDING,
@@ -369,13 +375,22 @@ export function queueMessage(to: string, kind: MessageKind, text: string, reply:
     uid: me,
     reactions: {},
     reply,
+    file: attached?.file ?? null,
     pending: true,
   };
   changeChat(to, (chat) => ({ messages: [...chat.messages, message] }));
   play('sent');
   return new Promise<void>((done, failed) => {
-    outbox.push({ to, message, done, failed });
-    sendOutbox();
+    const send = () => {
+      outbox.push({ to, message, done, failed });
+      sendOutbox();
+    };
+    if (!attached) return send();
+    // Other messages may go ahead while this one's file is on its way.
+    attached.upload().then(send, (error) => {
+      forget(to, message.id);
+      failed(error);
+    });
   });
 }
 
@@ -386,9 +401,9 @@ async function sendOutbox() {
   while (outbox.length) {
     const item = outbox[0];
     const { to, message } = item;
-    const { id, kind, text, reply } = message;
+    const { id, kind, text, reply, file } = message;
     try {
-      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text, replyTo: reply?.id });
+      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text, replyTo: reply?.id, fileId: file?.id });
       if (outbox[0] !== item) continue;
       outbox.shift();
       changeChat(to, (chat) => ({ messages: merge(chat.messages, [toMessage(saved)]) }));
@@ -400,7 +415,7 @@ async function sendOutbox() {
         break;
       }
       outbox.shift();
-      changeChat(to, (chat) => ({ messages: chat.messages.filter((other) => other.id !== id) }));
+      forget(to, id);
       item.failed(error);
     }
   }

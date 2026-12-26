@@ -12,11 +12,12 @@ export const isOffline = (error: unknown) => error instanceof ApiError && error.
 export async function api<T = void>(method: string, path: string, body?: unknown, timeout = 20_000): Promise<T> {
   let response: Response;
   let text: string;
+  const raw = body instanceof Blob;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'content-type': raw ? 'application/octet-stream' : 'application/json' },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(timeout),
     });
     text = await response.text();
