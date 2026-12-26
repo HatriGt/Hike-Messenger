@@ -15,7 +15,7 @@ const MessageStatus: React.FC<{ message: Message; className?: string }> = ({ mes
   return (
     <span role="img" aria-label={label} title={label} className={`inline-flex shrink-0 items-center ${className}`}>
       <Icon size={message.pending ? 12 : 15} />
-      {message.read && !message.pending && <span className="ml-0.5 text-[0.7rem] font-bold">R</span>}
+      {message.read && !message.pending && <span className="ml-0.5 text-[0.785rem] font-bold">R</span>}
     </span>
   );
 };
