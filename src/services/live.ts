@@ -1,6 +1,7 @@
 import type { Chat, Contact, Message, MessageKind } from '../types';
 import { checkSession } from './account';
 import { api, isOffline } from './api';
+import { play } from './sounds';
 import { createStore } from './store';
 
 const PENDING = Number.MAX_SAFE_INTEGER;
@@ -368,6 +369,7 @@ export function queueMessage(to: string, kind: MessageKind, text: string) {
     pending: true,
   };
   changeChat(to, (chat) => ({ messages: [...chat.messages, message] }));
+  play(kind === 'nudge' ? 'nudge' : 'sent');
   return new Promise<void>((done, failed) => {
     outbox.push({ to, message, done, failed });
     sendOutbox();

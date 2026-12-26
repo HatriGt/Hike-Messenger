@@ -431,8 +431,8 @@ test('GIFs can be uploaded and sent, and only from known places', async () => {
   assert.equal((await upload(Buffer.from('<svg onload=alert(1)>'))).data.code, 'bad-gif');
   assert.equal((await upload(Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(20)]))).data.code, 'bad-gif', 'no size');
   assert.equal((await upload(Buffer.concat([gif, Buffer.alloc(5 * 1024 * 1024)]))).data.code, 'gif-too-big');
-  assert.equal((await sendGif('https://static.klipy.com/ii/a/b.webp?x=1#200x200')).status, 200);
-  for (const text of ['', 'https://evil.example/a.gif#1x1', 'https://static.klipy.com.evil.example/a#1x1', 'https://static.klipy.com/a.gif', `${data.text}\n`, '/api/me#1x1', 'javascript:alert(1)#1x1']) {
+  assert.equal((await sendGif('https://media2.giphy.com/media/v1.a/b/200w.webp?cid=1&rid=200w.webp#200x200')).status, 200);
+  for (const text of ['', 'https://evil.example/a.gif#1x1', 'https://media2.giphy.com.evil.example/a#1x1', 'https://media2.giphy.com/a.gif', `${data.text}\n`, '/api/me#1x1', 'javascript:alert(1)#1x1']) {
     assert.equal((await sendGif(text)).status, 400, text);
   }
   assert.deepEqual((await ann.call('GET', '/api/gif-search')).data, { key: '' });
