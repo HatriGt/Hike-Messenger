@@ -57,7 +57,7 @@ export const GANG = {
     words: [at('Mwaah!', ['Pacifico', 'pink'], 43, 245, { x: 112 })],
   },
   meenuslay: {
-    drawing: <><Star at={[28, 60]} size={1.4} /><Star at={[214, 40]} size={1.8} /><Star at={[222, 112]} /><Person who="meenu" cloth={VIOLET} mouth="smirk" tilt={8} extra={<Glasses />} front={[arm('l', [34, 196], [58, 140], 'two', -14)]} /></>,
+    drawing: <><Star at={[214, 40]} size={1.8} /><Person who="meenu" cloth={VIOLET} mouth="smirk" tilt={8} extra={<Glasses />} front={[arm('l', [34, 196], [58, 140], 'two', -14)]} /></>,
     words: [at('Ekdum hit', ['Bangers', 'gold'], 45, 245)],
   },
   meenuchai: {
@@ -126,7 +126,7 @@ export const GANG = {
     words: [at('Paise nahi', ['Lilita One', 'green'], 40, 245)],
   },
   buntycool: {
-    drawing: <><Star at={[30, 52]} size={1.4} /><Star at={[212, 64]} size={1.6} /><Person who="bunty" cloth={VIOLET} mouth="smirk" tilt={-6} extra={<Glasses />} front={[arm('l', [60, 224], [148, 208], 'palm', 78), arm('r', [180, 226], [96, 204], 'palm', -78)]} /></>,
+    drawing: <><Star at={[212, 64]} size={1.6} /><Person who="bunty" cloth={VIOLET} mouth="smirk" tilt={-6} extra={<Glasses />} front={[arm('l', [60, 224], [148, 208], 'palm', 78), arm('r', [180, 226], [96, 204], 'palm', -78)]} /></>,
     words: [at('Apna time', ['Bangers', 'gold'], 45, 245)],
   },
   buntyparty: {
@@ -217,7 +217,7 @@ export const GANG = {
     words: [at('Kya hua?', ['Lilita One', 'purple'], 44, 245)],
   },
   dogjob: {
-    drawing: <><Star at={[30, 50]} size={1.5} /><Star at={[214, 44]} size={1.7} /><Bruno eyes="wink" brows="up" mouth="grin" tilt={5} left={{ to: [104, 182] }} right={{ to: [140, 186] }} held={<g transform="translate(120 176)"><path d="M-14 6L-24 44l13-6 8 12 6-40ZM14 6l10 38-13-6-8 12-6-40Z" fill="#1ea7ff" /><circle r="25" fill="#ffc21a" stroke="#d98a00" strokeWidth="4" /><path d="M0-14l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1Z" fill="#fff" className="inner" /></g>} /></>,
+    drawing: <><Star at={[214, 44]} size={1.7} /><Bruno eyes="wink" brows="up" mouth="grin" tilt={5} left={{ to: [104, 182] }} right={{ to: [140, 186] }} held={<g transform="translate(120 176)"><path d="M-14 6L-24 44l13-6 8 12 6-40ZM14 6l10 38-13-6-8 12-6-40Z" fill="#1ea7ff" /><circle r="25" fill="#ffc21a" stroke="#d98a00" strokeWidth="4" /><path d="M0-14l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1Z" fill="#fff" className="inner" /></g>} /></>,
     words: [at('Shabash!', ['Lilita One', 'orange'], 45, 245)],
   },
   dogcool: {

@@ -1,5 +1,5 @@
-import React, { useId } from 'react';
-import { Heart, Inner, type Point, Stroke } from './parts';
+import React from 'react';
+import { Inner, type Point, Stroke } from './parts';
 
 /** Things to hold, and places to be. */
 
@@ -54,59 +54,6 @@ export const Glasses: React.FC<{ y?: number; gap?: number }> = ({ y = 101, gap =
   </g>
 );
 
-type Place = 'sunset' | 'night' | 'rain' | 'field' | 'hills' | 'backwater' | 'stage' | 'theatre' | 'gold' | 'hearts' | 'party' | 'bang';
-const SKIES: Record<Place, [string, string]> = {
-  sunset: ['#ff7a59', '#ffd27a'], night: ['#1c1a5e', '#6a4fd0'], rain: ['#5b7fb8', '#a9cdec'], field: ['#7fd4ff', '#e6f8ff'], hills: ['#8fdcff', '#fff3cf'], backwater: ['#ffb36b', '#ffe9b8'],
-  stage: ['#3a1068', '#b32c9a'], theatre: ['#5c0a1c', '#a3142f'], gold: ['#ffcf3f', '#ff9a1f'], hearts: ['#ff9cc0', '#ffd9e6'], party: ['#5b2bd6', '#ff4fa0'], bang: ['#ff5a2b', '#ffcf3f'],
-};
-const rays = (count: number, reach = 130) =>
-  Array.from({ length: count }, (_, i) => {
-    const p = (turn: number) => `${(120 + Math.cos(turn) * reach).toFixed(1)} ${(118 + Math.sin(turn) * reach).toFixed(1)}`;
-    const step = (Math.PI * 2) / count;
-    return `M120 118L${p(i * step)}L${p((i + 0.5) * step)}Z`;
-  }).join('');
-const Palm: React.FC<{ x: number; y: number; flip?: boolean }> = ({ x, y, flip }) => (
-  <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`}>
-    <path d="M0 0q8-34 2-66" fill="none" stroke="#7a4b2a" strokeWidth="7" strokeLinecap="round" />
-    <path d="M2-66q-26-16-36 8 20-8 36-8ZM2-66q-16-28-38-16 24 2 38 16ZM2-66q4-28 26-24-16 8-26 24ZM2-66q26-12 34 10-18-10-34-10ZM2-66q18 6 16 26-8-16-16-26Z" fill="#1f8f5f" />
-  </g>
-);
-/** The round window behind a scene. Whoever is in front may stick out of it. */
-export const Backdrop: React.FC<{ place: Place }> = ({ place }) => {
-  const id = useId().replace(/:/g, '');
-  const [top, bottom] = SKIES[place];
-  return (
-    <g>
-      <defs>
-        <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1"><stop stopColor={top} /><stop offset=".85" stopColor={bottom} /></linearGradient>
-        <clipPath id={`${id}-round`}><circle cx="120" cy="118" r="110" /></clipPath>
-      </defs>
-      <circle cx="120" cy="118" r="110" fill={`url(#${id}-sky)`} />
-      <g className="inner" clipPath={`url(#${id}-round)`}>
-        {place === 'sunset' && <><circle cx="120" cy="92" r="52" fill="#fff0b0" opacity=".75" /><circle cx="120" cy="92" r="38" fill="#fff8d6" /><path d="M0 176q50-40 100-14 40-34 140 4v80H0Z" fill="#c2436b" opacity=".75" /><path d="M0 200q70-28 130-8t120-8v60H0Z" fill="#7c2a62" /></>}
-        {place === 'night' && <><path d="M190 30a26 26 0 1 0 16 42 30 30 0 0 1-16-42Z" fill="#fff1b8" /><path d="M40 60h.1M66 32h.1M104 22h.1M146 36h.1M26 104h.1M214 112h.1M52 88h.1M160 66h.1" stroke="#fff" strokeWidth="5" strokeLinecap="round" /><path d="M0 206q60-28 120-10t120-10v60H0Z" fill="#14123f" /></>}
-        {place === 'rain' && <><path d="M20 40q10-20 32-10 12-20 34-6 24-4 22 16H26q-10 6-6 0ZM136 34q12-18 30-6 16-14 32 4 20 0 18 16h-76q-10-4-4-14Z" fill="#fff" opacity=".7" /><g className="st-float"><path d="M36 74l-6 16M66 62l-6 16M96 84l-6 16M190 66l-6 16M216 84l-6 16M28 130l-6 16M206 132l-6 16M52 166l-6 16M190 174l-6 16M160 56l-6 16" stroke="#fff" strokeWidth="4.500" strokeLinecap="round" opacity=".85" /></g><path d="M0 208h240v40H0Z" fill="#4a6b9c" /></>}
-        {place === 'field' && <><circle cx="186" cy="50" r="22" fill="#fff3b0" /><path d="M0 130q60-22 120-6t120-8v130H0Z" fill="#ffd22e" /><path d="M0 160q60-16 120-2t120-6v100H0Z" fill="#f2b705" /><path d="M20 146v10M48 138v12M80 146v10M160 140v12M196 136v12M222 146v10M30 176v12M208 172v12M64 170v12M178 170v12" stroke="#4e9a2a" strokeWidth="4" strokeLinecap="round" /><path d="M20 142h.1M48 134h.1M80 142h.1M160 136h.1M196 132h.1M222 142h.1M30 172h.1M208 168h.1M64 166h.1M178 166h.1" stroke="#fff27a" strokeWidth="12" strokeLinecap="round" /></>}
-        {place === 'hills' && <><path d="M0 130L60 66l44 50 40-62 96 90v120H0Z" fill="#6fb7c9" /><path d="M144 54l-14 22 14-4 8 6 10-8Z" fill="#fff" /><path d="M0 160q60-40 120-10t120-20v130H0Z" fill="#4cb56b" /><path d="M0 190q70-24 130-6t110-8v80H0Z" fill="#2f9450" /></>}
-        {place === 'backwater' && <><circle cx="120" cy="80" r="30" fill="#fff6d2" /><Palm x={28} y={170} /><Palm x={212} y={166} flip /><path d="M0 164h240v90H0Z" fill="#2ba7b8" /><path d="M20 180h40M176 178h40M34 196h30M186 196h26" stroke="#d6fbff" strokeWidth="4" strokeLinecap="round" opacity=".8" /></>}
-        {place === 'stage' && <><path d="M60-10L10 230h100ZM180-10l50 240H130Z" fill="#fff" opacity=".16" /><path d="M0 200h240v50H0Z" fill="#2a0a4c" /><path d="M30 60h.1M210 70h.1M120 20h.1M50 130h.1M196 140h.1" stroke="#ffe27a" strokeWidth="7" strokeLinecap="round" /></>}
-        {place === 'theatre' && <><path d="M20 0q-10 120 0 240M48 0q-8 120 0 240M192 0q8 120 0 240M220 0q10 120 0 240" stroke="#7d0e25" strokeWidth="12" fill="none" /><path d="M0 0h240v30q-20 26-40 0-20 26-40 0-20 26-40 0-20 26-40 0-20 26-40 0-20 26-40 0Z" fill="#d62545" /><path d="M0 32q20 26 40 0 20 26 40 0 20 26 40 0 20 26 40 0 20 26 40 0 20 26 40 0" fill="none" stroke="#ffc933" strokeWidth="4" /></>}
-        {(place === 'gold' || place === 'bang') && <path d={rays(14)} fill={place === 'gold' ? '#ffe27a' : '#ff8a1f'} opacity=".8" />}
-        {place === 'hearts' && <>{([[34, 70, 1], [70, 32, 0.8], [168, 28, 0.9], [208, 76, 1.2], [26, 140, 0.8], [214, 146, 0.9]] as const).map(([x, y, size]) => <Heart key={x} at={[x, y]} size={size} color="#ff6b9a" />)}</>}
-        {place === 'party' && <><path d="M120-10v26" stroke="#fff" strokeWidth="3" /><path d="M30 40h.1M64 84h.1M206 44h.1M186 92h.1M24 118h.1M220 124h.1" stroke="#ffe27a" strokeWidth="11" strokeLinecap="round" opacity=".9" /><path d="M46 62h.1M190 26h.1M210 164h.1M34 166h.1M90 24h.1" stroke="#7af0ff" strokeWidth="9" strokeLinecap="round" opacity=".9" /></>}
-      </g>
-    </g>
-  );
-};
-
-export const Umbrella: React.FC<{ at: Point; color?: string; dark?: string }> = ({ at: [x, y], color = '#ff4d7d', dark = '#c41f55' }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <Stroke d="M0 0V150" color="#6b4a3a" width={6} />
-    <path d="M-98 32C-92-24-44-44 0-44s92 20 98 76q-16-14-33 0-16-14-32 0-17-14-33 0-16-14-33 0-16-14-32 0-17-14-33 0Z" fill={color} stroke={dark} strokeWidth="3" strokeLinejoin="round" />
-    <Inner><path d="M0-44q-34 24-33 76M0-44q34 24 33 76" fill="none" stroke={dark} strokeWidth="3" /><path d="M-78 4q14-26 40-34" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" opacity=".45" /></Inner>
-    <Stroke d="M0-44v-9" color={dark} width={6} />
-  </g>
-);
 export const RingBox: React.FC<{ at: Point }> = ({ at: [x, y] }) => (
   <g transform={`translate(${x} ${y})`}>
     <path d="M-20-6q0-24 20-24t20 24Z" fill="#c4163c" stroke="#7d0e25" strokeWidth="3" strokeLinejoin="round" />
@@ -132,8 +79,8 @@ export const Popcorn: React.FC<{ at: Point; size?: number }> = ({ at: [x, y], si
     <Inner><path d="M-18-17l5 50M-1-17v50M17-17l-5 50" stroke="#ee2f4d" strokeWidth="9" /></Inner>
   </g>
 );
-export const Clapper: React.FC<{ at: Point; tilt?: number }> = ({ at: [x, y], tilt = 0 }) => (
-  <g transform={`translate(${x} ${y}) rotate(${tilt})`}>
+export const Clapper: React.FC<{ at: Point; tilt?: number; size?: number }> = ({ at: [x, y], tilt = 0, size = 1 }) => (
+  <g transform={`translate(${x} ${y}) rotate(${tilt}) scale(${size})`}>
     <rect x="-40" y="-12" width="80" height="50" rx="5" fill="#23262f" stroke="#0c0d12" strokeWidth="3" />
     <g transform="rotate(-16 -38 -16)"><rect x="-40" y="-30" width="80" height="16" rx="3" fill="#fff" stroke="#0c0d12" strokeWidth="3" /><path d="M-28-29l-8 14M-8-29l-8 14M12-29L4-15M32-29l-8 14" stroke="#0c0d12" strokeWidth="8" className="inner" /></g>
     <Inner><path d="M-32 4h64M-32 18h64M-2 18v18" stroke="#fff" strokeWidth="2.500" opacity=".8" /></Inner>
@@ -175,34 +122,15 @@ export const LeafMeal: React.FC<{ at: Point }> = ({ at: [x, y] }) => (
     <Inner><circle cx="-54" cy="0" r="9" fill="#f08a1c" /><circle cx="54" cy="0" r="9" fill="#d93a2b" /><circle cx="42" cy="12" r="6" fill="#ffd23f" /><path d="M-14-13q14-8 26 0-4 12-14 10t-12-10Z" fill="#f2a92c" /></Inner>
   </g>
 );
-export const Biryani: React.FC<{ at: Point }> = ({ at: [x, y] }) => (
-  <g transform={`translate(${x} ${y})`}>
+export const Biryani: React.FC<{ at: Point; size?: number }> = ({ at: [x, y], size = 1 }) => (
+  <g transform={`translate(${x} ${y}) scale(${size})`}>
     <g className="st-steam"><Stroke d="M-20-40q-8-8 0-17M4-44q-8-8 0-17M26-40q-8-8 0-17" color="#c3cfdb" width={5} /></g>
     <path d="M-44-14q6-26 44-26t44 26Z" fill="#ffb52e" stroke="#c97a08" strokeWidth="3" strokeLinejoin="round" />
     <Inner><path d="M-26-22l8-5M-6-32l9 2M14-24l9-4M-12-20l8 2M28-20l6 2" stroke="#fff3c4" strokeWidth="4.500" strokeLinecap="round" /><path d="M-32-18l6 1M0-22l7-3M20-32l5 2" stroke="#e2521b" strokeWidth="4.500" strokeLinecap="round" /><path d="M-18-34q6-8 10 0M10-36q6-8 10 0" stroke="#2f9e4f" strokeWidth="4" fill="none" strokeLinecap="round" /></Inner>
     <path d="M-50-16h100v6q0 34-28 40h-44q-28-6-28-40Z" fill="#c9682f" stroke="#7a3512" strokeWidth="3" strokeLinejoin="round" /><path d="M-36 0q4 14 14 18" fill="none" stroke="#f2a878" strokeWidth="5" strokeLinecap="round" className="inner" />
   </g>
 );
-export const Notes: React.FC<{ at: Point; color?: string }> = ({ at: [x, y], color = '#ffd23f' }) => (
-  <g transform={`translate(${x} ${y})`}><g className="st-float"><Stroke d="M0 0V-24L18-29V-5" color={color} width={5} /><ellipse cx="-5" cy="1" rx="7" ry="5.500" fill={color} /><ellipse cx="13" cy="-4" rx="7" ry="5.500" fill={color} /></g></g>
-);
-export const Phone: React.FC<{ at: Point; tilt?: number; sky: string; children?: React.ReactNode }> = ({ at: [x, y], tilt = 0, sky, children }) => {
-  const id = useId().replace(/:/g, '');
-  return (
-    <g transform={`translate(${x} ${y}) rotate(${tilt})`}>
-      <clipPath id={id}><rect x="-41" y="-73" width="82" height="146" rx="11" /></clipPath>
-      <rect x="-48" y="-80" width="96" height="160" rx="17" fill="#23262f" />
-      <Inner><rect x="-41" y="-73" width="82" height="146" rx="11" fill={sky} /><g clipPath={`url(#${id})`}>{children}</g><path d="M-9-66H9" stroke="#23262f" strokeWidth="5" strokeLinecap="round" /></Inner>
-    </g>
-  );
-};
 export const Sweat: React.FC<{ at: Point }> = ({ at: [x, y] }) => <path d={`M${x} ${y}q-12 16-8 23 8 9 16 0 4-7-8-23Z`} fill="#6fd0ff" stroke="#2a9fe0" strokeWidth="2.500" strokeLinejoin="round" className="st-tear" />;
-export const Glasses3D = () => (
-  <g transform="translate(120 101)">
-    <path d="M-52-18H52l-4 30q-2 8-10 8H14Q8 20 5 10 0 4-5 10-8 20-14 20h-24q-8 0-10-8Z" fill="#fff" stroke="#c9ced8" strokeWidth="2.500" strokeLinejoin="round" />
-    <Inner><path d="M-43-10h33q3 0 2 4L-13 9q-2 5-6 5h-15q-5 0-6-5l-6-14q-1-5 3-5Z" fill="#ff3b52" /><path d="M43-10H10q-3 0-2 4L13 9q2 5 6 5h15q5 0 6-5l6-14q1-5-3-5Z" fill="#25b9ff" /><path d="M-34-4l-5 8M22-4l-5 8" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".6" /></Inner>
-  </g>
-);
 /** Round the neck, for a wedding or a welcome. */
 export const Garland = () => (
   <g>
@@ -212,12 +140,6 @@ export const Garland = () => (
       const y = 176 + Math.sin(t * Math.PI) * 62;
       return <circle key={i} cx={x} cy={y} r="8" fill={i % 3 === 1 ? '#ff4d5e' : i % 3 ? '#ffb01f' : '#fff6dc'} stroke="#c9731a" strokeWidth="1.500" />;
     })}
-  </g>
-);
-export const DiscoBall: React.FC<{ at: Point }> = ({ at: [x, y] }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <circle r="22" fill="#cfe3ff" stroke="#7f9bd1" strokeWidth="2.500" />
-    <Inner><path d="M-21-7H21M-21 7H21M-14-16h28M-14 16h28M0-22V22M-9-20q-8 20 0 40M9-20q8 20 0 40" stroke="#8fa9dc" strokeWidth="2" fill="none" /><path d="M-12-10l6 6M6 2l5 5" stroke="#fff" strokeWidth="5" strokeLinecap="round" /></Inner>
   </g>
 );
 export const Bouquet: React.FC<{ at: Point }> = ({ at: [x, y] }) => (
@@ -231,4 +153,14 @@ export const Headphones: React.FC<{ color?: string; dark?: string }> = ({ color 
     <Stroke d="M62 96C52-2 188-2 178 96" color={dark} width={12} /><Stroke d="M62 96C52-2 188-2 178 96" color={color} width={8} />
     {[50, 170].map((x) => <rect key={x} x={x} y="88" width="20" height="38" rx="10" fill={color} stroke={dark} strokeWidth="3" />)}
   </g>
+);
+export const Crown: React.FC<{ at: Point; tilt?: number }> = ({ at: [x, y], tilt = 0 }) => (
+  <g transform={`translate(${x} ${y}) rotate(${tilt})`}>
+    <path d="M-28-16l14 12L0-26 14-4l14-12-5 36h-46Z" fill="#ffc933" stroke="#c98500" strokeWidth="3" strokeLinejoin="round" />
+    <circle cx="-28" cy="-18" r="4.500" fill="#ff4d7d" /><circle cy="-28" r="4.500" fill="#ff4d7d" /><circle cx="28" cy="-18" r="4.500" fill="#ff4d7d" />
+    <Inner><path d="M-21 11h42" stroke="#fff0b0" strokeWidth="4" strokeLinecap="round" /></Inner>
+  </g>
+);
+export const Moon: React.FC<{ at: Point }> = ({ at: [x, y] }) => (
+  <g transform={`translate(${x} ${y})`} className="st-float"><path d="M4-26a27 27 0 1 0 22 36A24 24 0 0 1 4-26Z" fill="#ffd95a" stroke="#e8a800" strokeWidth="3" strokeLinejoin="round" /></g>
 );
