@@ -407,8 +407,8 @@ export const PACKS: Pack[] = [
   { id: 'festivals', name: 'Festivals', cover: 'festivals-newyear', starter: true, stickers: ['festivals-newyear', 'festivals-christmas', 'festivals-birthday', 'festivals-diwali', 'festivals-holi', 'festivals-eid', 'festivals-pongal', 'festivals-onam', 'festivals-ugadi', 'festivals-rakhi'] },
   { id: 'sweetnames', name: 'Pet Names', cover: 'honeybunny', starter: true, stickers: ['honeybunny', 'sweetnames-mylove', 'sweetnames-sunshine', 'myprecious', 'sweetnames-cutiepie', 'romeo', 'sweetnames-superstar', 'sweetnames-myqueen', 'sweetums', 'sweetnames-myking', 'luckycharm', 'sweetnames-babydoll', 'sweetnames-sugar', 'hotmama', 'sweetnames-champ'] },
   { id: 'allday', name: 'All Day Long', cover: 'missyoucat', starter: true, stickers: ['missyoucat', 'niceday', 'allday-goodnight', 'goodtime', 'allday-sweetdreams', 'goodevening', 'allday-lunch', 'allday-weekend', 'sleeptime', 'allday-coffeefirst', 'nightsweetie', 'allday-movienight', 'offtobed', 'allday-studytime'] },
-  { id: 'kollywood', name: 'Kollywood', cover: 'kollywood-mass', starter: true, stickers: ['kollywood-mass', 'kollywood-vanakkam', 'kollywood-semma', 'kollywood-veralevel', 'kollywood-saptiya', 'kollywood-kaapi', 'kollywood-aiyaiyo', 'kollywood-chellam', 'kollywood-podadei', 'kollywood-nandri', 'kollywood-superda', 'kollywood-ennada'] },
-  { id: 'tollywood', name: 'Tollywood', cover: 'tollywood-keka', starter: true, stickers: ['tollywood-keka', 'tollywood-namaskaram', 'tollywood-adirindi', 'tollywood-bangaram', 'tollywood-tinnava', 'tollywood-ayyorama', 'tollywood-nijama', 'tollywood-parledu', 'tollywood-loveyoura'] },
+  { id: 'kollywood', name: 'Kollywood', cover: 'kollywood-aiyaiyo', starter: true, stickers: ['kollywood-mass', 'kollywood-vanakkam', 'kollywood-semma', 'kollywood-veralevel', 'kollywood-saptiya', 'kollywood-kaapi', 'kollywood-aiyaiyo', 'kollywood-chellam', 'kollywood-podadei', 'kollywood-nandri', 'kollywood-superda', 'kollywood-ennada'] },
+  { id: 'tollywood', name: 'Tollywood', cover: 'tollywood-ayyorama', starter: true, stickers: ['tollywood-keka', 'tollywood-namaskaram', 'tollywood-adirindi', 'tollywood-bangaram', 'tollywood-tinnava', 'tollywood-ayyorama', 'tollywood-nijama', 'tollywood-parledu', 'tollywood-loveyoura'] },
   { id: 'filmy', name: 'Filmy', cover: 'filmy-plottwist', starter: true, stickers: ['filmy-plottwist', 'filmy-waitforit', 'filmy-action', 'filmy-dramaqueen', 'filmy-micdrop', 'filmy-heroentry', 'filmy-blockbuster', 'filmy-theend'] },
   { id: 'malayalam', name: 'Mollywood', cover: 'malayalam-kidu', stickers: ['malayalam-kidu', 'malayalam-adipoli', 'malayalam-chaya', 'malayalam-sughamano', 'malayalam-enteponne', 'malayalam-pokaam'] },
   { id: 'kannada', name: 'Sandalwood', cover: 'kannada-bombat', stickers: ['kannada-bombat', 'kannada-namaskara', 'kannada-sakkath', 'kannada-oota', 'kannada-guruve', 'kannada-adjust'] },
@@ -686,6 +686,12 @@ const LABELS = new Map<string, string>([...OLD_STICKERS, ...STICKERS].map(({ id,
 export const isSticker = (id: string): id is StickerId => LABELS.has(id);
 
 export const labelOf = (id: string) => LABELS.get(id) ?? 'Sticker';
+
+const says = (label: string) => wordsIn(label).join(' ');
+const SAYS = new Map<string, StickerId>([...STICKERS].reverse().map(({ id, label }) => [says(label), id]));
+
+/** The sticker that says the same as an older one today, so older chats get the better picture. */
+export const todaysOf = (id: StickerId): StickerId => (isOffered(id) ? id : SAYS.get(says(labelOf(id))) ?? id);
 
 const OFFERED = new Set<string>(STICKERS.map(({ id }) => id));
 
