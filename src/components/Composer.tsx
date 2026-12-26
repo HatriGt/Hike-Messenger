@@ -307,7 +307,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const toggleButton = (tab: Side, icon: React.ReactNode, label: string) => (
     <button
       type="button"
-      className={`icon-button aria-expanded:text-link ${tab === 'recent' ? '' : 'w-10'} ${tab === 'stickers' && !panel ? 'max-[359px]:hidden' : ''}`}
+      className={`icon-button aria-expanded:text-link ${tab === 'stickers' ? '' : 'w-10'} ${tab === 'recent' && !panel ? 'max-[359px]:hidden' : ''}`}
       onClick={() => toggle(tab)}
       aria-expanded={side === tab}
       aria-label={side === tab ? 'Back to typing' : label}
@@ -396,7 +396,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             </div>
           )}
           <div className={`min-h-[2.75rem] items-end ${recording ? 'hidden' : 'flex'}`}>
-          {toggleButton('recent', <Smile size={23} />, 'Emoji, GIFs and more')}
+          {toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
           <textarea
             ref={inputRef}
             rows={1}
@@ -422,8 +422,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             className="block min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none placeholder:text-muted"
           />
           {!editing && toggleButton('attach', <Paperclip size={21} />, 'Attach a photo, file or location')}
-          {/* Makes room for words. The stickers are also one tab away from the emoji. */}
-          {(!ready || side === 'stickers') && toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
+          {toggleButton('recent', <Smile size={23} />, 'Emoji, GIFs and more')}
           {!ready && canRecord() && (
             <button
               type="button"

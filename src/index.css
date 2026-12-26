@@ -644,6 +644,37 @@ button.dock-tab {
   transform: scale(0.4);
   pointer-events: none;
 }
+/* Before the first chat: an arrow draws itself towards the button. */
+.first-chat:has(.first-arrow) {
+  padding-bottom: 6.5rem;
+}
+.first-arrow {
+  position: absolute;
+  right: calc((100% - min(23rem, 100% - 2rem)) / 2 + 4.25rem);
+  bottom: -2.25rem;
+  height: 8rem;
+}
+.first-arrow path {
+  stroke-dasharray: 1;
+  animation: draw 520ms 900ms var(--glide) backwards;
+}
+.first-arrow path + path {
+  animation: draw 260ms 1380ms var(--glide) backwards;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+}
+@media (max-height: 40rem) {
+  .first-chat:has(.first-arrow) {
+    padding-bottom: 1.25rem;
+  }
+  .first-arrow {
+    display: none;
+  }
+}
 .dock-room > .new-chat-room {
   padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
 }

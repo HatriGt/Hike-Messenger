@@ -18,7 +18,7 @@ import type { Place } from './MessageBubble';
 import { FoundRow } from './MessageDialogs';
 import MessageStatus from './MessageStatus';
 import { Preview } from './Quote';
-import Sticker from './Sticker';
+import StickerPal from './StickerPal';
 
 interface ChatListProps {
   myUid: string;
@@ -26,7 +26,6 @@ interface ChatListProps {
   search: string;
   /** Opens a chat, at one of its messages if there is one. */
   onSelect: (id: string, messageId?: string) => void;
-  onNewChat: () => void;
 }
 
 interface RowProps {
@@ -188,7 +187,7 @@ function useFoundMessages(term: string) {
   return term.length > 1 ? found : null;
 }
 
-const ChatList: React.FC<ChatListProps> = ({ myUid, selectedId, search, onSelect, onNewChat }) => {
+const ChatList: React.FC<ChatListProps> = ({ myUid, selectedId, search, onSelect }) => {
   const chats = live.use((state) => state.chats);
   const contacts = live.use((state) => state.contacts);
   const found = live.use((state) => state.found);
@@ -362,16 +361,19 @@ const ChatList: React.FC<ChatListProps> = ({ myUid, selectedId, search, onSelect
     );
   }
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center text-muted">
+    <div className="first-chat relative flex min-h-full flex-col items-center justify-center p-5 text-center text-muted">
       {term ? (
         <p>Nothing matches “{search.trim()}”</p>
       ) : (
         <>
-          <Sticker id="hiballoon" play className="h-40 w-40" />
-          <p>No chats yet. Find a friend by username, mobile number or email.</p>
-          <button type="button" className="primary-button" onClick={onNewChat}>
-            Find a friend
-          </button>
+          <StickerPal />
+          <h2 className="mt-6 text-xl font-semibold text-ink">Chat using stickers</h2>
+          <p className="mt-1.5">Tap the blue button to find a friend</p>
+          {/* Points at the new chat button. */}
+          <svg aria-hidden viewBox="0 0 84 108" className="first-arrow" fill="none" stroke="currentColor" strokeWidth="3.500" strokeLinecap="round" strokeLinejoin="round">
+            <path pathLength="1" d="M6 4C8 45 22 76 55 89" />
+            <path pathLength="1" d="M57 78l20 23-31-3" strokeWidth="4.500" />
+          </svg>
         </>
       )}
     </div>

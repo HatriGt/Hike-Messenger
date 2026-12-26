@@ -227,7 +227,6 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
               selectedId={selectedId}
               search={tab === 'chats' ? search : ''}
               onSelect={onSelect}
-              onNewChat={onNewChat}
             />
           </div>
           <div>
