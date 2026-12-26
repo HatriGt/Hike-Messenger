@@ -1,5 +1,5 @@
 import { createStore } from '../services/store';
-import { isSticker, type StickerId } from '../stickers';
+import { isOffered, type StickerId } from '../stickers';
 import { read, write } from '../storage';
 
 /** What was used last on this device, newest first. None of these ever contain a comma. */
@@ -16,7 +16,7 @@ const load = (key: string) => read(key)?.split(',').filter(Boolean) ?? [];
 const store = createStore<Recents>({
   emoji: load(KEYS.emoji),
   gifs: load(KEYS.gifs),
-  stickers: load(KEYS.stickers).filter(isSticker),
+  stickers: load(KEYS.stickers).filter(isOffered),
 });
 
 export const useRecents = () => store.use((state) => state);

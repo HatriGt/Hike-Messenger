@@ -84,11 +84,11 @@ const StickerShop: React.FC<{ search: string }> = ({ search }) => {
             style={{ background: skyOf(HERO) }}
             className="sticker-button relative block h-48 w-full overflow-hidden rounded-3xl p-5 text-left text-white shadow-card transition duration-200 ease-out-expo active:scale-[0.98]"
           >
-            <Sticker id="herheart" bare className="absolute right-1 top-2 h-28 w-28" />
-            <Sticker id="himrose" bare play className="absolute -bottom-5 right-24 h-36 w-36" />
+            <Sticker id="hiballoon" bare className="absolute right-2 top-3 h-24 w-24" />
+            <Sticker id="morningsun" bare play className="absolute bottom-2 right-16 h-32 w-32" />
             <span className="relative flex h-full max-w-[44%] flex-col">
-              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Say it from the heart</span>
-              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See Love Story</span>
+              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Say it with a sticker</span>
+              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See {HERO.name}</span>
             </span>
           </button>
 
