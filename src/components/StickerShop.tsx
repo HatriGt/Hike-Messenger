@@ -84,12 +84,12 @@ const StickerShop: React.FC<{ search: string }> = ({ search }) => {
             style={{ background: skyOf(HERO) }}
             className="sticker-button relative block h-48 w-full overflow-hidden rounded-3xl p-5 text-left text-white shadow-card transition duration-200 ease-out-expo active:scale-[0.98]"
           >
-            <Sticker id="buntyhi" bare className="absolute -bottom-7 right-[7.25rem] h-36 w-36" />
-            <Sticker id="meenuhi" bare play className="absolute -bottom-7 -right-3 h-44 w-44" />
-            <Sticker id="dogyes" bare className="absolute -bottom-7 right-[5.25rem] h-28 w-28" />
+            <Sticker id="tamilmass" bare className="absolute -bottom-6 right-[8.25rem] h-28 w-28" />
+            <Sticker id="bollydance" bare className="absolute -right-5 -top-5 h-24 w-24" />
+            <Sticker id="loveride" bare play className="absolute -bottom-7 -right-2 h-44 w-44" />
             <span className="relative flex h-full max-w-[44%] flex-col">
-              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Meet the new gang</span>
-              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See Meenu</span>
+              <span className="text-[1.75rem] font-bold leading-[1.05] tracking-tight">Lights, camera, stickers</span>
+              <span className="mt-auto inline-flex min-h-10 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-[#14181f]">See Love Story</span>
             </span>
           </button>
 

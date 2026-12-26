@@ -1,9 +1,4 @@
 import React, { memo } from 'react';
-import face from '../media/fluent/face.webp';
-import hand from '../media/fluent/hand.webp';
-
-// Ready before the first nudge.
-for (const src of [face, hand]) new Image().src = src;
 
 /** Hike's own nudge: a hand pointing left, and the waves it makes. */
 export const NudgeIcon: React.FC<{ size?: number; tapped?: boolean }> = ({ size = 34, tapped }) => (
@@ -20,12 +15,15 @@ export const NudgeIcon: React.FC<{ size?: number; tapped?: boolean }> = ({ size 
   </svg>
 );
 
-/** My finger pokes them, on their side of the chat. Theirs pokes me. */
+/** The nudge button's own hand, in a small circle like the button. Mine points at them, theirs at me. */
 const Nudge: React.FC<{ mine: boolean; play: boolean }> = ({ mine, play }) => (
-  <div role="img" aria-label="Nudge" data-play={play || undefined} className={`nudge relative h-[6.25rem] w-[10.25rem] select-none ${mine ? '' : '-scale-x-100'}`}>
-    <img src={face} alt="" draggable={false} className="nudge-face absolute left-0 top-1 h-[5.75rem] w-[5.75rem]" />
-    <span className="nudge-hit absolute left-[4.6rem] top-[2.3rem] h-8 w-8 rounded-full" />
-    <img src={hand} alt="" draggable={false} className="nudge-hand absolute right-0 top-[1.1rem] w-[5.1rem]" />
+  <div
+    role="img"
+    aria-label="Nudge"
+    data-play={play || undefined}
+    className={`nudge flex h-14 w-14 select-none items-center justify-center rounded-full ${mine ? 'my-bubble send-button text-white' : 'their-bubble -scale-x-100 text-link shadow-sm'}`}
+  >
+    <NudgeIcon size={37} />
   </div>
 );
 
