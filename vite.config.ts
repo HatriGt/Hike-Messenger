@@ -7,5 +7,7 @@ export default defineConfig({
   server: {
     port: 4174,
     open: true,
+    // The Hike server, started with `npm run server`.
+    proxy: { '/api': { target: 'http://127.0.0.1:4180', ws: true } },
   },
 });

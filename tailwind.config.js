@@ -1,23 +1,28 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      keyframes: {
-        shake: {
-          '0%, 100%': { transform: 'rotate(0deg)' },
-          '25%': { transform: 'rotate(-5deg)' },
-          '75%': { transform: 'rotate(5deg)' }
-        }
+      colors: {
+        hike: '#00acff',
+        brand: 'var(--brand)',
+        'on-brand': 'var(--on-brand)',
+        accent: 'var(--accent)',
+        surface: 'var(--surface)',
+        canvas: 'var(--canvas)',
+        soft: 'var(--soft)',
+        ink: 'var(--ink)',
+        muted: 'var(--muted)',
+        line: 'var(--line)',
+        link: 'var(--link)',
+        danger: 'var(--danger)',
       },
-      animation: {
-        shake: 'shake 0.5s infinite'
+      transitionTimingFunction: {
+        'out-expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
       },
       fontFamily: {
-        sans: ['Poppins', 'San Serif', 'system-ui', 'sans-serif'],
+        sans: ['Poppins', 'system-ui', 'sans-serif'],
       },
     },
   },

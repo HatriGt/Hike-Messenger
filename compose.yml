@@ -1,0 +1,61 @@
+# Hike and its own database, behind the Traefik that Dokploy runs.
+# Settings come from a .env file next to this one, see server/.env.example.
+name: hike
+
+services:
+  app:
+    build: .
+    image: hike-messenger
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hike:${POSTGRES_PASSWORD:?}@db:5432/hike
+      PUBLIC_URL: https://${HIKE_HOST:?}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FIREBASE_SIGNER_KEY: ${FIREBASE_SIGNER_KEY:-}
+      FIREBASE_SALT_SEPARATOR: ${FIREBASE_SALT_SEPARATOR:-}
+      FIREBASE_ROUNDS: ${FIREBASE_ROUNDS:-8}
+      FIREBASE_MEM_COST: ${FIREBASE_MEM_COST:-14}
+    networks: [private, dokploy-network]
+    mem_limit: 512m
+    labels:
+      # Turn on only once the DNS record exists, or certificate requests fail and get rate limited.
+      traefik.enable: ${HIKE_PUBLIC:-false}
+      traefik.docker.network: dokploy-network
+      traefik.http.services.hike.loadbalancer.server.port: 4180
+      traefik.http.routers.hike.rule: Host(`${HIKE_HOST}`)
+      traefik.http.routers.hike.entrypoints: websecure
+      traefik.http.routers.hike.tls.certresolver: letsencrypt
+      traefik.http.routers.hike-http.rule: Host(`${HIKE_HOST}`)
+      traefik.http.routers.hike-http.entrypoints: web
+      traefik.http.routers.hike-http.middlewares: hike-https
+      traefik.http.middlewares.hike-https.redirectscheme.scheme: https
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hike
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: hike
+    volumes: [data:/var/lib/postgresql/data]
+    networks: [private]
+    mem_limit: 512m
+    healthcheck:
+      test: pg_isready -U hike -d hike
+      interval: 5s
+      retries: 12
+
+networks:
+  private:
+    internal: true
+  dokploy-network:
+    external: true
+
+volumes:
+  data:

@@ -1,92 +1,53 @@
-import React, { useEffect, useState } from 'react';
-import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
-import ChatLayout from './components/ChatLayout';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import WelcomePopup from './components/WelcomePopup';
 import SkeletonLoader from './components/ChatWindowSkeletonLoader';
-import { auth, db } from './firebase';
-import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { checkSession, session } from './services/account';
+
+const ChatLayout = lazy(() => import('./components/ChatLayout'));
 
 const App: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const updateUserInFirestore = async (currentUser: User) => {
-    if (currentUser.email && auth.currentUser) {
-      try {
-        const userRef = doc(db, 'users', currentUser.uid);
-        const userSnap = await getDoc(userRef);
-
-        const userData = {
-          email: currentUser.email,
-          displayName: currentUser.displayName,
-          photoURL: currentUser.photoURL,
-          lastSignIn: new Date(),
-          uid: currentUser.uid,
-        };
-
-        if (userSnap.exists()) {
-          await setDoc(userRef, userData, { merge: true });
-          console.log('User details updated in Firestore');
-        } else {
-          await setDoc(userRef, {
-            ...userData,
-            createdAt: new Date(),
-          });
-          console.log('New user added to Firestore');
-        }
-      } catch (error) {
-        console.error('Error updating/inserting user in Firestore:', error);
-        if (error instanceof Error) {
-          console.error('Error message:', error.message);
-          console.error('Error stack:', error.stack);
-        }
-        console.log('Current user:', currentUser);
-        console.log('Auth current user:', auth.currentUser);
-      }
-    } else {
-      console.error('User email or auth.currentUser is null');
-      console.log('Current user:', currentUser);
-      console.log('Auth current user:', auth.currentUser);
-    }
-  };
+  const { user, loading, unreachable } = session.use((state) => state);
+  // Emailed links and failed Google sign-ins put their details after the #.
+  const [link, setLink] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
+  const resetToken = link.get('reset');
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        // Wait for the auth state to fully resolve
-        auth.currentUser?.getIdToken(true).then(() => {
-          updateUserInFirestore(currentUser);
-        }).catch(error => {
-          console.error('Error getting ID token:', error);
-        });
-      }
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
+    checkSession();
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
   if (loading) {
-    return <SkeletonLoader />;
+    return (
+      <>
+        {unreachable && (
+          <p role="alert" className="fixed inset-x-0 top-0 z-10 bg-surface px-5 py-2 text-center text-sm font-medium text-danger">
+            Can’t reach Hike. Trying again…
+          </p>
+        )}
+        <SkeletonLoader />
+      </>
+    );
   }
 
   return (
-    <Router>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            user ? (
-              <ChatLayout />
-            ) : (
-              <WelcomePopup />
-            )
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+    <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Suspense fallback={<SkeletonLoader />}>
+        <Routes>
+          <Route path="/" element={
+              user && !resetToken ? (
+                <ChatLayout key={user.id} user={user} />
+              ) : (
+                <WelcomePopup
+                  resetToken={resetToken}
+                  googleFailed={link.has('error')}
+                  onResetDone={() => setLink(new URLSearchParams())}
+                />
+              )
+            } />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </Router>
   );
 };

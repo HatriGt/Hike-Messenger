@@ -2,40 +2,386 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --brand: #00acff;
+  --on-brand: #06283a;
+  --accent: #0077c8;
+  --surface: #ffffff;
+  --canvas: #e8eef1;
+  --soft: #f0f5f8;
+  --ink: #12303f;
+  --muted: #4d6675;
+  --line: #d9e3e8;
+  --link: #0069b0;
+  --danger: #b42318;
+}
+
+.dark {
+  color-scheme: dark;
+  --brand: #0b5e94;
+  --on-brand: #ffffff;
+  --surface: #13242e;
+  --canvas: #0c1a22;
+  --soft: #1d333f;
+  --ink: #e6f1f6;
+  --muted: #9db4c0;
+  --line: #25404e;
+  --link: #6cc8ff;
+  --danger: #ff9b90;
+}
+
 @layer base {
   html {
-    font-family: 'Poppins', 'San Serif', system-ui, sans-serif;
+    font-family: 'Poppins', system-ui, sans-serif;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+
+  ::selection {
+    background: #00acff55;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--link);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
   }
 }
 
-body {
-  @apply text-base;
+@layer components {
+  .icon-button {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition duration-200 ease-out-expo hover:bg-soft hover:text-ink active:scale-90 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .brand-button {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-on-brand transition duration-200 ease-out-expo hover:bg-black/10 active:scale-90;
+    outline-color: currentColor;
+  }
+
+  .field {
+    @apply w-full rounded-2xl border border-line bg-soft px-4 py-3 text-ink placeholder:text-muted;
+  }
+
+  .primary-button {
+    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 py-2 font-semibold text-white transition duration-200 ease-out-expo hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .quiet-button {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-surface px-6 py-2 font-semibold text-ink transition duration-200 ease-out-expo hover:bg-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .dialog {
+    @apply m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-surface p-6 text-ink shadow-2xl backdrop:bg-black/50;
+  }
 }
 
-h1, h2, h3, h4, h5, h6 {
-  @apply font-semibold;
+@property --bubble {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0077c8;
 }
 
-h1 {
-  @apply text-4xl;
+/* Chat themes: one colour drives the sent bubbles and tints the background. */
+.chat-theme {
+  --bubble: #0077c8;
+  transition: --bubble 500ms ease;
+}
+.chat-theme[data-theme='mint'] {
+  --bubble: #0b7a5c;
+}
+.chat-theme[data-theme='sunset'] {
+  --bubble: #c2410c;
+}
+.chat-theme[data-theme='grape'] {
+  --bubble: #7c3aed;
 }
 
-h2 {
-  @apply text-3xl;
+.chat-canvas {
+  background: color-mix(in srgb, var(--bubble) 9%, var(--canvas));
+}
+.doodles::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--doodle, var(--bubble));
+  opacity: 0.07;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M30 26c14 0 22 7 22 17s-8 17-22 17l-6 0-9 5 2-8c-5-3-8-8-8-14 0-10 7-17 21-17zM22 42h.1M30 42h.1M38 42h.1'/%3E%3Cpath d='M122 48c-16-11-12-25-4-25 4 0 4 5 4 5s0-5 4-5c8 0 12 14-4 25z'/%3E%3Cpath d='M184 40l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z'/%3E%3Ccircle cx='74' cy='110' r='15'/%3E%3Cpath d='M69 106v2M79 106v2M67 114q7 7 14 0'/%3E%3Cpath d='M142 100h26l-3 24h-20zM168 105q10 1 6 9-2 3-7 3M150 92q-3-4 0-8M159 92q-3-4 0-8'/%3E%3Cpath d='M26 152v28M26 152l18-5v27'/%3E%3Ccircle cx='20' cy='180' r='6'/%3E%3Ccircle cx='38' cy='174' r='6'/%3E%3Cpath d='M100 164l40 10-24 8-4 18zM140 174l-28 9'/%3E%3Cpath d='M190 160q-10 14 4 24 10 4 16-4-16 0-20-20z'/%3E%3C/svg%3E");
+}
+.dark .chat-canvas.doodles::before {
+  background: color-mix(in srgb, var(--bubble) 55%, white);
+  opacity: 0.06;
 }
 
-h3 {
-  @apply text-2xl;
+.my-bubble {
+  background: linear-gradient(165deg, var(--bubble), color-mix(in srgb, var(--bubble) 86%, black));
 }
 
-h4 {
-  @apply text-xl;
+/* Movement. Everything settles with the same quick, soft curve. */
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+}
+.message-in {
+  animation: message-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-h5 {
-  @apply text-lg;
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+}
+.pop-in {
+  animation: pop-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-h6 {
-  @apply text-base;
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+.chat-enter {
+  animation: fade-in 220ms ease-out;
+}
+@media (max-width: 767px) {
+  .chat-enter,
+  .list-enter {
+    --from: 3rem;
+    animation: slide-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .list-enter {
+    --from: -3rem;
+  }
+}
+
+/* Opens and closes at its natural height. */
+.collapse-row {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s 300ms;
+}
+.collapse-row[data-open='true'] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.collapse-row > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dialog[open] {
+  animation: pop-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dialog::backdrop {
+  animation: fade-in 200ms ease-out;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
+}
+
+/* Stickers rest until they arrive or are hovered. */
+.sticker [class^='st-'] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: 900ms;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: 3;
+}
+.sticker[data-play] .st-wave,
+.sticker:hover .st-wave,
+.sticker-button:focus-visible .st-wave {
+  animation-name: st-wave;
+  transform-origin: 0% 100%;
+}
+.sticker[data-play] .st-shake,
+.sticker:hover .st-shake,
+.sticker-button:focus-visible .st-shake {
+  animation-name: st-shake;
+}
+.sticker[data-play] .st-bob,
+.sticker:hover .st-bob,
+.sticker-button:focus-visible .st-bob {
+  animation-name: st-bob;
+  transform-origin: 50% 100%;
+}
+.sticker[data-play] .st-jump,
+.sticker:hover .st-jump,
+.sticker-button:focus-visible .st-jump {
+  animation-name: st-jump;
+  transform-origin: 50% 100%;
+}
+.sticker[data-play] .st-breathe,
+.sticker:hover .st-breathe,
+.sticker-button:focus-visible .st-breathe {
+  animation-name: st-breathe;
+  animation-duration: 1800ms;
+  transform-origin: 50% 100%;
+}
+.sticker[data-play] .st-pop,
+.sticker:hover .st-pop,
+.sticker-button:focus-visible .st-pop {
+  animation-name: st-pop;
+}
+.sticker[data-play] .st-float,
+.sticker:hover .st-float,
+.sticker-button:focus-visible .st-float {
+  animation-name: st-float;
+  animation-duration: 1400ms;
+}
+.sticker[data-play] .st-tear,
+.sticker:hover .st-tear,
+.sticker-button:focus-visible .st-tear {
+  animation-name: st-tear;
+  animation-duration: 1400ms;
+}
+.sticker[data-play] .st-drop {
+  animation-name: st-drop;
+  animation-iteration-count: 1;
+}
+.sticker[data-play] .st-blink,
+.sticker:hover .st-blink {
+  animation-name: st-blink;
+  animation-duration: 1600ms;
+}
+
+@keyframes st-wave {
+  50% {
+    transform: rotate(24deg);
+  }
+}
+@keyframes st-shake {
+  20%,
+  60% {
+    transform: translateX(-3px) rotate(-3deg);
+  }
+  40%,
+  80% {
+    transform: translateX(3px) rotate(3deg);
+  }
+}
+@keyframes st-bob {
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes st-jump {
+  20% {
+    transform: scale(1.06, 0.92);
+  }
+  50% {
+    transform: translateY(-9px) scale(0.97, 1.04);
+  }
+  80% {
+    transform: scale(1.04, 0.95);
+  }
+}
+@keyframes st-breathe {
+  50% {
+    transform: scale(1.03, 0.96);
+  }
+}
+@keyframes st-pop {
+  50% {
+    transform: scale(1.2);
+  }
+}
+@keyframes st-float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes st-tear {
+  0% {
+    transform: scale(0.2);
+  }
+  60% {
+    transform: none;
+    opacity: 1;
+  }
+  90% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+@keyframes st-drop {
+  from {
+    transform: translateY(-46px);
+    opacity: 0;
+  }
+}
+@keyframes st-blink {
+  44%,
+  56% {
+    transform: none;
+  }
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+
+.emoji-picker.epr-main {
+  --epr-bg-color: var(--surface);
+  --epr-category-label-bg-color: var(--surface);
+  --epr-search-input-bg-color: var(--soft);
+  --epr-hover-bg-color: var(--soft);
+  --epr-highlight-color: var(--link);
+  --epr-text-color: var(--muted);
+  border: 0;
+  font-family: inherit;
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+.typing-dot {
+  animation: typing-dot 1.2s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
