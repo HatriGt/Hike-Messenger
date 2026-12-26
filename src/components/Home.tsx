@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bell, MessageSquarePlus, Search, X } from 'lucide-react';
+import { Bell, Search, X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { live } from '../services/live';
 import type { User } from '../services/account';
@@ -9,7 +9,7 @@ import ActivityDialog from './ActivityDialog';
 import Avatar from './Avatar';
 import ChatList from './ChatList';
 import Dock from './Dock';
-import { ChatsIcon, HiMark, StickersIcon, TimelineIcon } from './Icons';
+import { ChatsIcon, HiMark, NewChatIcon, StickersIcon, TimelineIcon } from './Icons';
 import StickerShop from './StickerShop';
 import Timeline from './Timeline';
 
@@ -191,22 +191,15 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
                 {activity && <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-[#ff3b5c] ring-2 ring-white" />}
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  className="brand-button"
-                  onClick={() => setSearching(true)}
-                  aria-label={tab === 'chats' ? 'Search chats' : 'Search stickers'}
-                  title={tab === 'chats' ? 'Search chats' : 'Search stickers'}
-                >
-                  <Search size={22} />
-                </button>
-                {tab === 'chats' && (
-                  <button type="button" className="brand-button" onClick={onNewChat} aria-label="New chat" title="New chat">
-                    <MessageSquarePlus size={22} />
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                className="brand-button"
+                onClick={() => setSearching(true)}
+                aria-label={tab === 'chats' ? 'Search chats' : 'Search stickers'}
+                title={tab === 'chats' ? 'Search chats' : 'Search stickers'}
+              >
+                <Search size={22} />
+              </button>
             )}
             <button type="button" onClick={onOpenProfile} className="brand-button" aria-label="Your profile" title={me.displayName}>
               <span className="my-face flex rounded-full">
@@ -228,7 +221,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
           <div>
             <Timeline me={me} />
           </div>
-          <div>
+          <div className="new-chat-room">
             <ChatList
               myUid={me.id}
               selectedId={selectedId}
@@ -241,6 +234,16 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
             <StickerShop search={tab === 'stickers' ? search : ''} />
           </div>
         </div>
+        <button
+          type="button"
+          onClick={onNewChat}
+          disabled={tab !== 'chats' || searching}
+          aria-label="New chat"
+          title="New chat"
+          className="new-chat"
+        >
+          <NewChatIcon />
+        </button>
         <Dock ref={navRef} tabs={TABS} index={index} marked={marked} onOpen={open} onDrag={drag} onDrop={drop} />
       </div>
 
