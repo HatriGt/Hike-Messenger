@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, Keyboard, Mic, Paperclip, Smile, Trash2, WifiOff } from 'lucide-react';
+import { Check, Keyboard, Mic, Paperclip, Smile, Trash2, WifiOff, X } from 'lucide-react';
+import { answersTo } from '../answers';
 import { useBack } from '../hooks/useBack';
+import { useNow } from '../hooks/useNow';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
@@ -36,7 +38,12 @@ interface ComposerProps {
   /** My own message being changed. */
   editing: Message | null;
   onEditing: (message: Message | null) => void;
+  /** The newest message in the chat. */
+  last: Message | null;
 }
+
+/** A sticker older than this doesn't wait for an answer any more. */
+const ANSWER_WITHIN = 6 * 3_600_000;
 
 /** More than this at once is likely a slip of the finger. */
 const MOST_FILES = 20;
@@ -46,7 +53,7 @@ type Side = 'recent' | 'attach' | 'stickers';
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The message box. Its round button nudges while the box is empty, and sends once there is something to send. */
-const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying, editing, onEditing }) => {
+const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying, editing, onEditing, last }) => {
   const [text, setText] = useState(() => drafts.get()[contactId] ?? '');
   const [panel, setPanel] = useState<PanelTab | 'attach' | null>(null);
   const [picked, setPicked] = useState<{ files: File[]; asDocuments: boolean } | null>(null);
@@ -55,6 +62,9 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   const inputRef = useRef<HTMLTextAreaElement>(null);
   /** The text for which the suggested stickers were put away. */
   const [dismissed, setDismissed] = useState('');
+  /** The message whose answering stickers were put away. */
+  const [unanswered, setUnanswered] = useState('');
+  const now = useNow();
   const [pokes, setPokes] = useState(0);
   const typingSentAt = useRef(0);
   const sentAt = useRef(0);
@@ -318,7 +328,10 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   );
 
   const matching = useMemo(() => stickersFor(text), [text]);
-  const suggested = editing || recording || panel || !online || text === dismissed ? [] : matching;
+  // Their sticker can be answered with a sticker, without typing anything.
+  const asked = replying ?? (last && now.getTime() - last.createdAt.getTime() < ANSWER_WITHIN ? last : null);
+  const answering = !text && asked?.kind === 'sticker' && asked.uid !== myUid && asked.id !== unanswered;
+  const suggested = editing || recording || panel || !online ? [] : answering ? answersTo(asked.text) : text === dismissed ? [] : matching;
   // They get a row of their own, so the last message stays readable. The chat glides out of the way.
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const suggestionsHeight = useRef(0);
@@ -330,7 +343,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     if (moved && motionOk()) {
       rootRef.current?.previousElementSibling?.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 320, easing: GLIDE });
     }
-  }, [suggesting]);
+  }, [suggesting, answering]);
   const sendSuggested = (id: StickerId) => {
     // A longer message says more than the sticker, so it stays in the box.
     if (isShort(text)) updateText('');
@@ -351,7 +364,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
         </p>
       )}
       {suggested.length > 0 && (
-        <div role="group" aria-label="Stickers for what you typed" ref={suggestionsRef} className="suggestions no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1 pt-0.5 md:px-6">
+        <div role="group" aria-label={answering ? 'Stickers to answer with' : 'Stickers for what you typed'} ref={suggestionsRef} className="suggestions no-scrollbar flex items-center gap-1 overflow-x-auto px-3 pb-1 pt-0.5 md:px-6">
           {suggested.map((id) => (
             <button
               key={id}
@@ -360,9 +373,14 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
               onClick={() => sendSuggested(id)}
               className="sticker-button pop-in shrink-0 transition duration-200 ease-out-expo hover:scale-105 active:scale-90"
             >
-              <Sticker id={id} className="h-[5.5rem] w-[5.5rem]" />
+              <Sticker id={id} className={answering ? 'h-[4.75rem] w-[4.75rem]' : 'h-[5.5rem] w-[5.5rem]'} />
             </button>
           ))}
+          {answering && (
+            <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => setUnanswered(asked.id)} className="icon-button h-9 w-9 shrink-0" aria-label="Hide these stickers" title="Hide these stickers">
+              <X size={18} />
+            </button>
+          )}
         </div>
       )}
       <form
@@ -408,7 +426,8 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             onBlur={stopTyping}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
-                if (suggested.length) setDismissed(text);
+                if (answering && suggested.length) setUnanswered(asked.id);
+                else if (suggested.length) setDismissed(text);
                 else if (editing) stopEditing();
                 else if (replying) onReplying(null);
               }
