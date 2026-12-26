@@ -302,8 +302,13 @@ const ExpressionPanel: React.FC<ExpressionPanelProps> = ({ tab, dark, ...rest })
   const part = { ...rest, recents };
 
   return (
-    <div className="panel-in border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-      <div role="tablist" aria-label="Emoji, GIFs and stickers" className="grid grid-cols-4 gap-1 px-2 pt-1.5 sm:max-w-md">
+    <div className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+      <div role="tablist" aria-label="Emoji, GIFs and stickers" className="relative mx-2 mt-1.5 grid grid-cols-4 sm:max-w-md">
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 w-1/4 rounded-full bg-soft transition-transform duration-300 ease-out-expo"
+          style={{ transform: `translateX(${TABS.findIndex(({ id }) => id === tab) * 100}%)` }}
+        />
         {TABS.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -311,7 +316,7 @@ const ExpressionPanel: React.FC<ExpressionPanelProps> = ({ tab, dark, ...rest })
             role="tab"
             aria-selected={tab === id}
             onClick={() => rest.onTab(id)}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted transition-colors hover:text-ink aria-selected:bg-soft aria-selected:text-link"
+            className="relative flex min-h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted transition-colors hover:text-ink aria-selected:text-link"
           >
             {Icon ? <Icon size={18} /> : <span aria-hidden className="rounded border-[1.5px] border-current px-[3px] text-[0.625rem] font-bold leading-[0.9rem]">GIF</span>}
             {label}

@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Image as ImageIcon, SendHorizontal, Type, X } from 'lucide-react';
 import { photoData, publish, readPhoto } from '../services/timeline';
 import { STORY_STYLES, storyTextSize } from '../stories';
 import type { StoryStyle } from '../types';
-import FullScreen from './FullScreen';
+import FullScreen, { type Screen } from './FullScreen';
 import PhotoInput from './PhotoInput';
 
 const ROUND = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/30 transition active:scale-90';
@@ -15,6 +15,8 @@ const StoryComposer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const screen = useRef<Screen>(null);
+  const leave = () => screen.current?.close();
   const body = text.trim();
 
   const pick = (file: File) =>
@@ -32,7 +34,7 @@ const StoryComposer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     setError('');
     try {
       await publish({ story: true, text: body, ...(photo ? { photo: photoData(photo) } : { style }) });
-      onClose();
+      leave();
     } catch (e) {
       console.error('Could not share story:', e);
       setError('Your story wasn’t shared. Check your connection and try again.');
@@ -41,11 +43,11 @@ const StoryComposer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   };
 
   return (
-    <FullScreen label="New story" onClose={onClose}>
+    <FullScreen ref={screen} label="New story" onClose={onClose}>
       <form onSubmit={share} className="relative flex h-full flex-col transition-[background] duration-300" style={photo ? undefined : { background: STORY_STYLES[style].background }}>
         {photo && <img src={photo} alt="Your photo" className="absolute inset-0 h-full w-full object-contain" />}
         <header className="relative flex items-center gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <button type="button" className={ROUND} onClick={onClose} aria-label="Close">
+          <button type="button" className={ROUND} onClick={leave} aria-label="Close">
             <X size={22} />
           </button>
           <span className="flex-1" />

@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { motionOk } from '../utils';
+import { movePage } from '../motion';
 
 export const read = (key: string) => {
   try {
@@ -30,11 +29,7 @@ export function useDarkMode() {
   }, [dark]);
   const toggle = useCallback(() => {
     write('hike-dark', dark ? '0' : '1');
-    const flip = () => flushSync(() => setDark(!dark));
-    // Fades the whole page at once, where the browser supports it.
-    const page = document as Document & { startViewTransition?: (change: () => void) => unknown };
-    if (page.startViewTransition && motionOk()) page.startViewTransition(flip);
-    else flip();
+    movePage('spread', () => setDark(!dark));
   }, [dark]);
   return [dark, toggle] as const;
 }

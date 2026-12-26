@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
+import { GLIDE, LEAVE } from '../motion';
+import { motionOk } from '../utils';
 
 interface DialogProps {
   title: string;
@@ -8,16 +10,66 @@ interface DialogProps {
   children: React.ReactNode;
 }
 
-/** A sheet from the bottom on phones. The native dialog traps focus and closes on Escape for us. */
+const isSheet = () => matchMedia('(max-width: 639px)').matches;
+
+/** A sheet from the bottom on phones, which can be pulled down. The native dialog traps focus and closes on Escape for us. */
 const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
   const ref = useRef<HTMLDialogElement>(null);
-  useBack(true, onClose);
+  const leaving = useRef(false);
+  const drag = useRef<{ y: number; by: number; at: number; speed: number } | null>(null);
+
+  const close = useCallback(() => {
+    const dialog = ref.current;
+    if (leaving.current) return;
+    leaving.current = true;
+    if (!dialog || !motionOk()) return onClose();
+    const pulled = drag.current?.by ?? 0;
+    const timing = { duration: isSheet() ? 220 : 150, easing: pulled ? 'ease-out' : LEAVE, fill: 'forwards' } as const;
+    dialog.animate([{ opacity: 0 }], { ...timing, pseudoElement: '::backdrop' });
+    dialog
+      .animate(isSheet() ? [{ transform: `translateY(${pulled}px)` }, { transform: 'translateY(100%)' }] : [{ opacity: 0, transform: 'scale(0.97)' }], timing)
+      .finished.then(onClose, onClose);
+  }, [onClose]);
+  useBack(true, close);
 
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
+
+  const pull = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (!isSheet() || leaving.current || (e.target as HTMLElement).closest('button')) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { y: e.clientY, by: 0, at: e.timeStamp, speed: 0 };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const now = drag.current;
+      if (!now || !ref.current || leaving.current) return;
+      const by = Math.max(0, e.clientY - now.y);
+      now.speed = (by - now.by) / Math.max(1, e.timeStamp - now.at);
+      now.by = by;
+      now.at = e.timeStamp;
+      ref.current.style.transform = `translateY(${by}px)`;
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const dialog = ref.current;
+      const now = drag.current;
+      if (!dialog || !now || leaving.current) return;
+      const flicked = now.speed > 0.5 && e.timeStamp - now.at < 80;
+      if (flicked || now.by > dialog.offsetHeight * 0.35) return close();
+      settle();
+    },
+    onPointerCancel: () => settle(),
+  };
+  const settle = () => {
+    const dialog = ref.current;
+    if (!dialog || !drag.current || leaving.current) return;
+    dialog.style.transform = '';
+    if (drag.current.by && motionOk()) dialog.animate([{ transform: `translateY(${drag.current.by}px)` }, { transform: 'none' }], { duration: 320, easing: GLIDE });
+    drag.current = null;
+  };
 
   return (
     <dialog
@@ -26,13 +78,13 @@ const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
       className="dialog"
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        close();
       }}
-      onMouseDown={(e) => e.target === ref.current && onClose()}
+      onMouseDown={(e) => e.target === ref.current && close()}
     >
-      <div className="mb-4 flex items-center justify-between">
+      <div {...pull} className="-mx-5 -mt-7 mb-4 flex touch-none select-none items-center justify-between px-5 pt-7 sm:m-0 sm:mb-4 sm:touch-auto sm:p-0">
         <h2 className="text-xl font-semibold">{title}</h2>
-        <button type="button" onClick={onClose} className="icon-button -mr-2" aria-label="Close">
+        <button type="button" onClick={close} className="icon-button -mr-2" aria-label="Close">
           <X size={22} />
         </button>
       </div>

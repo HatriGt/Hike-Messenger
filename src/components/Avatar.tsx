@@ -9,6 +9,10 @@ interface AvatarProps {
 
 const COLORS = ['#1a73e8', '#0b7a5c', '#c2410c', '#7c3aed', '#be185d', '#4d6675'];
 
+/** Lit from the top left, so that it doesn't look flat. */
+const shade = (color: string) =>
+  `linear-gradient(145deg, color-mix(in oklab, ${color}, white 20%), ${color} 55%, color-mix(in oklab, ${color}, black 16%))`;
+
 const colorFor = (name: string) =>
   COLORS[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % COLORS.length];
 
@@ -24,7 +28,7 @@ const Avatar: React.FC<AvatarProps> = ({ name, photoURL, active, className = 'h-
   useEffect(() => setFailed(false), [photoURL]);
 
   return (
-    <span className={`relative inline-block shrink-0 ${className}`}>
+    <span data-face className={`relative inline-block shrink-0 ${className}`}>
       {photoURL && !failed ? (
         <img
           src={photoURL}
@@ -36,7 +40,7 @@ const Avatar: React.FC<AvatarProps> = ({ name, photoURL, active, className = 'h-
       ) : (
         <span
           aria-hidden
-          style={{ backgroundColor: colorFor(name) }}
+          style={{ backgroundColor: colorFor(name), backgroundImage: shade(colorFor(name)) }}
           className="flex h-full w-full items-center justify-center rounded-full font-semibold text-white"
         >
           {initials(name)}

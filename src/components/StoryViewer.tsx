@@ -6,7 +6,7 @@ import { STORY_STYLES, storyTextSize } from '../stories';
 import type { Post } from '../types';
 import { formatListTime } from '../utils';
 import Avatar from './Avatar';
-import FullScreen from './FullScreen';
+import FullScreen, { type Screen } from './FullScreen';
 
 interface StoryViewerProps {
   /** Everyone's stories, one list per person. */
@@ -61,6 +61,8 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ people, start, myUid, onClose
   const [failed, setFailed] = useState('');
   const [held, setHeld] = useState(false);
   const [showSeen, setShowSeen] = useState(false);
+  const screen = useRef<Screen>(null);
+  const leave = useCallback(() => screen.current?.close(), []);
   const press = useRef({ x: 0, y: 0, at: 0, moved: false });
   const stories = people[at.person];
   const story = stories[at.story];
@@ -76,10 +78,10 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ people, start, myUid, onClose
     (person: number, index?: number) => {
       setFailed('');
       setShowSeen(false);
-      if (person >= people.length) onClose();
+      if (person >= people.length) leave();
       else if (person >= 0) setAt({ person, story: index ?? firstNew(people[person]) });
     },
-    [people, onClose]
+    [people, leave]
   );
   const next = () => (at.story + 1 < stories.length ? goTo(at.person, at.story + 1) : goTo(at.person + 1));
   const previous = () => (at.story > 0 ? goTo(at.person, at.story - 1) : goTo(at.person - 1, at.person ? people[at.person - 1].length - 1 : 0));
@@ -97,14 +99,14 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ people, start, myUid, onClose
     const dx = e.clientX - x;
     const dy = e.clientY - y;
     press.current.moved = Math.hypot(dx, dy) > 24;
-    if (dy > 90 && dy > Math.abs(dx)) onClose();
+    if (dy > 90 && dy > Math.abs(dx)) leave();
     else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) goTo(at.person + (dx < 0 ? 1 : -1));
   };
 
   const remove = async () => {
     try {
       await removePost(story.id);
-      onClose();
+      leave();
     } catch {
       setFailed('Your story wasn’t deleted. Try again.');
     }
@@ -112,6 +114,7 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ people, start, myUid, onClose
 
   return (
     <FullScreen
+      ref={screen}
       label={`Story by ${story.author.displayName}`}
       onClose={onClose}
       onKeyDown={(e) => {
@@ -182,7 +185,7 @@ const StoryViewer: React.FC<StoryViewerProps> = ({ people, start, myUid, onClose
               <Trash2 size={20} />
             </button>
           )}
-          <button data-first type="button" onClick={onClose} aria-label="Close" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/15">
+          <button data-first type="button" onClick={leave} aria-label="Close" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/15">
             <X size={24} />
           </button>
         </div>

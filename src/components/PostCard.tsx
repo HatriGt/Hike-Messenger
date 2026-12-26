@@ -106,6 +106,8 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
   const now = useNow();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** Only a like that was just given bursts, not the ones that were already there. */
+  const [justLiked, setJustLiked] = useState(false);
   const [error, setError] = useState('');
 
   return (
@@ -146,7 +148,7 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
         </p>
       )}
       {post.photo && (
-        <img src={photoOf(post)} alt={`Photo from ${post.author.displayName}`} loading="lazy" className="mt-3 max-h-[30rem] min-h-32 w-full bg-soft object-cover" />
+        <img src={photoOf(post)} alt={`Photo from ${post.author.displayName}`} loading="lazy" className="mx-4 mt-3 max-h-[30rem] min-h-32 w-[calc(100%-2rem)] rounded-2xl bg-soft object-cover" />
       )}
       <div className="flex items-center gap-1 px-2.5 pt-1.5">
         <button
@@ -154,9 +156,14 @@ const PostCard: React.FC<{ post: Post; myUid: string }> = ({ post, myUid }) => {
           className={`${ACTION} ${post.liked ? 'text-[#d61f55] dark:text-[#ff6b92]' : 'text-muted'}`}
           aria-pressed={post.liked}
           aria-label={`Like, ${post.likes} so far`}
-          onClick={() => setLiked(post.id, !post.liked).catch(() => setError('Your like wasn’t saved. Try again.'))}
+          onClick={() => {
+            setJustLiked(!post.liked);
+            setLiked(post.id, !post.liked).catch(() => setError('Your like wasn’t saved. Try again.'));
+          }}
         >
-          <Heart key={String(post.liked)} size={22} className={post.liked ? 'pop-in fill-current' : ''} />
+          <span className={justLiked && post.liked ? 'like-burst' : undefined}>
+            <Heart size={22} className={post.liked ? 'fill-current' : ''} />
+          </span>
           {post.likes || 'Like'}
         </button>
         <button type="button" className={`${ACTION} text-muted`} aria-expanded={open} aria-label={`Comments, ${post.comments} so far`} onClick={() => setOpen(!open)}>

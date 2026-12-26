@@ -142,14 +142,15 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
   return (
     <div
       ref={rootRef}
-      className={`group relative flex flex-col ${picking ? 'z-10' : ''} ${mine ? 'items-end' : 'items-start'} ${grouped ? 'mt-1' : 'mt-3.5'}`}
+      data-picking={picking ? '' : undefined}
+      className={`message group relative flex flex-col ${picking ? 'z-10' : ''} ${mine ? 'items-end' : 'items-start'} ${grouped ? 'mt-1' : 'mt-3.5'}`}
     >
       <div className={`flex max-w-[85%] items-center gap-1 md:max-w-[70%] ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...holds}
           data-message
           data-words={bare ? undefined : ''}
-          className={`min-w-0 transition-transform duration-200 ease-out-expo ${picking ? 'scale-[1.03]' : ''} ${fresh && kind !== 'nudge' ? 'message-in' : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
+          className={`min-w-0 transition-transform duration-200 ease-out-expo ${picking ? 'scale-[1.03]' : ''} ${fresh && kind !== 'nudge' ? (mine ? 'message-in message-out' : 'message-in') : ''} ${mine ? 'origin-bottom-right' : 'origin-bottom-left'} ${
             bare
               ? `flex flex-col ${mine ? 'items-end' : 'items-start'}`
               : mine
@@ -203,16 +204,17 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             picking === 'above' ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top'
           }`}
         >
-          {REACTIONS.map((emoji) => (
+          {REACTIONS.map((emoji, i) => (
             <button
               key={emoji}
               type="button"
               onClick={() => react(emoji)}
               aria-label={`React with ${emoji}`}
               aria-pressed={emoji === myReaction}
-              className="h-11 w-10 rounded-full text-[1.4rem] transition-transform duration-200 ease-out-expo hover:-translate-y-1 hover:scale-125 active:scale-95 aria-pressed:bg-soft"
+              style={{ animationDelay: `${i * 28}ms` }}
+              className="reaction group/r h-11 w-10 rounded-full text-[1.4rem] aria-pressed:bg-soft"
             >
-              {emoji}
+              <span className="block transition-transform duration-300 ease-spring group-active/r:scale-90 [@media(hover:hover)]:group-hover/r:-translate-y-1 [@media(hover:hover)]:group-hover/r:scale-125">{emoji}</span>
             </button>
           ))}
           {kind === 'text' && (

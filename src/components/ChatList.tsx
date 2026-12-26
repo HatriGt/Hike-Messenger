@@ -32,13 +32,13 @@ const Row = memo<RowProps>(({ contact, chat, myUid, selected, onSelect }) => {
   const last = chat.messages[chat.messages.length - 1];
   const unread = unreadIn(chat);
   return (
-    <li data-row={contact.id}>
+    <li data-row={contact.id} className="px-2">
       <button
         type="button"
         onClick={() => onSelect(contact.id)}
         aria-current={selected || undefined}
-        className={`flex w-full items-center gap-3.5 px-5 py-2.5 text-left transition-colors duration-200 hover:bg-soft active:bg-soft ${
-          selected ? 'bg-soft' : ''
+        className={`flex w-full items-center gap-3.5 rounded-2xl px-3 py-2.5 text-left transition duration-200 ease-out-expo active:scale-[0.985] ${
+          selected ? 'bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))]' : 'hover:bg-soft active:bg-soft'
         }`}
       >
         <Avatar name={contact.displayName} photoURL={contact.photoURL} active={isActive(contact, now)} />
