@@ -373,6 +373,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
           onReplying={setReplying}
           editing={editing}
           onEditing={setEditing}
+          last={chat.messages[chat.messages.length - 1] ?? null}
         />
         )}
       </div>
