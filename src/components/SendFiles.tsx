@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { SendHorizontal, Trash2, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
+import { SendIcon } from './Icons';
 import { formatSize, pick, type Picked } from '../services/files';
 import FullScreen, { type Screen } from './FullScreen';
 import { Paper } from './Attachment';
@@ -126,7 +127,7 @@ const SendFiles: React.FC<SendFilesProps> = ({ files, asDocuments, name, onSend,
             <span className="flex-1" />
           )}
           <button type="submit" disabled={!ready} aria-label={items.length > 1 ? `Send ${items.length} files` : 'Send'} className="relative flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full bg-accent transition duration-300 ease-spring active:scale-[0.86] disabled:opacity-60">
-            <SendHorizontal size={22} />
+            <SendIcon size={22} />
             {items.length > 1 && <span className="absolute -right-0.5 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-semibold tabular-nums text-black">{items.length}</span>}
           </button>
         </div>

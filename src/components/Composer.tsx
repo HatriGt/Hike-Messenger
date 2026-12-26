@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, Keyboard, Mic, Paperclip, SendHorizontal, Smile, Trash2, WifiOff } from 'lucide-react';
+import { Check, Keyboard, Mic, Paperclip, Smile, Trash2, WifiOff } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
@@ -14,8 +14,8 @@ import { isShort, stickersFor, type StickerId } from '../stickers';
 import { canRecord, LONGEST, useRecorder } from '../voice';
 import AttachPanel from './AttachPanel';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
-import { StickerFace } from './Icons';
-import { NudgeHand } from './Nudge';
+import { SendIcon, StickerFace } from './Icons';
+import { NudgeIcon } from './Nudge';
 import { ReplyBar } from './Quote';
 import SendFiles from './SendFiles';
 import SendLocation from './SendLocation';
@@ -430,12 +430,12 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             setPokes((count) => count + 1);
             onNudge();
           }}
-          className={`flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full disabled:opacity-60 ${ready || recording ? 'my-bubble text-white shadow-card transition duration-300 ease-spring hover:brightness-110 active:scale-[0.86]' : 'nudge-button'}`}
+          className="my-bubble send-button flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white transition duration-300 ease-spring hover:brightness-110 active:scale-[0.9] disabled:opacity-60"
           disabled={!online || unchanged}
           aria-label={mainLabel}
           title={mainLabel}
         >
-          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendHorizontal key="send" size={22} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeHand key={pokes} poked={pokes > 0} /></span>}
+          {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendIcon key="send" size={25} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon key={pokes} size={28} tapped={pokes > 0} /></span>}
         </button>
       </form>
       {panel === 'attach' && (

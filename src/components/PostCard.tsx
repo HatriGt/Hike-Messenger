@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, MessageCircle, SendHorizontal, Trash2, Users } from 'lucide-react';
+import { Heart, MessageCircle, Trash2, Users } from 'lucide-react';
+import { SendIcon } from './Icons';
 import { useNow } from '../hooks/useNow';
 import { addComment, loadComments, photoOf, removeComment, removePost, setLiked } from '../services/timeline';
 import type { Comment, Post } from '../types';
@@ -93,7 +94,7 @@ const Comments: React.FC<{ post: Post; myUid: string; now: Date; onError: (messa
           className="field rounded-full border-transparent py-2.5 pr-12"
         />
         <button type="submit" disabled={busy || !text.trim()} aria-label="Send comment" className="icon-button absolute right-0.5 top-0.5 text-link">
-          <SendHorizontal size={20} />
+          <SendIcon size={20} />
         </button>
       </form>
     </div>
