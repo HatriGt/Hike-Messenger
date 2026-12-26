@@ -367,40 +367,19 @@
     inset 0 -1px 1px rgb(0 0 0 / 0.14),
     0 6px 14px -5px color-mix(in srgb, var(--bubble) 70%, transparent);
 }
-.nudge-icon * {
-  transform-box: view-box;
-  transform-origin: 112px 64px;
-}
-.nudge-icon .nudge-finger {
-  transition: transform 260ms var(--spring);
-}
-button:active .nudge-finger {
-  transform: translateY(14px);
-}
-@keyframes finger-tap {
-  35% {
-    transform: translateY(18px);
+@keyframes bolt {
+  25% {
+    transform: rotate(-14deg) scale(1.12);
   }
-}
-@keyframes ring-spread {
-  30% {
-    opacity: 1;
-    transform: scale(0.7);
+  50% {
+    transform: rotate(11deg) scale(1.08);
   }
   75% {
-    opacity: 0;
-    transform: scale(1.5);
-  }
-  76% {
-    opacity: 0;
-    transform: none;
+    transform: rotate(-5deg);
   }
 }
-[data-tapped] .nudge-finger {
-  animation: finger-tap 420ms var(--glide);
-}
-[data-tapped] .nudge-ring {
-  animation: ring-spread 560ms ease-out;
+.bolt-tapped {
+  animation: bolt 380ms ease-out;
 }
 
 /* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
