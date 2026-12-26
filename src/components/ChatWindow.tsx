@@ -1,408 +1,566 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { collection, query, orderBy, limit, addDoc, serverTimestamp, where, updateDoc, doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
-import { Send, Paperclip, Smile, Check, WifiOff } from 'lucide-react';
-import EmojiPicker, { EmojiClickData } from 'emoji-picker-react';
-import './ChatWindow.css';
-import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase';
-import { User, Message } from '../types';
-import { formatTimestamp } from '../utils';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  Palette,
+  Search,
+  Send,
+  Smile,
+  Sticker as StickerIcon,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import NudgeSendIcon from '../media/images/NudgeSend.svg';
-import NudgeReceiveIcon from '../media/images/NudgeReceive.svg';
+import { useIsTyping } from '../hooks/useLive';
+import { markRead as saveRead, sendMessage, setReaction, setTheme, setTyping } from '../services/chat';
+import { stickerText, type StickerId } from '../stickers';
+import type { Contact, Message, Room, ThemeName } from '../types';
+import { formatDay, formatPresence, isActive, isSameDay, motionOk, NUDGE, searchableText } from '../utils';
+import Avatar from './Avatar';
+import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
+import MessageBubble from './MessageBubble';
+import Sticker from './Sticker';
+
+const THEMES: { name: ThemeName; label: string; color: string }[] = [
+  { name: 'sky', label: 'Sky', color: '#0077c8' },
+  { name: 'mint', label: 'Mint', color: '#0b7a5c' },
+  { name: 'sunset', label: 'Sunset', color: '#c2410c' },
+  { name: 'grape', label: 'Grape', color: '#7c3aed' },
+];
+
+/** Unsent text per chat, kept while the app is open. */
+const drafts = new Map<string, string>();
 
 interface ChatWindowProps {
-  currentUser: User;
-  selectedUser: User;
-  onBack?: () => void;
-  isMobile: boolean;
+  myUid: string;
+  contact: Contact;
+  messages: Message[];
+  room: Room;
+  online: boolean;
+  hasOlder: boolean;
+  onLoadOlder: () => Promise<void>;
+  onBack: () => void;
+  now: Date;
+  dark: boolean;
+  /** Changes each time this contact nudges us. */
+  nudgeId: string | null;
 }
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ 
-  currentUser, 
-  selectedUser, 
+const ChatWindow: React.FC<ChatWindowProps> = ({
+  myUid,
+  contact,
+  messages,
+  room,
+  online,
+  hasOlder,
+  onLoadOlder,
   onBack,
-  isMobile 
+  now,
+  dark,
+  nudgeId,
 }) => {
-  const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const messagesRef = collection(db, 'messages');
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const emojiPickerRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  const chatAreaRef = useRef<HTMLDivElement>(null);
+  const draftKey = `${myUid}_${contact.id}`;
+  const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
+  const [panel, setPanel] = useState<PanelTab | null>(null);
+  const [showThemes, setShowThemes] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const [atBottom, setAtBottom] = useState(true);
+  const [missed, setMissed] = useState(false);
+  const windowRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Messages already here when the chat opened. Only later ones animate in. */
+  const [opened] = useState(() => new Set(messages.map((m) => m.id)));
+  const lastTap = useRef(0);
+  const lastNudge = useRef(0);
+  const typingSentAt = useRef(0);
+  const marking = useRef(new Set<string>());
+  const typing = useIsTyping(room.typing[contact.id]);
+
+  const term = searching ? search.trim() : '';
+  const visible = useMemo(
+    () => (term ? messages.filter((m) => searchableText(m.text).includes(term.toLowerCase())) : messages),
+    [messages, term],
+  );
+  const last = messages[messages.length - 1];
+
+  // Mark as read only while the chat is actually on screen.
+  useEffect(() => {
+    const inFlight = marking.current;
+    const markRead = () => {
+      if (document.visibilityState !== 'visible') return;
+      const unread = messages.filter((m) => m.recipientUid === myUid && !m.read && !inFlight.has(m.id));
+      if (!unread.length) return;
+      unread.forEach((m) => inFlight.add(m.id));
+      saveRead(unread)
+        .catch((e) => console.error('Could not mark messages as read:', e))
+        .finally(() => unread.forEach((m) => inFlight.delete(m.id)));
+    };
+    markRead();
+    document.addEventListener('visibilitychange', markRead);
+    return () => document.removeEventListener('visibilitychange', markRead);
+  }, [messages, myUid]);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const area = scrollRef.current;
+    area?.scrollTo({ top: area.scrollHeight, behavior });
+    setMissed(false);
+  }, []);
+
+  /** Jumps to the end, then glides the messages up from where they were. */
+  const glideToBottom = useCallback(() => {
+    const area = scrollRef.current;
+    if (!area) return;
+    const before = area.scrollTop;
+    scrollToBottom();
+    const moved = Math.min(area.scrollTop - before, 300);
+    if (moved > 0 && motionOk()) {
+      listRef.current?.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], {
+        duration: 320,
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      });
+    }
+  }, [scrollToBottom]);
+
+  // Follow new messages, unless the reader has scrolled up to older ones.
+  const follow = useRef(true);
+  const lastId = useRef<string>();
+  useLayoutEffect(() => {
+    // Receipts also update the last message. Only a new one should move the view.
+    if (!last || last.id === lastId.current) return;
+    const opening = !lastId.current;
+    lastId.current = last.id;
+    if (opening) scrollToBottom();
+    else if (follow.current || last.uid === myUid) glideToBottom();
+    else setMissed(true);
+  }, [last, myUid, scrollToBottom, glideToBottom]);
+  useLayoutEffect(() => {
+    if (follow.current) glideToBottom();
+  }, [typing, room.reactions, term, online, glideToBottom]);
+
+  // Keep the same message in view when older ones are added above it.
+  const firstId = messages[0]?.id;
+  const heightBefore = useRef(0);
+  useLayoutEffect(() => {
+    const area = scrollRef.current;
+    if (area && heightBefore.current) {
+      area.scrollTop += area.scrollHeight - heightBefore.current;
+      heightBefore.current = 0;
+    }
+  }, [firstId]);
+
+  const handleScroll = () => {
+    const area = scrollRef.current;
+    const list = listRef.current;
+    if (!area || !list) return;
+    // scrollHeight grows while the list glides, but offsets ignore the movement.
+    const near = list.offsetTop + list.offsetHeight - area.scrollTop - area.clientHeight < 80;
+    follow.current = near;
+    setAtBottom(near);
+    if (near) setMissed(false);
+  };
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    if (!nudgeId) return;
+    navigator.vibrate?.(200);
+    if (!motionOk()) return;
+    windowRef.current?.animate(
+      [0, -10, 9, -7, 6, -3, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+      { duration: 450, easing: 'ease-out' },
+    );
+  }, [nudgeId]);
 
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    // scrollHeight leaves out the border.
+    const height = input.scrollHeight + input.offsetHeight - input.clientHeight;
+    input.style.height = `${Math.min(height, 140)}px`;
+    input.style.overflowY = height > 140 ? 'auto' : 'hidden';
+  }, [text]);
 
+  useEffect(() => {
+    if (!panel) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('[data-panel]')) setPanel(null);
+    };
+    const escape = (e: KeyboardEvent) => e.key === 'Escape' && setPanel(null);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
     return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
     };
-  }, []);
+  }, [panel]);
 
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (!user) {
-        navigate('/login');
-      }
-    });
+  const stopTyping = useCallback(() => {
+    if (!typingSentAt.current) return;
+    typingSentAt.current = 0;
+    setTyping(contact.id, false);
+  }, [contact.id]);
 
-    return () => unsubscribe();
-  }, [navigate]);
+  useEffect(() => stopTyping, [stopTyping]);
 
-  useEffect(() => {
-    const q = query(
-      messagesRef,
-      where('participants', 'array-contains', currentUser.uid),
-      orderBy('createdAt', 'asc'),
-      limit(50)
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      try {
-        const updatedMessages = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        } as Message)).filter(msg => msg.participants.includes(selectedUser.id || selectedUser.uid));
-        setMessages(updatedMessages);
-
-        // Mark messages as delivered
-        updatedMessages.forEach(async (msg) => {
-          if (msg.recipientUid === currentUser.uid && !msg.delivered) {
-            await updateDoc(doc(messagesRef, msg.id), { delivered: true });
-          }
-        });
-      } catch (error) {
-        console.error("Error in onSnapshot:", error);
-      }
-    });
-
-    return () => unsubscribe();
-  }, [currentUser.uid, selectedUser.id, selectedUser.uid]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  useEffect(() => {
-    const markMessagesAsRead = async () => {
-      try {
-        const unreadMessages = messages.filter(
-          (msg: Message) => msg.recipientUid === currentUser.uid && !msg.read
-        );
-        
-        for (const msg of unreadMessages) {
-          await updateDoc(doc(messagesRef, msg.id), { read: true });
-        }
-      } catch (error) {
-        console.error("Error marking messages as read:", error);
-      }
-    };
-
-    markMessagesAsRead();
-  }, [messages, currentUser.uid]);
-
-  const sendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (message.trim() === '') return;
-
-    if (!isOnline) {
-      alert("You are currently offline. Please check your internet connection and try again.");
-      return;
+  const updateText = (value: string) => {
+    setText(value);
+    drafts.set(draftKey, value);
+    if (!value.trim()) stopTyping();
+    else if (Date.now() - typingSentAt.current > 3000) {
+      typingSentAt.current = Date.now();
+      setTyping(contact.id, true);
     }
+  };
 
+  const send = async (body: string) => {
+    setError('');
     try {
-      const newMessage = {
-        text: message,
-        createdAt: serverTimestamp(),
-        uid: currentUser.uid,
-        displayName: currentUser.displayName,
-        photoURL: currentUser.photoURL,
-        recipientUid: selectedUser.id,
-        participants: [currentUser.uid, selectedUser.id],
-        delivered: false,
-        read: false,
-      };
-
-      console.log("Sending message:", newMessage);
-      const docRef = await addDoc(messagesRef, newMessage);
-      console.log("Message sent, docRef:", docRef.id);
-      setMessage('');
-
-      // Simulate delivery after a short delay
-      setTimeout(async () => {
-        try {
-          await updateDoc(doc(messagesRef, docRef.id), { delivered: true });
-          console.log("Message marked as delivered");
-        } catch (error) {
-          console.error("Error marking message as delivered:", error);
-        }
-      }, 1000);
-    } catch (error) {
-      console.error("Error sending message:", error);
+      await sendMessage(body, contact);
+      return true;
+    } catch (e) {
+      console.error('Could not send message:', e);
+      setError('Your message wasn’t sent. Try again.');
+      return false;
     }
   };
 
-  const renderMessageContent = (message: Message) => {
-    if (message.text === ':nudge:') {
-      const isCurrentUser = message.uid === currentUser.uid;
-      const nudgeIcon = isCurrentUser ? NudgeSendIcon : NudgeReceiveIcon;
-      return (
-        <img 
-          src={nudgeIcon} 
-          alt="Nudge" 
-          className="nudge-icon"
-        />
-      );
+  const handleSend = async () => {
+    const body = text.trim();
+    if (!body || !online) return;
+    updateText('');
+    setPanel(null);
+    inputRef.current?.focus();
+    if (!(await send(body))) {
+      // Put the text back, unless they have started typing something new.
+      setText((current) => current || body);
+      if (!drafts.get(draftKey)) drafts.set(draftKey, body);
     }
-    
-    // Existing message rendering logic
-    return message.text;
   };
 
-  const renderMessage = (message: Message) => {
-    const isNudge = message.text === ':nudge:';
-    const isCurrentUser = message.uid === currentUser.uid;
-    const isEmoji = isOnlyEmojis(message.text);
+  const togglePanel = (tab: PanelTab) => setPanel((open) => (open === tab ? null : tab));
 
-    const renderStatusIndicators = () => (
-      <div className={`flex items-center text-xs whitespace-nowrap ${isEmoji || isNudge ? 'emoji-status' : ''}`}>
-        <span>{formatTimestamp(message.createdAt)}</span>
-        {isCurrentUser && (
-          <span className="ml-1 read-status">
-            <span className="double-tick">✓✓</span>
-            {message.read && <span className="read-indicator">R</span>}
-          </span>
-        )}
-      </div>
-    );
-
-    return (
-      <div
-        className={`flex ${isCurrentUser ? 'justify-end' : 'justify-start'} mb-2`}
-        key={message.id}
-      >
-        {isNudge ? (
-          <div className="nudge-container">
-            {renderMessageContent(message)}
-            {renderStatusIndicators()}
-          </div>
-        ) : (
-          <div
-            className={`max-w-[70%] ${
-              isEmoji ? 'emoji-only' : 'rounded-lg py-1 px-2'
-            } ${
-              isCurrentUser
-                ? isEmoji ? '' : 'bg-[#4E9FE5] text-white message-sent'
-                : isEmoji ? '' : 'bg-white text-gray-800 message-received'
-            }`}
-          >
-            <div className={`flex items-end ${isEmoji ? 'flex-col' : 'justify-between'}`}>
-              <p className={`${isEmoji ? 'text-4xl' : 'text-sm'} mr-2`}>{renderMessageContent(message)}</p>
-              {renderStatusIndicators()}
-            </div>
-          </div>
-        )}
-      </div>
-    );
+  const toggleSearch = () => {
+    setSearch('');
+    setSearching(!searching);
   };
-
-  const handleEmojiClick = (emojiData: EmojiClickData) => {
-    setMessage(prevMessage => prevMessage + emojiData.emoji);
-  };
-
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (emojiPickerRef.current && !emojiPickerRef.current.contains(event.target as Node)) {
-        setShowEmojiPicker(false);
-      }
-    };
+    if (searching) searchRef.current?.focus();
+  }, [searching]);
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  const isOnlyEmojis = (text: string) => {
-    const emojiRegex = /^[\p{Emoji}]+$/u;
-    return emojiRegex.test(text);
+  const handleSticker = (id: StickerId) => {
+    if (!online) return;
+    setPanel(null);
+    send(stickerText(id));
   };
 
-  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    // Check if the click is not on a message bubble, emoji, or nudge icon
-    if (!(e.target as HTMLElement).closest('.message-sent, .message-received, .emoji-only, .nudge-container')) {
-      sendNudge();
-    }
+  const handleNudge = () => {
+    if (!online || Date.now() - lastNudge.current < 1500) return;
+    lastNudge.current = Date.now();
+    send(NUDGE);
   };
 
-  const handleDoubleTap = (() => {
-    let lastTap = 0;
-    const delay = 300; // ms
+  const handleReact = useCallback(
+    (messageId: string, emoji: string | null) => {
+      setReaction(contact.id, messageId, emoji).catch((e) => {
+        console.error('Could not save reaction:', e);
+        setError('Your reaction wasn’t saved. Try again.');
+      });
+    },
+    [contact.id],
+  );
 
-    return (e: React.TouchEvent<HTMLDivElement>) => {
-      const currentTime = new Date().getTime();
-      const tapLength = currentTime - lastTap;
-      if (tapLength < delay && tapLength > 0) {
-        // Check if the tap is not on a message bubble, emoji, or nudge icon
-        if (!(e.target as HTMLElement).closest('.message-sent, .message-received, .emoji-only, .nudge-container')) {
-          sendNudge();
-          if (navigator.vibrate) {
-            navigator.vibrate(200); // Vibrate for 200ms
-          }
-        }
-      }
-      lastTap = currentTime;
-    };
-  })();
-
-  const sendNudge = async () => {
-    if (!isOnline) {
-      alert("You are currently offline. Please check your internet connection and try again.");
-      return;
-    }
-
-    try {
-      const newMessage = {
-        text: ':nudge:',
-        createdAt: serverTimestamp(),
-        uid: currentUser.uid,
-        displayName: currentUser.displayName,
-        photoURL: currentUser.photoURL,
-        recipientUid: selectedUser.id,
-        participants: [currentUser.uid, selectedUser.id],
-        delivered: false,
-        read: false,
-      };
-
-      console.log("Sending nudge:", newMessage);
-      const docRef = await addDoc(messagesRef, newMessage);
-      console.log("Nudge sent, docRef:", docRef.id);
-
-      // Simulate delivery after a short delay
-      setTimeout(async () => {
-        try {
-          await updateDoc(doc(messagesRef, docRef.id), { delivered: true });
-          console.log("Nudge marked as delivered");
-        } catch (error) {
-          console.error("Error marking nudge as delivered:", error);
-        }
-      }, 1000);
-    } catch (error) {
-      console.error("Error sending nudge:", error);
-    }
+  // Double click or double tap on empty space sends a nudge.
+  const handleAreaClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('[data-message], button')) return;
+    if (e.timeStamp - lastTap.current < 300) {
+      lastTap.current = 0;
+      handleNudge();
+    } else lastTap.current = e.timeStamp;
   };
 
-  useEffect(() => {
-    const chatArea = chatAreaRef.current;
-    if (chatArea) {
-      const preventDefaultForScrolling = (e: TouchEvent) => {
-        if (e.touches.length > 1) {
-          e.preventDefault();
-        }
-      };
-      
-      chatArea.addEventListener('touchstart', preventDefaultForScrolling, { passive: false });
-      return () => {
-        chatArea.removeEventListener('touchstart', preventDefaultForScrolling);
-      };
-    }
-  }, []);
+  const presence = formatPresence(contact, now);
 
   return (
-    <div className="flex-1 flex flex-col bg-white max-w-4xl mx-auto w-full">
-      <div className="sticky top-0 z-10 p-4 border-b border-gray-200 flex items-center bg-white shadow-sm">
-        {isMobile && (
-          <button 
-            onClick={onBack}
-            className="mr-3 p-2 rounded-full hover:bg-gray-100"
-            aria-label="Back"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-        )}
-        <div className="w-10 h-10 rounded-full bg-[#4E9FE5] flex items-center justify-center mr-3">
-          {selectedUser.photoURL ? (
-            <img src={selectedUser.photoURL} alt={selectedUser.displayName || ''} className="w-10 h-10 rounded-full" />
-          ) : (
-            <span className="text-xl font-bold text-white">{selectedUser.displayName?.[0] || ''}</span>
-          )}
+    <section
+      ref={windowRef}
+      aria-label={`Chat with ${contact.displayName}`}
+      data-theme={room.theme}
+      className="chat-theme chat-enter flex min-w-0 flex-1 flex-col bg-surface"
+    >
+      <header className="flex items-center gap-3 border-b border-line px-3 py-3 md:px-5">
+        <button type="button" onClick={onBack} className="icon-button md:hidden" aria-label="Back to chats">
+          <ArrowLeft size={22} />
+        </button>
+        <Avatar
+          name={contact.displayName}
+          photoURL={contact.photoURL}
+          active={isActive(contact, now)}
+          className="h-11 w-11 text-base"
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-semibold leading-tight">{contact.displayName}</h2>
+          <p className={`h-5 truncate text-sm ${typing ? 'text-link' : 'text-muted'}`} aria-live="polite">
+            {typing ? 'Typing…' : presence}
+          </p>
         </div>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => setShowThemes(!showThemes)}
+          aria-expanded={showThemes}
+          aria-label="Chat theme"
+          title="Chat theme"
+        >
+          <Palette size={20} />
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={toggleSearch}
+          aria-expanded={searching}
+          aria-label={searching ? 'Close search' : 'Search messages'}
+          title={searching ? 'Close search' : 'Search messages'}
+        >
+          {searching ? <X size={20} /> : <Search size={20} />}
+        </button>
+      </header>
+
+      <div className="collapse-row" data-open={showThemes}>
         <div>
-          <h2 className="text-lg font-semibold text-gray-800">{selectedUser.displayName}</h2>
-          <p className="text-sm text-gray-500">{isOnline ? 'Online' : 'Offline'}</p>
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
+            <span className="mr-2 text-sm text-muted">Theme for both of you</span>
+            {THEMES.map(({ name, label, color }) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={room.theme === name}
+                onClick={() =>
+                  setTheme(contact.id, name).catch(() => setError('The theme wasn’t saved. Try again.'))
+                }
+                className="flex min-h-10 items-center gap-2 rounded-full border border-line py-1 pl-1.5 pr-3 text-sm transition duration-200 ease-out-expo hover:bg-soft active:scale-95 aria-pressed:border-link aria-pressed:bg-soft"
+              >
+                <span className="h-6 w-6 rounded-full" style={{ backgroundColor: color }} />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div 
-        ref={chatAreaRef}
-        className="flex-grow p-4 overflow-y-auto bg-[#E8EEF1]"
-        onTouchStart={handleDoubleTap}
-        onDoubleClick={handleDoubleClick}
-      >
-        {messages.map((msg: Message) => renderMessage(msg))}
-        <div ref={bottomRef} />
-      </div>
-      <div className="p-4 bg-white">
-        {!isOnline && (
-          <div className="mb-2 flex items-center justify-center text-red-500">
-            <WifiOff className="h-4 w-4 mr-2" />
-            <span>You are offline. Messages cannot be sent at this time.</span>
-          </div>
-        )}
-        <form onSubmit={sendMessage} className="flex items-center space-x-2">
-          <button 
-            type="button" 
-            className="text-gray-500 hover:text-[#4E9FE5]" 
-            aria-label="Attach file"
-            disabled={!isOnline}
-          >
-            <Paperclip className="h-5 w-5" />
-          </button>
-          <button 
-            type="button" 
-            className="text-gray-500 hover:text-[#4E9FE5]" 
-            aria-label="Emoji"
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            disabled={!isOnline}
-          >
-            <Smile className="h-5 w-5" />
-          </button>
-          <div className="relative flex-grow">
+      <div className="collapse-row" data-open={searching}>
+        <div>
+          <div className="flex items-center gap-3 border-b border-line px-5 py-3">
             <input
-              type="text"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={isOnline ? "Type a message..." : "You are offline"}
-              className="w-full bg-gray-100 border-none rounded-full py-3 px-6 focus:ring-2 focus:ring-[#4E9FE5] transition-all duration-300"
-              disabled={!isOnline}
+              ref={searchRef}
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && toggleSearch()}
+              placeholder="Search this chat"
+              aria-label="Search this chat"
+              className="field rounded-full py-2"
             />
-            {showEmojiPicker && (
-              <div ref={emojiPickerRef} className="absolute bottom-12 left-0">
-                <EmojiPicker onEmojiClick={handleEmojiClick} />
+            {term && (
+              <span className="shrink-0 text-sm tabular-nums text-muted" role="status">
+                {visible.length} found
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="chat-canvas doodles relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          onClick={handleAreaClick}
+          className="relative h-full touch-manipulation overflow-y-auto overflow-x-hidden px-4 py-4 md:px-6"
+        >
+          <div ref={listRef} className={messages.length ? undefined : 'h-full'}>
+            {hasOlder && (
+              <div className="mb-4 text-center">
+                <button
+                  type="button"
+                  className="quiet-button text-sm"
+                  onClick={() => {
+                    heightBefore.current = scrollRef.current?.scrollHeight ?? 0;
+                    onLoadOlder().catch(() => setError('Older messages didn’t load. Try again.'));
+                  }}
+                >
+                  Load older messages
+                </button>
+              </div>
+            )}
+            {messages.length === 0 && (
+              <div className="flex h-full flex-col items-center justify-center gap-4 text-center text-muted">
+                <Sticker id="hi" play className="h-40 w-40" />
+                <p>
+                  This is the start of your chat with {contact.displayName}.
+                  <br />
+                  Double-tap here to send a nudge.
+                </p>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => handleSticker('hi')}
+                  disabled={!online}
+                >
+                  Send a wave
+                </button>
+              </div>
+            )}
+            {visible.map((message, i) => {
+              const previous = visible[i - 1];
+              const next = visible[i + 1];
+              const newDay = !previous || !isSameDay(previous.createdAt, message.createdAt);
+              return (
+                <React.Fragment key={message.id}>
+                  {newDay && (
+                    <p className="pointer-events-none sticky top-0 z-[5] my-4 text-center">
+                      <span className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-muted shadow-sm">
+                        {formatDay(message.createdAt, now)}
+                      </span>
+                    </p>
+                  )}
+                  <MessageBubble
+                    canReact={online}
+                    message={message}
+                    mine={message.uid === myUid}
+                    grouped={!newDay && previous?.uid === message.uid}
+                    tail={next?.uid !== message.uid || !isSameDay(next.createdAt, message.createdAt)}
+                    fresh={!opened.has(message.id)}
+                    myUid={myUid}
+                    reactions={room.reactions[message.id]}
+                    highlight={term}
+                    onReact={handleReact}
+                  />
+                </React.Fragment>
+              );
+            })}
+            {typing && !term && (
+              <div
+                className="pop-in mt-4 inline-flex origin-bottom-left gap-1 rounded-2xl rounded-bl-md bg-surface px-4 py-3.5 shadow-sm"
+                aria-hidden
+              >
+                {[0, 1, 2].map((dot) => (
+                  <span
+                    key={dot}
+                    className="typing-dot h-2 w-2 rounded-full bg-muted"
+                    style={{ animationDelay: `${dot * 150}ms` }}
+                  />
+                ))}
               </div>
             )}
           </div>
-          <button 
-            type="submit" 
-            className={`rounded-full ${isOnline ? 'bg-[#4E9FE5] hover:bg-opacity-90' : 'bg-gray-400 cursor-not-allowed'} text-white p-3 transition-all duration-300`}
-            aria-label="Send message"
-            disabled={!isOnline}
+        </div>
+        {!atBottom && (
+          <button
+            type="button"
+            onClick={() => scrollToBottom('smooth')}
+            className="pop-in absolute bottom-4 right-4 inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-line bg-surface px-3 text-sm font-medium shadow-lg"
+            aria-label={missed ? undefined : 'Go to latest message'}
           >
-            <Send className="h-5 w-5" />
+            {missed && 'New messages'}
+            <ArrowDown size={20} />
+          </button>
+        )}
+      </div>
+
+      <footer className="relative border-t border-line px-3 py-3 md:px-5">
+        {!online && (
+          <p role="status" className="mb-2 flex items-center justify-center gap-2 text-sm text-danger">
+            <WifiOff size={16} />
+            No connection to Hike. Reconnecting…
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mb-2 text-center text-sm font-medium text-danger">
+            {error}
+          </p>
+        )}
+        {panel && (
+          <ExpressionPanel
+            tab={panel}
+            dark={dark}
+            online={online}
+            onTab={setPanel}
+            onEmoji={(emoji) => updateText(text + emoji)}
+            onSticker={handleSticker}
+          />
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend();
+          }}
+          className="flex items-end gap-1"
+        >
+          <button
+            type="button"
+            data-panel
+            className="icon-button"
+            onClick={() => togglePanel('emoji')}
+            aria-expanded={panel === 'emoji'}
+            aria-label="Add emoji"
+            title="Add emoji"
+          >
+            <Smile size={22} />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={handleNudge}
+            disabled={!online}
+            aria-label="Send a nudge"
+            title="Send a nudge"
+          >
+            <img src={NudgeSendIcon} alt="" className="h-6 w-9 object-contain" />
+          </button>
+          <div className="relative mx-1 flex min-w-0 flex-1">
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={text}
+              maxLength={2000}
+              onChange={(e) => updateText(e.target.value)}
+              onBlur={stopTyping}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder="Type a message"
+              aria-label="Message"
+              className="field min-w-0 flex-1 resize-none rounded-3xl py-2.5 pr-12"
+            />
+            <button
+              type="button"
+              data-panel
+              className="icon-button absolute bottom-0 right-0.5"
+              onClick={() => togglePanel('stickers')}
+              aria-expanded={panel === 'stickers'}
+              aria-label="Send a sticker"
+              title="Send a sticker"
+            >
+              <StickerIcon size={21} />
+            </button>
+          </div>
+          <button
+            type="submit"
+            className="primary-button h-11 min-h-0 w-11 shrink-0 bg-[var(--bubble)] p-0"
+            disabled={!online || !text.trim()}
+            aria-label="Send message"
+          >
+            <Send size={20} />
           </button>
         </form>
-      </div>
-    </div>
+      </footer>
+    </section>
   );
 };
 

@@ -26,3 +26,6 @@ dist-ssr
 # Environment variables
 .env
 bun.lockb
+
+# Local database
+server/.data*
