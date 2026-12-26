@@ -67,6 +67,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
+  const [replying, setReplying] = useState<Message | null>(null);
   const windowRef = useRef<HTMLElement>(null);
   const term = searching ? search.trim() : '';
   const results = useSearch(contactId, term);
@@ -125,9 +126,9 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
       ref={windowRef}
       aria-label={`Chat with ${contact.displayName}`}
       data-theme={chat.theme}
-      className="chat-theme chat-enter flex min-w-0 flex-1 flex-col bg-surface"
+      className="chat-theme chat-enter relative flex min-w-0 flex-1 flex-col bg-surface"
     >
-      <header className="relative z-[7] flex min-h-[3.75rem] shrink-0 items-center gap-1 bg-[var(--bar)] px-1.5 pt-[env(safe-area-inset-top)] shadow-[0_1px_0_var(--line)] md:min-h-[4.25rem] md:px-4">
+      <header className="glass-bar absolute inset-x-0 top-0 z-[7] flex h-[var(--head)] items-center gap-1 px-1.5 pt-[env(safe-area-inset-top)] md:px-4">
         <button type="button" onClick={onBack} className="icon-button md:hidden" aria-label="Back to chats">
           <ArrowLeft size={23} />
         </button>
@@ -181,6 +182,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
           onNudge={handleNudge}
           onWave={() => sendSticker(contactId, 'hi').catch(() => setError('Your sticker wasn’t sent. Try again.'))}
           onReact={handleReact}
+          onReply={setReplying}
           onError={setError}
         />
         <Composer
@@ -192,6 +194,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, o
           error={error}
           onError={setError}
           onNudge={handleNudge}
+          replying={replying}
+          onReplying={setReplying}
         />
       </div>
 

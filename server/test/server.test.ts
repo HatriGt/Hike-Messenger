@@ -316,6 +316,27 @@ test('bad messages are refused', async () => {
   assert.equal(forged.data.from, ann.id);
 });
 
+test('replies quote a message from the same chat, and never from another one', async () => {
+  const [ann, bob, eve] = [await join_('Ann'), await join_('Bob'), await join_('Eve')];
+  const post = async (from: typeof ann, to: typeof ann, body: object) =>
+    (await from.call('POST', '/api/messages', { id: randomUUID(), to: to.id, ...body })).data;
+  const first = await post(ann, bob, { text: 'x'.repeat(500) });
+  assert.equal(first.reply, null);
+  const secret = await post(ann, eve, { text: 'secret' });
+
+  const bobLive = await live(bob);
+  const answer = await post(bob, ann, { kind: 'sticker', text: 'hi', replyTo: first.id });
+  const quote = { id: first.id, from: ann.id, kind: 'text', text: 'x'.repeat(200) };
+  assert.deepEqual(answer.reply, quote);
+  const event = await bobLive.next('message');
+  assert.deepEqual(event.message.reply, quote);
+
+  assert.equal((await post(bob, ann, { text: 'a', replyTo: secret.id })).reply, null);
+  assert.equal((await post(bob, ann, { text: 'b', replyTo: 'gone' })).reply, null);
+  const { data } = await ann.call('GET', `/api/chats/${bob.id}/messages?before=${answer.seq + 1}`);
+  assert.deepEqual(data.messages.at(-1).reply, quote);
+});
+
 test('nothing sent while connecting is lost', async () => {
   const [ann, bob] = [await join_('Ann'), await join_('Bob')];
   const texts = Array.from({ length: 30 }, (_, i) => `m${i}`);

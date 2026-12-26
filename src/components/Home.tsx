@@ -188,7 +188,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
         )}
       </header>
 
-      <div className="min-h-0 flex-1 rounded-t-2xl bg-surface">
+      <div className="dock-room relative min-h-0 flex-1 rounded-t-2xl bg-surface">
         <div
           ref={pagerRef}
           onScroll={handleSwipe}
@@ -214,7 +214,7 @@ const Home: React.FC<HomeProps> = ({ me, hidden, selectedId, hasUnread, onSelect
         </div>
       </div>
 
-      <nav ref={navRef} aria-label="Main" className="relative grid shrink-0 grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] text-muted">
+      <nav ref={navRef} aria-label="Main" className="dock glass absolute left-1/2 grid w-[min(23rem,calc(100%-1.5rem))] -translate-x-1/2 grid-cols-3 rounded-full text-muted">
         <span aria-hidden className="tab-pill">
           <span />
         </span>

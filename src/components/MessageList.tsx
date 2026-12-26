@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
 import { statusOf } from '../services/chat';
-import { loadOlder } from '../services/live';
+import { onPhone } from '../motion';
+import { live, loadOlder } from '../services/live';
 import type { Chat, Contact, Message } from '../types';
 import { formatDay, isSameDay, motionOk } from '../utils';
 import MessageBubble from './MessageBubble';
@@ -11,6 +12,8 @@ import Sticker from './Sticker';
 
 /** The longest pause, in milliseconds, between the two taps of a nudge. */
 const DOUBLE_TAP = 500;
+/** About a phone's screenful. The rest is drawn once the chat has slid in, so that opening it stays smooth. */
+const FIRST = 14;
 
 interface MessageListProps {
   myUid: string;
@@ -23,10 +26,11 @@ interface MessageListProps {
   onNudge: () => void;
   onWave: () => void;
   onReact: (messageId: string, emoji: string | null) => void;
+  onReply: (message: Message) => void;
   onError: (message: string) => void;
 }
 
-const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, onNudge, onWave, onReact, onError }) => {
+const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online, results, term, onNudge, onWave, onReact, onReply, onError }) => {
   const { messages, hasOlder } = chat;
   const now = useNow();
   const typing = useIsTyping(chat.typingAt);
@@ -37,7 +41,13 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
   /** Messages already here when the chat opened. Only later ones animate in. */
   const [opened] = useState(() => messages.reduce((newest, m) => (m.pending ? newest : Math.max(newest, m.seq)), 0));
   const lastTap = useRef(0);
-  const visible = results ?? messages;
+  const [all, setAll] = useState(() => !onPhone() || !motionOk());
+  useEffect(() => {
+    if (all) return;
+    const timer = setTimeout(() => startTransition(() => setAll(true)), 480);
+    return () => clearTimeout(timer);
+  }, [all]);
+  const visible = results ?? (all ? messages : messages.slice(-FIRST));
   const last = messages[messages.length - 1];
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
@@ -92,7 +102,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
   }, [scrollToBottom]);
 
   // Older messages load by themselves near the top. The same message stays in view while they are added above it.
-  const firstId = messages[0]?.id;
+  const firstId = visible[0]?.id;
   const loading = useRef(false);
   const [stuck, setStuck] = useState(false);
   const heightBefore = useRef(0);
@@ -115,7 +125,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
     heightBefore.current = areaRef.current?.scrollHeight ?? 0;
   });
   const topRef = useRef<HTMLDivElement>(null);
-  const canLoad = hasOlder && !results && !stuck;
+  const canLoad = hasOlder && all && !results && !stuck;
   useEffect(() => {
     if (!canLoad || !topRef.current) return;
     const watcher = new IntersectionObserver(([entry]) => entry.isIntersecting && loadMore(), {
@@ -125,6 +135,29 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
     watcher.observe(topRef.current);
     return () => watcher.disconnect();
   }, [canLoad, loadMore, firstId]);
+
+  const jumpTo = useCallback(
+    async (id: string) => {
+      const find = () => listRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+      try {
+        while (!find() && live.get().chats?.[contact.id]?.hasOlder) {
+          await loadOlder(contact.id);
+          await new Promise((drawn) => setTimeout(drawn));
+          if (!listRef.current) return;
+        }
+      } catch {
+        return onError('That message didn’t load. Try again.');
+      }
+      const row = find();
+      if (!row) return;
+      follow.current = false;
+      row.scrollIntoView({ block: 'center', behavior: motionOk() ? 'smooth' : 'auto' });
+      row.classList.remove('jumped-to');
+      row.getBoundingClientRect();
+      row.classList.add('jumped-to');
+    },
+    [contact.id, onError]
+  );
 
   const handleScroll = () => {
     const area = areaRef.current;
@@ -160,7 +193,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
           // Quick taps would otherwise select the text next to them.
           if (e.detail > 1 && !(e.target as HTMLElement).closest('[data-words]')) e.preventDefault();
         }}
-        className="relative h-full touch-manipulation overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 pb-2 pt-3 [overflow-anchor:none] md:px-6"
+        className="relative h-full message-area overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 pb-3 pt-[calc(var(--head)+0.75rem)] [overflow-anchor:none] md:px-6"
       >
         <div ref={listRef} data-list className={visible.length ? undefined : 'h-full'}>
           {hasOlder && !results && (
@@ -199,7 +232,7 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
             return (
               <React.Fragment key={message.id}>
                 {newDay && (
-                  <p className="pointer-events-none sticky top-0 z-[5] my-3 text-center">
+                  <p className="pointer-events-none sticky -top-1.5 z-[5] my-3 text-center">
                     <span className="on-scene rounded-full px-3 py-1 text-xs font-medium text-muted shadow-sm">
                       {formatDay(message.createdAt, now)}
                     </span>
@@ -215,7 +248,10 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
                   fresh={message.seq > opened}
                   myUid={myUid}
                   highlight={term}
+                  name={contact.displayName}
                   onReact={onReact}
+                  onReply={onReply}
+                  onJump={jumpTo}
                 />
               </React.Fragment>
             );

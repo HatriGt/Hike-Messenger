@@ -12,6 +12,7 @@
   --on-brand: #ffffff;
   --accent: #1a73e8;
   --surface: #ffffff;
+  --raised: #ffffff;
   --canvas: #e6f3fd;
   --soft: #f4f6f8;
   --ink: #14181f;
@@ -29,6 +30,7 @@
   --brand-from: #0b7bb5;
   --brand-to: #0b4fae;
   --surface: #171b22;
+  --raised: #2a313e;
   --canvas: #0d1118;
   --soft: #232934;
   --ink: #eef1f6;
@@ -134,6 +136,26 @@
   .dialog {
     @apply m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-surface p-6 text-ink shadow-2xl backdrop:bg-black/50;
     overscroll-behavior: contain;
+  }
+
+  /* Frosted glass: whatever scrolls underneath shines through. */
+  .glass {
+    background: color-mix(in srgb, var(--raised) 76%, transparent);
+    backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent),
+      0 12px 32px -8px rgb(10 30 70 / 0.28);
+  }
+  .glass-bar {
+    background: color-mix(in srgb, var(--bar) 76%, transparent);
+    backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .glass,
+    .glass-bar {
+      background: var(--surface);
+    }
   }
 
   /* The whole app. Follows the visible part of the screen when a keyboard opens. */
@@ -485,7 +507,7 @@ button:active > .nudge-icon {
   height: 100%;
   margin: auto;
   border-radius: 99px;
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  background: color-mix(in srgb, var(--link) 18%, transparent);
   transform: scaleX(var(--stretch, 1));
 }
 
@@ -752,4 +774,154 @@ button:active > .nudge-icon {
 
 .fade-in {
   animation: fade-in 180ms ease-out;
+}
+
+/* The tab bar floats over the page. The lists end a little above it. */
+.dock {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+.dock-room .pager > * {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+.dock-room::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 6.5rem;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--surface) 85%);
+}
+
+.chat-theme {
+  --head: calc(3.75rem + env(safe-area-inset-top));
+}
+@media (min-width: 768px) {
+  .chat-theme {
+    --head: 4.25rem;
+  }
+}
+.message-area {
+  /* Sideways belongs to us: pulling a message answers it. */
+  touch-action: pan-y pinch-zoom;
+  /* Messages melt away above the message box instead of being cut off. */
+  mask-image: linear-gradient(to top, transparent, #000 0.875rem);
+}
+
+/* Pulling a message aside. MessageBubble.tsx sets --pull: 1 is far enough to answer. */
+.pulled {
+  transform: translateX(calc(var(--pull, 0) * 56px));
+  transition: transform 420ms var(--spring);
+}
+.pull-hint {
+  position: absolute;
+  left: 0.125rem;
+  top: 50%;
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -1.125rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--bubble);
+  opacity: calc(var(--pull, 0) * 1.2);
+  transform: translateX(calc((min(var(--pull, 0), 1) - 1) * 1.5rem)) scale(calc(0.4 + min(var(--pull, 0), 1) * 0.6));
+  transition: opacity 200ms, transform 300ms var(--glide);
+  pointer-events: none;
+}
+[data-pulling] > .pulled,
+[data-pulling] > .pull-hint {
+  transition: none;
+}
+
+.quote {
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--quote, var(--bubble)) 15%, transparent);
+  box-shadow: inset 0.1875rem 0 0 var(--quote, var(--bubble));
+}
+.my-bubble .quote {
+  --quote: rgb(255 255 255 / 0.85);
+}
+@keyframes quote-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+.quote-in {
+  animation: quote-in 320ms var(--glide);
+}
+@keyframes jumped-to {
+  0%,
+  45% {
+    background: color-mix(in srgb, var(--bubble) 32%, transparent);
+  }
+}
+.jumped-to {
+  border-radius: 1.25rem;
+  animation: jumped-to 1.6s ease-out;
+}
+
+.burst {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+.burst > span {
+  position: absolute;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+.photo-viewer::backdrop {
+  background: none;
+}
+@keyframes big-heart {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-18deg) scale(0.2);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(1.15);
+  }
+  40%,
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -115%) rotate(4deg) scale(1.1);
+  }
+}
+.big-heart {
+  position: absolute;
+  opacity: 0;
+  color: #ff3d71;
+  filter: drop-shadow(0 6px 16px rgb(0 0 0 / 0.35));
+  animation: big-heart 950ms ease-out;
+}
+.big-heart > svg {
+  fill: currentColor;
+}
+
+/* Posts and packs rise into place as they are scrolled into view. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes reveal {
+      from {
+        opacity: 0.2;
+        transform: translateY(2.5rem) scale(0.95);
+      }
+    }
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
 }

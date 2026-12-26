@@ -45,7 +45,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     }
   );
 
-  app.post<{ Body: { id: string; to: string; kind: Kind; text: string } }>(
+  app.post<{ Body: { id: string; to: string; kind: Kind; text: string; replyTo?: string } }>(
     '/api/messages',
     {
       schema: {
@@ -57,6 +57,7 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
             to: ID,
             kind: { enum: KINDS, default: 'text' },
             text: { type: 'string', maxLength: 2000, default: '' },
+            replyTo: ID,
           },
         },
       },
@@ -66,14 +67,14 @@ export async function chatRoutes(app: FastifyInstance, { db, hub, requireUser }:
     },
     async (request, reply) => {
       const me = request.user.id;
-      const { id, to, kind } = request.body;
+      const { id, to, kind, replyTo } = request.body;
       // Postgres can't store this character.
       const text = kind === 'nudge' ? '' : request.body.text.replaceAll('\0', '');
       const fine = { text: /\S/, sticker: /^[a-z0-9-]{1,40}$/, nudge: /^$/, gif: GIF_ADDRESS }[kind].test(text);
       if (to === me || !fine) return fail(reply, 400, 'invalid');
       const { rows } = await db.query<UserRow>('select * from users where id = $1', [to]);
       if (!rows[0]) return fail(reply, 404, 'no-such-user');
-      const saved = await saveMessage(db, { id, from: me, to, kind, text });
+      const saved = await saveMessage(db, { id, from: me, to, kind, text, replyTo });
       if (!saved) return fail(reply, 409, 'invalid');
       if (saved.firstInChat) {
         // They may not know each other yet.

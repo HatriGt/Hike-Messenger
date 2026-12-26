@@ -1,5 +1,5 @@
 import type { ThemeName } from '../themes';
-import type { Chat, Contact, Message, Status } from '../types';
+import type { Chat, Contact, Message, Reply, Status } from '../types';
 import { session } from './account';
 import { api } from './api';
 import { applyReaction, applyTheme, EMPTY_CHAT, live, queueMessage, tellTyping } from './live';
@@ -7,9 +7,9 @@ import { applyReaction, applyTheme, EMPTY_CHAT, live, queueMessage, tellTyping }
 const myId = () => session.get().user?.id ?? '';
 const chatWith = (contactId: string) => live.get().chats?.[contactId] ?? EMPTY_CHAT;
 
-export const sendText = (contactId: string, text: string) => queueMessage(contactId, 'text', text);
-export const sendSticker = (contactId: string, sticker: string) => queueMessage(contactId, 'sticker', sticker);
-export const sendGif = (contactId: string, text: string) => queueMessage(contactId, 'gif', text);
+export const sendText = (contactId: string, text: string, reply?: Reply | null) => queueMessage(contactId, 'text', text, reply);
+export const sendSticker = (contactId: string, sticker: string, reply?: Reply | null) => queueMessage(contactId, 'sticker', sticker, reply);
+export const sendGif = (contactId: string, text: string, reply?: Reply | null) => queueMessage(contactId, 'gif', text, reply);
 export const sendNudge = (contactId: string) => queueMessage(contactId, 'nudge', '');
 
 export const setTyping = (contactId: string, typing: boolean) => tellTyping(contactId, typing);

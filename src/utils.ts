@@ -1,5 +1,5 @@
 import { labelOf } from './stickers';
-import type { Contact, Message } from './types';
+import type { Contact, Reply } from './types';
 
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u;
 
@@ -7,7 +7,7 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoj
 export const isOnlyEmojis = (text: string) =>
   text.trim().length > 0 && text.length <= 24 && EMOJI_ONLY.test(text);
 
-export const previewText = ({ kind, text, uid }: Message, myUid: string) => {
+export const previewText = ({ kind, text, uid }: Omit<Reply, 'id'>, myUid: string) => {
   if (kind === 'nudge') return uid === myUid ? 'You sent a nudge' : 'Nudged you';
   if (kind === 'gif') return 'GIF';
   return kind === 'sticker' ? `${labelOf(text)} (sticker)` : text;

@@ -1,4 +1,4 @@
-import type { Chat, Contact, Message, MessageKind } from '../types';
+import type { Chat, Contact, Message, MessageKind, Reply } from '../types';
 import { checkSession } from './account';
 import { api, isOffline } from './api';
 import { play } from './sounds';
@@ -31,6 +31,7 @@ interface WireMessage {
   text: string;
   at: string;
   reactions: Record<string, string>;
+  reply: (Omit<Reply, 'uid'> & { from: string }) | null;
 }
 type WireContact = Omit<Contact, 'lastSeen'> & { lastSeen: string | null };
 type WireChat = Omit<Chat, 'messages' | 'typingAt'> & { contact: string; myDelivered: number; messages: WireMessage[] };
@@ -102,6 +103,7 @@ const toMessage = (wire: WireMessage): Message => ({
   createdAt: new Date(wire.at),
   uid: wire.from,
   reactions: wire.reactions,
+  reply: wire.reply && { id: wire.reply.id, uid: wire.reply.from, kind: wire.reply.kind, text: wire.reply.text },
   pending: false,
 });
 
@@ -357,7 +359,7 @@ export const searchMessages = async (contactId: string, words: string) =>
   (await api<WireMessage[]>('GET', `/chats/${encodeURIComponent(contactId)}/search?q=${encodeURIComponent(words)}`)).map(toMessage);
 
 /** Shows the message at once and sends it. If the connection is down, it goes out when it returns. */
-export function queueMessage(to: string, kind: MessageKind, text: string) {
+export function queueMessage(to: string, kind: MessageKind, text: string, reply: Reply | null = null) {
   const message: Message = {
     id: crypto.randomUUID(),
     seq: PENDING,
@@ -366,6 +368,7 @@ export function queueMessage(to: string, kind: MessageKind, text: string) {
     createdAt: new Date(),
     uid: me,
     reactions: {},
+    reply,
     pending: true,
   };
   changeChat(to, (chat) => ({ messages: [...chat.messages, message] }));
@@ -383,9 +386,9 @@ async function sendOutbox() {
   while (outbox.length) {
     const item = outbox[0];
     const { to, message } = item;
-    const { id, kind, text } = message;
+    const { id, kind, text, reply } = message;
     try {
-      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text });
+      const saved = await api<WireMessage>('POST', '/messages', { id, to, kind, text, replyTo: reply?.id });
       if (outbox[0] !== item) continue;
       outbox.shift();
       changeChat(to, (chat) => ({ messages: merge(chat.messages, [toMessage(saved)]) }));

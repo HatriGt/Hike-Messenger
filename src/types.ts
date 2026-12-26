@@ -11,6 +11,14 @@ export interface Contact {
 
 export type MessageKind = 'text' | 'sticker' | 'nudge' | 'gif';
 
+/** A message that another one answers. */
+export interface Reply {
+  id: string;
+  uid: string;
+  kind: MessageKind;
+  text: string;
+}
+
 export interface Message {
   id: string;
   /** The server's order. */
@@ -22,6 +30,7 @@ export interface Message {
   uid: string;
   /** Emoji by person. */
   reactions: Record<string, string>;
+  reply: Reply | null;
   /** Written locally but not confirmed by the server yet. */
   pending: boolean;
 }
