@@ -52,17 +52,18 @@ function note(context: AudioContext, wait: number, length: number, from: number,
 }
 
 function start(context: AudioContext, sound: Sound) {
-  if (sound === 'sent') note(context, 0, 0.09, 480, 900, 0.16);
+  if (sound === 'sent') note(context, 0, 0.1, 700, 1300, 0.3);
   else if (sound === 'nudge') {
-    note(context, 0, 0.13, 230, 120, 0.4, 'triangle');
-    note(context, 0.14, 0.16, 260, 120, 0.4, 'triangle');
+    // A bright double knock. Phone speakers hardly play anything below 500 Hz.
+    note(context, 0, 0.13, 1500, 750, 0.7, 'triangle');
+    note(context, 0.13, 0.2, 1900, 850, 0.7, 'triangle');
   } else if (sound === 'alert' && alertTone) {
     const source = new AudioBufferSourceNode(context, { buffer: alertTone });
     source.connect(context.destination);
     source.start();
   } else {
-    note(context, 0, 0.1, 700, 740, 0.2);
-    note(context, 0.09, 0.16, 1040, 1050, 0.2);
+    note(context, 0, 0.1, 700, 740, 0.35);
+    note(context, 0.09, 0.16, 1040, 1050, 0.35);
   }
 }
 
