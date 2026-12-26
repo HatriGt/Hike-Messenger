@@ -438,7 +438,7 @@ const WORDS: Partial<Record<NewStickerId, string>> = {
   pupsorry: 'sorry, im sorry, sry, my bad, maaf, maaf kar do, 🥺',
   pupcry: 'cry, crying, sad, waah, rona, 😭, 😢',
   pupangry: 'angry, grr, grrr, gussa, annoying, 😡, 😠, 😬',
-  pupsick: 'sick, not well, fever, bukhar, bimar, unwell, 🤒, 🤧, 🤕',
+  pupsick: 'sick, not well, fever, bukhar, bimar, unwell, vomiting, 🤒, 🤧, 🤕',
   puplate: 'late, so late, 3 hours, kitna late, waiting, where are you, kahan ho, ⏰',
   pupcook: 'cooking, khana, food, dinner, lunch, hungry, bhook, 🍳, 👨‍🍳',
   honeybunny: 'honey bunny, honey, bunny, baby, babe, 🐰',
@@ -520,7 +520,7 @@ const WORDS: Partial<Record<NewStickerId, string>> = {
   'talk-teatime': 'tea time, tea, chai, cup of tea, tea break, ☕, 🍵',
   'talk-dontworry': 'dont worry, no tension, no worries, relax, it will be fine, its ok',
   'talk-partytime': 'party time, party, lets party, treat, celebrate, 🥳',
-  'talk-hungry': 'so hungry, hungry, starving, need food, food, samosa, 😋',
+  'talk-hungry': 'so hungry, hungry, starving, famished, need food, food, samosa, 😋',
   'talk-thatsit': 'thats it, thats all, im done, done with this, im out',
   'talk-sotrue': 'so true, true, exactly, right, correct, agreed, 💯',
   'talk-stopit': 'stop it, stop, enough, shut up, 🛑, 😤',
@@ -588,7 +588,7 @@ const WORDS: Partial<Record<NewStickerId, string>> = {
   'match-wewon': 'we won, jeet gaye, won, win, we win, champions, 🏆',
   'match-matchtonight': 'match tonight, match, match hai, cricket, ipl, khelne chalein',
   'match-comeon': 'come on india, india, chak de india',
-  'allday-goodnight': 'good night, gn, night, shubh ratri, so ja, 🌙',
+  'allday-goodnight': 'good night, goodnight, gn, night, shubh ratri, so ja, 🌙',
   'allday-sweetdreams': 'sweet dreams, meethe sapne, sleep well, 💤, 😴',
   'allday-lunch': 'lunch time, lunch, lunch break, khana kha liya, 🍕, 🍔',
   'allday-weekend': 'weekend, happy weekend, its friday, friday, saturday, sunday, 🥳',
@@ -598,7 +598,7 @@ const WORDS: Partial<Record<NewStickerId, string>> = {
 };
 
 /** The words and emoji in a text, one by one: "Hiii!! 😂😂" is hi and 😂. */
-const wordsIn = (text: string) =>
+export const wordsIn = (text: string) =>
   (
     text
       .toLowerCase()
@@ -606,13 +606,24 @@ const wordsIn = (text: string) =>
       .match(/[\p{L}\p{M}\p{N}]+|\p{Extended_Pictographic}/gu) ?? []
   ).map((word) => word.replace(/^(?:a*(?:ha){2,}h*|(?:he){2,}h*)$/, 'haha').replace(/(\p{L})\1{2,}/gu, '$1'));
 
+const NOT = /^(?:not|never|no|nothing|cannot|dont|cant|wont|didnt|doesnt|isnt|arent|wasnt|werent|havent|hasnt|hadnt|couldnt|wouldnt|shouldnt|aint)$/;
+
+/** Whether these words say that something is not so. */
+export const denies = (words: string[]) => words.some((word) => NOT.test(word));
+
 const PHRASES = STICKERS.flatMap(({ id }) => (WORDS[id]?.split(', ') ?? []).map((phrase, rank) => ({ id, rank, words: wordsIn(phrase) }))).filter(({ words }) => words.length);
 
 /**
  * Stickers that say what was just typed, the best one first. Looks at the last few words only, so they
  * don't stay around for the rest of a long message. A word doesn't have to be finished.
  */
-export function stickersFor(text: string, most = 5): StickerId[] {
+export const stickersFor = (text: string, most = 5): StickerId[] =>
+  scoresFor(text)
+    .slice(0, most)
+    .map(([id]) => id);
+
+/** The same with how well each fits. A score of ten or more is for a phrase, less is for a single word. */
+export function scoresFor(text: string): [StickerId, number][] {
   const typed = wordsIn(text.slice(-80)).slice(-3);
   const found = new Map<StickerId, number>();
   for (const { id, rank, words } of PHRASES) {
@@ -624,13 +635,46 @@ export function stickersFor(text: string, most = 5): StickerId[] {
       // "good ni" is enough for good night, but one short word could still become anything.
       const begun = !whole && end === typed.length && !/\s$/.test(text) && typing.length >= (last ? 2 : 4) && words[last].startsWith(typing);
       if ((!whole && !begun) || words.some((word, i) => i < last && word !== typed[start + i])) continue;
+      // "Not tired" is no reason to say "so tired".
+      if (start && denies([typed[start - 1]]) && !denies(words)) continue;
       // Longer phrases say more, and the latest words matter most. Each list starts with
       // the words that fit its sticker best.
       const score = words.length * 4 + end + (whole ? 2 : 0) - rank / 100;
       found.set(id, Math.max(score, found.get(id) ?? 0));
     }
   }
-  return [...found].sort(([, a], [, b]) => b - a).slice(0, most).map(([id]) => id);
+  return [...found].sort(([, a], [, b]) => b - a);
+}
+
+/** How many letters to change, add, leave out or swap to get from one word to the other. */
+function slips(a: string, b: string): number {
+  let before: number[] = [];
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1);
+    }
+    [before, row] = [row, next];
+  }
+  return row[b.length];
+}
+
+/** Every word people type for a sticker. */
+export const LISTED = new Set(PHRASES.flatMap(({ words }) => words));
+
+/** The word that a misspelled one was meant to be: "congradulations" is congratulations. */
+export function closeWord(word: string, words: Iterable<string>): string | undefined {
+  if (word.length < 4 || !/^[a-z]+$/.test(word)) return undefined;
+  let best: string | undefined;
+  let least = word.length >= 8 ? 3 : 2;
+  for (const other of words) {
+    if (other.length < 4 || other[0] !== word[0] || Math.abs(other.length - word.length) >= least) continue;
+    const count = slips(word, other);
+    if (count < least) [best, least] = [other, count];
+  }
+  return best;
 }
 
 /** Whether a sticker can take the place of this text, because it hardly says anything else. */

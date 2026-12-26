@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Keyboard, Mic, Paperclip, Smile, Trash2, WifiOff, X } from 'lucide-react';
 import { answersTo } from '../answers';
 import { useBack } from '../hooks/useBack';
 import { useNow } from '../hooks/useNow';
+import { useStickersFor } from '../hooks/useStickersFor';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
@@ -12,7 +13,7 @@ import { drafts, setDraft } from '../services/drafts';
 import { fileError, formatLength, isCancelled, sendFile, sendVoice, tooBig, type Picked } from '../services/files';
 import { uploadGif } from '../services/gifs';
 import type { Message } from '../types';
-import { isShort, stickersFor, type StickerId } from '../stickers';
+import { isShort, type StickerId } from '../stickers';
 import { canRecord, LONGEST, useRecorder } from '../voice';
 import AttachPanel from './AttachPanel';
 import ExpressionPanel, { type PanelTab } from './ExpressionPanel';
@@ -327,7 +328,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     </button>
   );
 
-  const matching = useMemo(() => stickersFor(text), [text]);
+  const matching = useStickersFor(text);
   // Their sticker can be answered with a sticker, without typing anything.
   const asked = replying ?? (last && now.getTime() - last.createdAt.getTime() < ANSWER_WITHIN ? last : null);
   const answering = !text && asked?.kind === 'sticker' && asked.uid !== myUid && asked.id !== unanswered;
