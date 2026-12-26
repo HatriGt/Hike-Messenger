@@ -369,7 +369,7 @@ export function queueMessage(to: string, kind: MessageKind, text: string) {
     pending: true,
   };
   changeChat(to, (chat) => ({ messages: [...chat.messages, message] }));
-  play(kind === 'nudge' ? 'nudge' : 'sent');
+  play('sent');
   return new Promise<void>((done, failed) => {
     outbox.push({ to, message, done, failed });
     sendOutbox();
