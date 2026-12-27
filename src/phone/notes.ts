@@ -76,4 +76,6 @@ export async function listenForNotes() {
   if (canPush) PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => tapped.set({ chat: notification.data?.chat ?? null }));
   tone.subscribe(followTone);
   await makeChannel(tone.get().name);
+  // The server rings here for a call. It has its own, longer sound, which people can change in Android's settings.
+  if (android) await LocalNotifications.createChannel({ id: 'calls', name: 'Calls', importance: 5, visibility: 1, vibration: true, sound: 'ring.mp3' });
 }

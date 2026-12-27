@@ -42,7 +42,7 @@ self.addEventListener('fetch', (event) => {
 
 // A message while Hike is closed. The page itself rings when it is open.
 self.addEventListener('push', (event) => {
-  const { chat, title, body } = event.data ? event.data.json() : {};
+  const { chat, title, body, ring } = event.data ? event.data.json() : {};
   if (!title) return;
   event.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((windows) => {
@@ -54,6 +54,8 @@ self.addEventListener('push', (event) => {
         icon: '/HikeLogo192x192.png',
         tag: chat,
         renotify: true,
+        // A call stays until it is answered, or until "Missed call" takes its place.
+        requireInteraction: !!ring,
         data: { chat },
       });
     })

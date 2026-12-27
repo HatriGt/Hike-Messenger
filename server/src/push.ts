@@ -45,7 +45,15 @@ export async function createPush(db: Db, config: Config, custom?: SendPush, cust
       }));
 
   /** Tells the others about a new message, on every device that asked for it. The app itself keeps quiet while it is open. */
-  async function notify(from: UserRow, key: string, people: string[], message: ReturnType<typeof toMessage>) {
+  function notify(from: UserRow, key: string, people: string[], message: ReturnType<typeof toMessage>) {
+    const caption = message.kind === 'text' || ['photo', 'video', 'file'].includes(message.kind) ? message.text : '';
+    return tell(from, key, people, (caption || message.file?.name && message.kind === 'file' && message.file.name || WORDS[message.kind]).slice(0, 300));
+  }
+
+  /** A call that is ringing, or one that was missed. Both take the place of whatever that chat's notification said before. */
+  const ring = (from: UserRow, key: string, people: string[], words: string, ringing: boolean) => tell(from, key, people, words, ringing);
+
+  async function tell(from: UserRow, key: string, people: string[], words: string, ringing?: boolean) {
     const { rows } = await db.query<{ endpoint: string; p256dh: string; auth: string; phone: boolean; sound: string | null; group: string | null }>(
       `select p.endpoint, p.p256dh, p.auth, p.phone, p.sound, c.name as "group"
        from (
@@ -59,14 +67,13 @@ export async function createPush(db: Db, config: Config, custom?: SendPush, cust
       [chatIdOf(from.id, key), people, from.id]
     );
     if (!rows.length) return;
-    const caption = message.kind === 'text' || ['photo', 'video', 'file'].includes(message.kind) ? message.text : '';
-    const words = (caption || message.file?.name && message.kind === 'file' && message.file.name || WORDS[message.kind]).slice(0, 300);
     await Promise.all(
       rows.map(async ({ endpoint, p256dh, auth, phone, sound, group }) => {
         const note = {
           chat: isGroup(key) ? key : from.id,
           title: group ?? from.display_name,
           body: group ? `${from.display_name.split(' ')[0]}: ${words}` : words,
+          ...(ringing !== undefined && { ring: ringing }),
         };
         try {
           if (!phone) await send({ endpoint, keys: { p256dh, auth } }, JSON.stringify(note));
@@ -80,7 +87,7 @@ export async function createPush(db: Db, config: Config, custom?: SendPush, cust
       })
     );
   }
-  return { publicKey: keys.publicKey, phones: !!sendToPhone, notify };
+  return { publicKey: keys.publicKey, phones: !!sendToPhone, notify, ring };
 }
 
 export async function pushRoutes(app: FastifyInstance, { db, push, requireUser }: Context) {

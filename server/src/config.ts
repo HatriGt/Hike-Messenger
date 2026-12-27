@@ -22,7 +22,13 @@ export interface Config {
   giphyKey: string;
   /** For notifications on Android phones while the app is closed. */
   fcm: ServiceAccount | null;
+  /** Tells phones in a call their own address, so they can reach each other. */
+  stun: string[];
+  /** Passes a call on when two phones can't reach each other, as on most mobile networks. Calls only work on the same network without it. */
+  turn: { urls: string[]; secret: string } | null;
 }
+
+const list = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean);
 
 export function readConfig(env = process.env): Config {
   const config: Config = {
@@ -49,6 +55,8 @@ export function readConfig(env = process.env): Config {
       : null,
     giphyKey: env.GIPHY_KEY ?? '',
     fcm: env.FCM_SERVICE_ACCOUNT ? (JSON.parse(env.FCM_SERVICE_ACCOUNT) as ServiceAccount) : null,
+    stun: list(env.STUN_URLS ?? 'stun:stun.l.google.com:19302'),
+    turn: env.TURN_URLS && env.TURN_SECRET ? { urls: list(env.TURN_URLS), secret: env.TURN_SECRET } : null,
   };
   if (!config.databaseUrl) throw new Error('Set DATABASE_URL');
   if (env.NODE_ENV === 'production') {

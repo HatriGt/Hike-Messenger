@@ -12,6 +12,7 @@ import { play, setSoundsOff } from '../services/sounds';
 import { push, syncPush } from '../services/push';
 import type { Message } from '../types';
 import { previewText } from '../utils';
+import CallScreen from './CallScreen';
 import ChatWindow from './ChatWindow';
 import FindPeople from './FindPeople';
 import { NewGroup } from './GroupDialogs';
@@ -219,6 +220,7 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
         />
       )}
       {user.pickUsername && !dialog && <UsernameDialog me={user} />}
+      <CallScreen />
     </div>
   );
 };

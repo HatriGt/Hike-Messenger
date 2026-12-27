@@ -47,8 +47,31 @@ type WireChat = Omit<Chat, 'messages' | 'typingAt' | 'typingBy'> & { contact: st
 
 /** The chat that an event is about: both people in it, or a group. */
 type Between = { between: string[] } | { chat: string };
+/** A call that is ringing or going on. */
+export interface CallInfo {
+  id: string;
+  /** The chat it belongs to: the other person, or the group. */
+  chat: string;
+  video: boolean;
+  from: string;
+  at: number;
+  /** Who is in it, and whose phones are still ringing. */
+  people: string[];
+  ringing: string[];
+}
+export type CallOver = 'ended' | 'declined' | 'missed' | 'busy' | 'unavailable' | 'full' | 'elsewhere' | 'ongoing';
+export type CallEvent =
+  | { type: 'call'; call: CallInfo }
+  | { type: 'call-joined'; id: string; people: string[]; ice: RTCIceServer[]; again?: boolean }
+  | { type: 'call-signal'; id: string; from: string; data: Record<string, unknown> }
+  | { type: 'call-over'; id: string; reason: CallOver; join?: string }
+  /** Everything that is going on, each time the connection comes back. */
+  | { type: 'calls'; calls: CallInfo[] }
+  | { type: 'signed-out' };
+
 type LiveEvent =
-  | { type: 'snapshot'; contacts: WireContact[]; chats: WireChat[]; starred: string[] }
+  | CallEvent
+  | { type: 'snapshot'; contacts: WireContact[]; chats: WireChat[]; starred: string[]; calls?: CallInfo[] }
   | ({ type: 'message'; message: WireMessage } & Between)
   | ({ type: 'seen'; by: string; delivered: number; read: number } & Between)
   | ({ type: 'reaction'; messageId: string; by: string; emoji: string | null } & Between)
@@ -106,6 +129,15 @@ export const onTimelineChange = (listener: (change: TimelineChange) => void) => 
     timelineListeners.delete(listener);
   };
 };
+
+const callListeners = new Set<(event: CallEvent) => void>();
+export const onCallEvent = (listener: (event: CallEvent) => void) => {
+  callListeners.add(listener);
+  return () => {
+    callListeners.delete(listener);
+  };
+};
+const tellCalls = (event: CallEvent) => callListeners.forEach((listener) => listener(event));
 
 const toContact = (contact: WireContact): Contact => ({
   ...contact,
@@ -221,7 +253,7 @@ function announce(messages: [Message, string][]) {
   messages.forEach(([message, contactId]) => message.kind !== 'system' && incomingListeners.forEach((listener) => listener(message, contactId)));
 }
 
-function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; starred: string[] }) {
+function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; starred: string[]; calls?: CallInfo[] }) {
   snapshots++;
   retries = 0;
   const before = live.get().chats;
@@ -262,6 +294,7 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; star
   });
   synced = true;
   arrived.forEach(([contact, seq]) => reportSeen(contact, seq, false));
+  tellCalls({ type: 'calls', calls: wire.calls ?? [] });
   announce(fresh);
   sendOutbox();
 }
@@ -329,6 +362,12 @@ function handle(event: LiveEvent) {
       break;
     case 'timeline':
       timelineListeners.forEach((listener) => listener(event));
+      break;
+    case 'call':
+    case 'call-joined':
+    case 'call-signal':
+    case 'call-over':
+      tellCalls(event);
       break;
     case 'typing':
       // Anyone can send this, so ignore people there is no chat with.
@@ -405,6 +444,8 @@ function ping() {
 }
 
 export const tellTyping = (to: string, typing: boolean) => tell({ type: 'typing', to, typing });
+/** Says something about a call. False if there is no connection to say it over. */
+export const tellCall = (event: { type: `call-${string}`; id: string } & Record<string, unknown>) => tell(event);
 
 /** Stays connected until the returned function is called. */
 export function connect(uid: string) {
@@ -444,6 +485,7 @@ export function connect(uid: string) {
     outbox = [];
     unreported.clear();
     snapshots++;
+    tellCalls({ type: 'signed-out' });
     live.set(EMPTY);
   };
 }

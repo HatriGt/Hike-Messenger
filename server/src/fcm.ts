@@ -13,10 +13,14 @@ export interface PhoneNote {
   body: string;
   /** The sound picked on that phone. Apps from before there was a choice don't have one. */
   sound: string | null;
+  /** A call that is ringing now. It rings longer and louder, and isn't worth delivering late. */
+  ring?: boolean;
 }
 /** Answers false when the phone no longer has the app. */
 export type SendToPhone = (token: string, note: PhoneNote) => Promise<boolean>;
 
+/** Seconds. A phone that comes back later than this hears about a missed call instead. */
+const RING_FOR = 40;
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 /** Android only lets Google's own service wake an app that is closed. */
@@ -46,7 +50,7 @@ export function createFcm(account: ServiceAccount, keepFor: number, tokenUrl = T
     return access.token;
   }
 
-  return async (token, { chat, title, body, sound }) => {
+  return async (token, { chat, title, body, sound, ring }) => {
     const response = await fetch(`${sendUrl}/v1/projects/${account.project_id}/messages:send`, {
       method: 'POST',
       headers: { authorization: `Bearer ${await getAccess()}`, 'content-type': 'application/json' },
@@ -57,7 +61,7 @@ export function createFcm(account: ServiceAccount, keepFor: number, tokenUrl = T
           data: { chat },
           // On Android the sound belongs to the channel, which the app makes under the same name.
           // One notification for each chat. A newer message takes its place.
-          android: { priority: 'HIGH', ttl: `${keepFor}s`, notification: { channel_id: sound ? `messages-${sound}` : 'messages', tag: chat } },
+          android: { priority: 'HIGH', ttl: `${ring ? RING_FOR : keepFor}s`, notification: { channel_id: ring ? 'calls' : sound ? `messages-${sound}` : 'messages', tag: chat } },
         },
       }),
       signal: AbortSignal.timeout(10_000),

@@ -10,18 +10,23 @@ const saved = read('hike-tone');
 /** The sound for new messages on this device. */
 export const tone = createStore<{ name: Tone }>({ name: saved && saved in TONES ? (saved as Tone) : 'hike' });
 
-export type Sound = 'alert' | 'received' | 'sent' | 'nudge';
+export type Sound = 'alert' | 'received' | 'sent' | 'nudge' | 'hangup';
 
 let audio: AudioContext | null = null;
-const loaded: Partial<Record<Tone, AudioBuffer>> = {};
+const loaded: Partial<Record<Tone | 'ring', AudioBuffer>> = {};
 let off = false;
 const lastPlayed: Partial<Record<Sound, number>> = {};
 
 export const setSoundsOff = (value: boolean) => {
   off = value;
+  // A call that is ringing right now falls silent, or is heard again.
+  const wanted = ringKind;
+  ringKind = null;
+  stopRing();
+  setRinging(wanted);
 };
 
-async function load(context: AudioContext, name: Tone) {
+async function load(context: AudioContext, name: Tone | 'ring') {
   const response = await fetch(files[`../media/tones/raw/${name}.mp3`]);
   return (loaded[name] ??= await context.decodeAudioData(await response.arrayBuffer()));
 }
@@ -34,6 +39,10 @@ function unlock() {
   if (!audio) {
     audio = new AudioContext();
     load(audio, tone.get().name).catch((e) => console.warn('Could not load the message tone:', e));
+    // A call that began before the first tap can be heard from now on.
+    const wanted = ringKind;
+    ringKind = null;
+    setRinging(wanted);
   }
   if (audio.state !== 'running') audio.resume().catch((e) => console.warn('Sound is blocked:', e));
 }
@@ -81,9 +90,51 @@ export async function chooseTone(name: Tone) {
   }
 }
 
+export type Ringing = 'in' | 'out' | null;
+let ringKind: Ringing = null;
+let stopRing = () => {};
+/** Rings for as long as someone is calling, or purrs while my own call waits for an answer. */
+export function setRinging(kind: Ringing) {
+  if (kind === ringKind) return;
+  ringKind = kind;
+  stopRing();
+  stopRing = () => {};
+  const context = audio;
+  if (!kind || off || !context) return;
+  if (context.state !== 'running') context.resume().catch(() => undefined);
+  if (kind === 'out') {
+    const purr = () => {
+      note(context, 0, 1.1, 440, 440, 0.1);
+      note(context, 0, 1.1, 480, 480, 0.1);
+    };
+    purr();
+    const timer = setInterval(purr, 3000);
+    stopRing = () => clearInterval(timer);
+    return;
+  }
+  let source: AudioBufferSourceNode | null = null;
+  let over = false;
+  stopRing = () => {
+    over = true;
+    source?.stop();
+  };
+  load(context, 'ring')
+    .then((buffer) => {
+      if (over) return;
+      source = new AudioBufferSourceNode(context, { buffer, loop: true });
+      source.connect(context.destination);
+      source.start();
+    })
+    .catch((e) => console.warn('Could not load the ring:', e));
+}
+
 function start(context: AudioContext, sound: Sound) {
   const alertTone = loaded[tone.get().name];
   if (sound === 'sent') note(context, 0, 0.1, 700, 1300, 0.3);
+  else if (sound === 'hangup') {
+    note(context, 0, 0.16, 520, 500, 0.3);
+    note(context, 0.17, 0.26, 390, 370, 0.3);
+  }
   else if (sound === 'nudge') {
     // A bright double knock. Phone speakers hardly play anything below 500 Hz.
     note(context, 0, 0.13, 1500, 750, 0.7, 'triangle');

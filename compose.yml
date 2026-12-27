@@ -19,6 +19,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GIPHY_KEY: ${GIPHY_KEY:-}
       FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
+      STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_SECRET: ${TURN_SECRET:-}
       FIREBASE_SIGNER_KEY: ${FIREBASE_SIGNER_KEY:-}
       FIREBASE_SALT_SEPARATOR: ${FIREBASE_SALT_SEPARATOR:-}
       FIREBASE_ROUNDS: ${FIREBASE_ROUNDS:-8}
@@ -53,6 +56,40 @@ services:
       test: pg_isready -U hike -d hike
       interval: 5s
       retries: 12
+
+  # Passes calls on when two phones can't reach each other directly, as on most mobile networks.
+  # Only started with: docker compose --profile calls up -d
+  # Open 3478 (UDP and TCP) and 49160-49260 (UDP) in the firewall.
+  turn:
+    image: coturn/coturn:4.7
+    profiles: [calls]
+    restart: unless-stopped
+    # Calls use many ports, which Docker forwards slowly. So it sits on the server's own network.
+    network_mode: host
+    mem_limit: 256m
+    command:
+      - --no-cli
+      - --log-file=stdout
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49260
+      - --realm=${HIKE_HOST}
+      - --fingerprint
+      # Only people signed in to Hike get a password, and it stops working after a few hours.
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-}
+      - --no-multicast-peers
+      # Never a way into the server's own network.
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
 networks:
   private:

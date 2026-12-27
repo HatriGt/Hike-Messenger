@@ -34,11 +34,11 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>To take photos and videos you send in chats and stories.</string>
+	<string>To take photos and videos you send in chats and stories, and for video calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>To send where you are to someone you chat with, when you choose to.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>To record voice messages and videos.</string>
+	<string>To record voice messages and videos, and for calls.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>To save photos from your chats.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

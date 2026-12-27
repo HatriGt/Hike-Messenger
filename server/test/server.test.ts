@@ -37,7 +37,7 @@ let config: Config;
 let app: FastifyInstance;
 let base: string;
 const mails: { to: string; text: string }[] = [];
-const pushes: { to: string; chat: string; title: string; body: string }[] = [];
+const pushes: { to: string; chat: string; title: string; body: string; ring?: boolean }[] = [];
 
 const phoneNotes: ({ token: string } & PhoneNote)[] = [];
 
@@ -69,6 +69,7 @@ before(async () => {
       phoneNotes.push({ token, ...note });
       return !token.endsWith('gone');
     },
+    ringFor: 1200,
     google: createGoogle(
       { id: 'client', secret: 'secret' },
       'http://localhost/api/auth/google/callback',
@@ -1410,4 +1411,173 @@ test('phone notifications are signed for Google, and phones without the app are 
   } finally {
     google.close();
   }
+});
+
+type Live = Awaited<ReturnType<typeof live>>;
+const say = (connection: Live, event: object) => connection.socket.send(JSON.stringify(event));
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The line a finished call leaves in the chat. */
+const callLine = async (connection: Live) => JSON.parse((await connection.next('message', (e) => e.message.kind === 'system' && e.message.text.includes('"call"'))).message.text);
+
+test('calls: ring every device, answer on one, talk and hang up', async () => {
+  const { ann, bob } = await pals();
+  const eve = await join_('Eve');
+  const bobToo = new Browser();
+  await bobToo.call('POST', '/api/auth/signin', { email: bob.email, password: 'correct horse' });
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
+  await bob.call('PUT', '/api/push', { endpoint, p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) });
+  const [annLive, bobLive, bobTooLive, eveLive] = [await live(ann), await live(bob), await live(bobToo), await live(eve)];
+  assert.deepEqual(bobLive.snapshot.calls, []);
+
+  const id = randomUUID();
+  say(annLive, { type: 'call-start', id, to: bob.id, video: false });
+  const joined = await annLive.next('call-joined');
+  assert.deepEqual([joined.id, joined.people], [id, []]);
+  assert.match(joined.ice[0].urls[0], /^stun:/);
+  for (const device of [bobLive, bobTooLive]) {
+    const { call } = await device.next('call');
+    assert.deepEqual([call.id, call.chat, call.video, call.from, call.people, call.ringing], [id, ann.id, false, ann.id, [ann.id], [bob.id]]);
+  }
+  assert.equal((await annLive.next('call')).call.chat, bob.id);
+  for (let i = 0; i < 100 && !pushes.some((push) => push.to === endpoint); i++) await pause(10);
+  assert.deepEqual(pushes.filter((push) => push.to === endpoint).map(({ body, ring }) => [body, ring]), [['Incoming voice call', true]]);
+  // Someone who opens Hike while it rings sees the call.
+  const late = await live(bobToo);
+  assert.equal(late.snapshot.calls[0].id, id);
+  late.socket.close();
+
+  // Nobody else can get in, or say anything to the people in it.
+  say(eveLive, { type: 'call-join', id });
+  assert.equal((await eveLive.next('call-over')).reason, 'unavailable');
+  say(eveLive, { type: 'call-signal', id, to: ann.id, data: { offer: 'evil' } });
+  say(bobLive, { type: 'call-signal', id, to: ann.id, data: { offer: 'too early' } });
+
+  say(bobLive, { type: 'call-join', id });
+  assert.deepEqual((await bobLive.next('call-joined')).people, [ann.id]);
+  assert.deepEqual((await annLive.next('call', (e) => e.call.people.length === 2)).call.ringing, []);
+  say(bobTooLive, { type: 'call-join', id });
+  assert.equal((await bobTooLive.next('call-over')).reason, 'elsewhere');
+  say(bobTooLive, { type: 'call-signal', id, to: ann.id, data: { offer: 'other device' } });
+  say(bobLive, { type: 'call-signal', id, to: ann.id, data: { offer: 'v=0' } });
+  assert.deepEqual((await annLive.next('call-signal')).data, { offer: 'v=0' }, 'only what the device in the call says is passed on');
+  say(annLive, { type: 'call-signal', id, to: bob.id, data: { answer: 'v=0' } });
+  assert.equal((await bobLive.next('call-signal')).from, ann.id);
+  assert.equal(bobTooLive.events.some((event) => event.type === 'call-signal'), false);
+
+  // A third person finds them busy, and it shows as missed.
+  const { ann: cat } = await pals('Cat', 'Dan');
+  await send(cat, bob.id, 'hi');
+  await send(bob, cat.id, 'hi');
+  const catLive = await live(cat);
+  const other = randomUUID();
+  say(catLive, { type: 'call-start', id: other, to: bob.id, video: true });
+  assert.deepEqual([(await catLive.next('call-over')).reason, await callLine(catLive)], ['busy', { did: 'call', video: true, seconds: 0, who: [cat.id] }]);
+
+  // Long enough to see that an answered call isn't cut off when the ringing would have stopped.
+  await pause(1300);
+  assert.equal(annLive.events.some((event) => event.type === 'call-over' && event.id === id), false);
+  say(annLive, { type: 'call-leave', id });
+  for (const device of [annLive, bobLive, bobTooLive]) assert.equal((await device.next('call-over', (e) => e.id === id && e.reason === 'ended')).id, id);
+  const line = await callLine(annLive);
+  assert.deepEqual([line.video, line.who, line.seconds >= 1 && line.seconds < 5], [false, [ann.id, bob.id], true]);
+  assert.deepEqual((await live(bob)).snapshot.calls, []);
+});
+
+test('calls: unanswered, declined, and only between people who chat', async () => {
+  const { ann, bob } = await pals();
+  const eve = await join_('Eve');
+  const phone = await phoneOf(bob);
+  const token = `phone:${randomUUID()}`;
+  await phone.call('PUT', '/api/push/phone', { token });
+  const [annLive, bobLive, eveLive] = [await live(ann), await live(bob), await live(eve)];
+
+  for (const bad of [{ to: eve.id }, { to: ann.id }, { to: `g-${randomUUID()}` }, { to: bob.id, id: 'x' }, { to: bob.id, video: 'yes' }]) {
+    say(eveLive, { type: 'call-start', id: randomUUID(), video: false, ...bad });
+  }
+  say(eveLive, { type: 'call-start', id: randomUUID(), to: ann.id, video: false });
+  assert.equal((await eveLive.next('call-over')).reason, 'unavailable', 'strangers can’t ring');
+  assert.equal(annLive.events.some((event) => event.type === 'call'), false);
+
+  const first = randomUUID();
+  say(annLive, { type: 'call-start', id: first, to: bob.id, video: true });
+  await bobLive.next('call');
+  assert.equal((await annLive.next('call-over', (e) => e.id === first)).reason, 'missed');
+  assert.deepEqual(await callLine(bobLive), { did: 'call', video: true, seconds: 0, who: [ann.id] });
+  const notes = phoneNotes.filter((note) => note.token === token);
+  assert.deepEqual(notes.map(({ body, ring, chat }) => [body, ring, chat]), [['Incoming video call', true, ann.id], ['Missed video call', false, ann.id]]);
+
+  const second = randomUUID();
+  say(annLive, { type: 'call-start', id: second, to: bob.id, video: false });
+  await bobLive.next('call', (e) => e.call.id === second);
+  say(bobLive, { type: 'call-leave', id: second });
+  assert.equal((await annLive.next('call-over', (e) => e.id === second)).reason, 'declined');
+
+  // Hanging up before anyone answers stops the ringing.
+  const third = randomUUID();
+  say(annLive, { type: 'call-start', id: third, to: bob.id, video: false });
+  await bobLive.next('call', (e) => e.call.id === third);
+  say(annLive, { type: 'call-leave', id: third });
+  assert.equal((await bobLive.next('call-over', (e) => e.id === third)).id, third);
+
+  // Both ringing each other at once end up in one call.
+  const [mine, theirs] = [randomUUID(), randomUUID()];
+  say(annLive, { type: 'call-start', id: mine, to: bob.id, video: false });
+  await bobLive.next('call', (e) => e.call.id === mine);
+  say(bobLive, { type: 'call-start', id: theirs, to: ann.id, video: false });
+  const redirect = await bobLive.next('call-over', (e) => e.id === theirs);
+  assert.deepEqual([redirect.reason, redirect.join], ['ongoing', mine]);
+  say(bobLive, { type: 'call-join', id: mine });
+  await bobLive.next('call-joined', (e) => e.id === mine);
+
+  // A dropped connection can come back to its call.
+  annLive.socket.close();
+  const back = await live(ann);
+  assert.deepEqual(back.snapshot.calls[0].people, [ann.id, bob.id]);
+  say(back, { type: 'call-join', id: mine });
+  const again = await back.next('call-joined');
+  assert.deepEqual([again.again, again.people], [true, [bob.id]]);
+  say(back, { type: 'call-leave', id: mine });
+  await bobLive.next('call-over', (e) => e.id === mine);
+
+  await bob.call('PUT', `/api/chats/${ann.id}/settings`, { blocked: true });
+  const blocked = randomUUID();
+  say(back, { type: 'call-start', id: blocked, to: bob.id, video: false });
+  assert.equal((await back.next('call-over', (e) => e.id === blocked)).reason, 'unavailable');
+});
+
+test('calls: a group rings everyone, and goes on while two are in it', async () => {
+  const { ann, bob } = await pals();
+  const cat = await join_('Cat');
+  const eve = await join_('Eve');
+  await send(ann, cat.id, 'hi');
+  await send(cat, ann.id, 'hi');
+  const group = `g-${randomUUID()}`;
+  await ann.call('POST', '/api/groups', { id: group, name: 'Goa', members: [bob.id, cat.id] });
+  const [annLive, bobLive, catLive, eveLive] = [await live(ann), await live(bob), await live(cat), await live(eve)];
+
+  const id = randomUUID();
+  say(eveLive, { type: 'call-start', id: randomUUID(), to: group, video: true });
+  assert.equal((await eveLive.next('call-over')).reason, 'unavailable');
+  say(annLive, { type: 'call-start', id, to: group, video: true });
+  const { call } = await catLive.next('call');
+  assert.deepEqual([call.chat, call.ringing.sort()], [group, [bob.id, cat.id].sort()]);
+  say(catLive, { type: 'call-leave', id });
+  assert.deepEqual((await annLive.next('call', (e) => e.call.ringing.length === 1)).call.ringing, [bob.id]);
+  say(bobLive, { type: 'call-join', id });
+  assert.deepEqual((await bobLive.next('call-joined')).people, [ann.id]);
+  // Whoever said no can still come in later.
+  say(catLive, { type: 'call-join', id });
+  assert.deepEqual((await catLive.next('call-joined')).people, [ann.id, bob.id]);
+  say(eveLive, { type: 'call-join', id });
+  assert.equal((await eveLive.next('call-over', (e) => e.id === id)).reason, 'unavailable');
+  say(catLive, { type: 'call-signal', id, to: bob.id, data: { offer: 'v=0' } });
+  assert.equal((await bobLive.next('call-signal')).from, cat.id);
+
+  say(annLive, { type: 'call-leave', id });
+  assert.deepEqual((await bobLive.next('call', (e) => e.call.people.length === 2 && !e.call.people.includes(ann.id))).call.people, [bob.id, cat.id]);
+  assert.equal(bobLive.events.some((event) => event.type === 'call-over'), false);
+  say(bobLive, { type: 'call-leave', id });
+  await catLive.next('call-over');
+  const line = await callLine(catLive);
+  assert.deepEqual([line.video, line.who.sort(), line.seconds > 0], [true, [ann.id, bob.id, cat.id].sort(), true]);
 });

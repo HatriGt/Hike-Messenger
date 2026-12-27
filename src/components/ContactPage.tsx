@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowLeft, Ban, BellOff, ChevronRight, FileText, Link2, LogOut, MapPin, MessageCircle, Palette, Pencil, Search, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Archive, ArrowLeft, Ban, BellOff, ChevronRight, FileText, Link2, LogOut, MapPin, MessageCircle, Palette, Pencil, Phone, Search, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus, Video } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { useNow } from '../hooks/useNow';
 import { useShared } from '../hooks/useShared';
 import { movePage, onPhone } from '../motion';
+import { calls, startCall } from '../services/calls';
 import { changeSettings, contactIn, deleteChat, isAdmin } from '../services/chat';
 import { groupError, removeMember, setAdmin } from '../services/groups';
 import { live } from '../services/live';
@@ -130,6 +131,7 @@ const isShared: Record<SharedKind, (message: Message) => boolean> = {
 /** Everything about one person and the chat with them. Next to the chat on a wide screen, over it on others. */
 const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online, onClose, onSearch, onTheme, onNudge, onShow, onOpenChat, onDeleted }) => {
   const now = useNow();
+  const inCall = calls.use((state) => !!state.active);
   const { id, displayName, username, photoURL, about } = contact;
   const { group } = chat;
   const [editing, setEditing] = useState(false);
@@ -244,7 +246,9 @@ const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online,
             )}
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-2.5">
+          <div className="mt-5 grid grid-cols-5 gap-1">
+            <Action label="Call" icon={<Phone size={24} />} disabled={chat.blocked || !online || inCall} onClick={() => startCall(id, false)} />
+            <Action label="Video" icon={<Video size={28} />} disabled={chat.blocked || !online || inCall} onClick={() => startCall(id, true)} />
             <Action label="Search" icon={<Search size={26} />} onClick={onSearch} />
             <Action label="Theme" icon={<Palette size={26} />} disabled={chat.blocked} onClick={onTheme} />
             <Action label="Nudge" icon={<NudgeIcon size={38} />} disabled={chat.blocked || !online} onClick={onNudge} />

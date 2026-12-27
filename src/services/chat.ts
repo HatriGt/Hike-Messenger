@@ -94,13 +94,16 @@ export const deleteChat = (contactId: string) => api('DELETE', `/chats/${encodeU
 
 export const isBlockedError = (error: unknown) => error instanceof ApiError && error.code === 'blocked';
 
+/** A call I didn't take is news, unlike the other lines about what happened in a chat. */
+const isMissedCall = ({ kind, text }: Message) => kind === 'system' && text.startsWith('{"did":"call"') && !(JSON.parse(text) as { who?: string[] }).who?.includes(myId());
+
 const unreadCounts = new WeakMap<Chat, number>();
 /** Chats are never changed in place, so each one is only counted once. */
 export function unreadIn(chat: Chat) {
   let count = unreadCounts.get(chat);
   if (count === undefined) {
     const me = myId();
-    count = chat.messages.filter((m) => m.uid !== me && m.kind !== 'system' && m.seq > chat.myRead).length;
+    count = chat.messages.filter((m) => m.uid !== me && (m.kind !== 'system' || isMissedCall(m)) && m.seq > chat.myRead).length;
     unreadCounts.set(chat, count);
   }
   return count;
@@ -142,5 +145,11 @@ export function whatHappened(text: string, by: string) {
   if (did === 'name') return `${actor} named the group “${name}”`;
   if (did === 'photo') return `${actor} changed the group picture`;
   if (did === 'admin') return `${actor} made ${people} an admin`;
+  if (did === 'call') {
+    const { video, seconds = 0 } = JSON.parse(text) as { video?: boolean; seconds?: number };
+    const kind = video ? 'video call' : 'voice call';
+    if (!seconds) return by === me ? `${video ? 'Video' : 'Voice'} call, no answer` : `Missed ${kind}`;
+    return `${video ? 'Video' : 'Voice'} call, ${seconds < 60 ? `${seconds} sec` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.floor(seconds / 3600)} hr ${Math.round((seconds % 3600) / 60)} min`}`;
+  }
   return `${actor} changed the group`;
 }

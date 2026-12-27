@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckSquare, Copy, CornerUpRight, Info, Palette, Pencil, Reply as ReplyArrow, Search, Star, StarOff, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckSquare, Copy, CornerUpRight, Info, Palette, Pencil, Phone, Reply as ReplyArrow, Search, Star, StarOff, Trash2, Video, X } from 'lucide-react';
 import { bump, shake } from '../haptics';
 import { useBack } from '../hooks/useBack';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
 import { movePage, onPhone } from '../motion';
+import { calls, startCall } from '../services/calls';
 import { canEdit, canForward, canTakeBack, changeSettings, deleteMessage, firstNameOf, isBlockedError, nameOf, sendNudge, sendSticker, setReaction, setStar, setTheme } from '../services/chat';
 import { EMPTY_CHAT, live, reportSeen, searchMessages } from '../services/live';
 import { isNight } from '../themes';
@@ -95,6 +96,10 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [asking, setAsking] = useState<{ about: 'delete' | 'forward' | 'info'; messages: Message[] } | null>(null);
   const starred = live.use((state) => state.starred);
+  const known = calls.use((state) => state.known);
+  const inCall = calls.use((state) => !!state.active);
+  /** A call in this chat that I'm not in: one that rings for me, or a group's that goes on. */
+  const ongoing = !inCall && Object.values(known).some((call) => call.chat === contactId);
   const [note, setNote] = useState('');
   useEffect(() => {
     if (!note) return;
@@ -309,8 +314,24 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
             <span className="sr-only"> found</span>
           </span>
         )}
+        {!searching && !blocked && ongoing && (
+          <button type="button" className="pick-up pop-in mr-1 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-white transition duration-200 ease-spring active:scale-95" onClick={() => startCall(contactId, false)}>
+            <Phone size={15} /> Join
+          </button>
+        )}
+        {!searching && !blocked && !ongoing && (
+          <>
+            <button type="button" className="icon-button" disabled={!online || inCall} onClick={() => startCall(contactId, false)} aria-label="Voice call" title="Voice call">
+              <Phone size={20} />
+            </button>
+            <button type="button" className="icon-button" disabled={!online || inCall} onClick={() => startCall(contactId, true)} aria-label="Video call" title="Video call">
+              <Video size={23} />
+            </button>
+          </>
+        )}
+        {/* On a phone the theme is on the person's page, to leave room for the name. */}
         {!searching && !blocked && (
-          <button type="button" className="icon-button" onClick={() => setShowThemes(true)} aria-label="Chat theme" title="Chat theme">
+          <button type="button" className="icon-button hidden md:inline-flex" onClick={() => setShowThemes(true)} aria-label="Chat theme" title="Chat theme">
             <Palette size={21} />
           </button>
         )}

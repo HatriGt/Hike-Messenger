@@ -159,6 +159,8 @@ The server reads these from the environment. Development needs none of them. [se
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Continue with Google". Allow `<PUBLIC_URL>/api/auth/google/callback` as the redirect address |
 | `GIPHY_KEY` | GIF search |
 | `FCM_SERVICE_ACCOUNT` | Messages on Android while the app is closed: the service account's JSON, on one line |
+| `TURN_URLS`, `TURN_SECRET` | Calls between different networks, see below |
+| `STUN_URLS` | Tells devices in a call their own address. Google's public one unless set |
 | `SMTP_URL`, `MAIL_FROM` | Password reset emails |
 | `FIREBASE_SIGNER_KEY`, `FIREBASE_SALT_SEPARATOR`, `FIREBASE_ROUNDS`, `FIREBASE_MEM_COST` | Let people from an older Firebase version keep their passwords |
 
@@ -184,6 +186,23 @@ The [Dockerfile](Dockerfile) builds the app and the server into one image. [comp
 
 The database changes in `server/migrations` run by themselves at every start. Messages are in the `data` volume and sent files in the `files` volume, so back up both. Run only one copy of the app: live updates are passed between people inside that one process.
 
+### Calls
+
+Voice and video calls go straight from one device to the other, and in a group from everyone to everyone, up to 8 people. The server only helps them find each other, over the same live connection that carries messages. Nothing of a call is stored except the line "Voice call, 4 min" in the chat.
+
+On the same Wi-Fi that works as it is. Between different networks, and on most mobile ones, the devices can't reach each other, and a relay has to pass the call on. `compose.yml` has one, [coturn](https://github.com/coturn/coturn):
+
+1. Add to the `.env` file, with your own domain and a long random secret:
+
+   ```ini
+   TURN_SECRET=a-long-random-secret
+   TURN_URLS=turn:hike.example.com:3478,turn:hike.example.com:3478?transport=tcp
+   ```
+2. Open ports 3478 (UDP and TCP) and 49160-49260 (UDP) in the server's firewall.
+3. Run `docker compose --profile calls up -d`.
+
+The relay only accepts people who are signed in to Hike: the server hands each a password made from the secret, which stops working after a few hours. If the server sits behind another router, coturn also needs `--external-ip`.
+
 ## The Android and iPhone apps
 
 `android/` and `ios/` are real apps around the same pages, made with [Capacitor](https://capacitorjs.com). A change to the website is a change to the apps. What only the apps do is in `src/phone/`:
@@ -192,6 +211,7 @@ The database changes in `server/migrations` run by themselves at every start. Me
 - What you send without a connection waits on the phone, and goes out later, even if the app was closed in between.
 - The sign-in is kept in the phone's Keychain or Keystore.
 - Notifications ring with the message sound picked in Settings, also on a locked phone. Android ties a sound to a notification channel, so each one in `src/media/tones/raw` has its own, and the server sends the matching name.
+- A call goes on while the screen is off or another app is open (Android), and an incoming one rings with its own sound.
 - Notifications, vibration, the back button, saving photos to an album and opening documents are the phone's own.
 
 ```bash

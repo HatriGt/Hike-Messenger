@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { authRoutes } from './auth.ts';
+import { createCalls, type Calls } from './calls.ts';
 import { chatRoutes } from './chat.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
@@ -37,6 +38,7 @@ export interface Context {
   config: Config;
   mail: SendMail | null;
   push: Awaited<ReturnType<typeof createPush>>;
+  calls: Calls;
   google: GoogleLogin | null;
   /** Who is asking: a phone app sends a token, a browser its cookie. */
   tokenOf: (request: FastifyRequest) => string;
@@ -70,6 +72,8 @@ export interface Extras {
   phonePush?: SendToPhone;
   google?: GoogleLogin;
   logger?: boolean;
+  /** How long a call rings, in milliseconds. */
+  ringFor?: number;
 }
 
 export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
@@ -88,12 +92,15 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
     if (isPhoneApp(request)) return /^hike, ?(\S+)$/.exec(request.headers['sec-websocket-protocol'] ?? '')?.[1] ?? '';
     return request.cookies[cookieName] ?? '';
   };
+  const hub = new Hub();
+  const push = await createPush(db, config, extras.push, extras.phonePush);
   const context: Context = {
     db,
-    hub: new Hub(),
+    hub,
     config,
     mail: extras.mail ?? createMailer(config),
-    push: await createPush(db, config, extras.push, extras.phonePush),
+    push,
+    calls: createCalls(db, hub, config, push, extras.ringFor),
     google:
       extras.google ??
       (config.google && createGoogle(config.google, `${config.publicUrl}/api/auth/google/callback`)),
@@ -119,7 +126,8 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
   app.decorateRequest('token', '');
   await app.register(fastifyCookie);
   await app.register(fastifyRateLimit, { global: false });
-  await app.register(fastifyWebsocket, { options: { maxPayload: 4096 } });
+  // Mostly a few words. What two devices tell each other to start a call is longer.
+  await app.register(fastifyWebsocket, { options: { maxPayload: 64 * 1024 } });
 
   // Cookies are sent automatically, so make sure the request comes from our own pages.
   app.addHook('onRequest', async (request, reply) => {
@@ -185,6 +193,9 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
     return fail(reply, 404, 'not-found');
   });
 
-  app.addHook('preClose', async () => context.hub.closeAll());
+  app.addHook('preClose', async () => {
+    context.calls.close();
+    context.hub.closeAll();
+  });
   return app;
 }

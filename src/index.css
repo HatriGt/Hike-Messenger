@@ -1233,3 +1233,90 @@ input.group-name:not([type='file']) {
 .suggestions .sticker {
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.16));
 }
+
+/* Calls. Rings go out from the face of whoever is being called, or is calling. */
+@keyframes call-ring {
+  from {
+    opacity: 0.7;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+.call-ring {
+  animation: call-ring 2.1s ease-out infinite backwards;
+}
+/* The pal shakes the phone in its hand, then rests. */
+@keyframes call-pal {
+  0%,
+  40%,
+  100% {
+    transform: rotate(0);
+  }
+  5%,
+  15%,
+  25% {
+    transform: rotate(-4deg);
+  }
+  10%,
+  20%,
+  30% {
+    transform: rotate(4deg);
+  }
+}
+.call-pal {
+  transform-origin: 50% 90%;
+  animation: call-pal 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 10px 14px rgb(0 40 110 / 0.3));
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-ring,
+  .call-pal {
+    animation: none;
+  }
+}
+.call-stage {
+  background: #06121e;
+}
+.call-bar {
+  background: rgb(8 18 30 / 0.55);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.hang-up {
+  background: linear-gradient(#f2545b, #e02d3c);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 8px 18px -8px rgb(224 45 60 / 0.8);
+}
+.pick-up {
+  background: linear-gradient(#2fce7e, #12a95f);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 8px 18px -8px rgb(18 169 95 / 0.8);
+}
+/* Whoever is talking: a light around their picture, or around their face while the camera is off. */
+.call-loud {
+  box-shadow:
+    inset 0 0 0 3px #46c4ff,
+    inset 0 0 26px rgb(70 196 255 / 0.35);
+}
+.call-voice {
+  box-shadow:
+    0 0 0 4px #46c4ff,
+    0 0 0 11px rgb(70 196 255 / 0.22);
+}
+/* A face grows with its tile, within reason. */
+.call-face {
+  width: clamp(3rem, 30cqmin, 7rem);
+  height: clamp(3rem, 30cqmin, 7rem);
+  font-size: clamp(1.1rem, 12cqmin, 2.6rem);
+}
+.call-stage:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  border-radius: 0;
+}

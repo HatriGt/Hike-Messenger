@@ -31,6 +31,11 @@ export class Hub {
     for (const id of new Set(userIds)) this.clients.get(id)?.forEach((client) => deliver(client, data));
   }
 
+  /** To one device only. */
+  sendTo(client: Client, event: object) {
+    deliver(client, JSON.stringify(event));
+  }
+
   /** Disconnects a user's other sessions. */
   signOutOthers(userId: string, keep: string) {
     this.clients.get(userId)?.forEach((client) => {
@@ -54,5 +59,6 @@ function deliver(client: Client, data: string) {
   if (client.queue) client.queue.push(data);
   // Too far behind to catch up. It reconnects and gets a fresh snapshot.
   else if (client.socket.bufferedAmount > 4 * 1024 * 1024) client.socket.terminate();
+  else if (client.socket.readyState !== client.socket.OPEN) return;
   else client.socket.send(data);
 }

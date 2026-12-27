@@ -8,7 +8,7 @@ import { contactIds, listContacts, toContact, type UserRow } from './users.ts';
 const PING_EVERY = 30_000;
 
 /** The live connection: a snapshot first, then every change as it happens. */
-export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }: Context) {
+export async function liveRoutes(app: FastifyInstance, { db, hub, calls, requireUser }: Context) {
   /** Saved at most once every 50 seconds per person, however many tabs they have. */
   async function markSeen(userId: string) {
     const { rows } = await db.query<UserRow>(
@@ -40,6 +40,7 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
       socket.on('close', () => {
         clearInterval(timer);
         hub.remove(client);
+        calls.left(client);
       });
 
       socket.on('message', async (data) => {
@@ -58,7 +59,7 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
             if (!(await findSession(db, token))) return socket.close(SIGNED_OUT);
             socket.send('{"type":"pong"}');
             if (event.active === true) await markSeen(user.id);
-          }
+          } else if (typeof event?.type === 'string' && event.type.startsWith('call-')) await calls.handle(client, user, event);
         } catch (error) {
           report(error);
         }
@@ -71,7 +72,7 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, requireUser }:
 
       async function sendSnapshot() {
         const [contacts, chats, starred] = await Promise.all([listContacts(db, user.id), listChats(db, user.id), listStars(db, user.id)]);
-        socket.send(JSON.stringify({ type: 'snapshot', contacts, chats, starred }));
+        socket.send(JSON.stringify({ type: 'snapshot', contacts, chats, starred, calls: calls.listFor(user.id) }));
         client.queue?.forEach((data) => socket.send(data));
         client.queue = null;
       }
