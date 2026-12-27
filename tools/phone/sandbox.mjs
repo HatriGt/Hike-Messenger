@@ -4,12 +4,13 @@
  *   npm run phone            build, install, open and take a picture
  *   npm run phone -- live    the same, then keep it open: every saved change shows up in the app at once
  *   npm run phone -- look    only take a picture
+ *   npm run phone -- release build the app for people's phones, for the server in .env.phone, and sign it on this computer
  *
  * HIKE_SANDBOX says how to reach it, like "user@host:2222". It can be in .env, which stays out of git: for some
  * machines the user name is the password.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -26,10 +27,11 @@ const [, host, port = '22'] = /^(.*?)(?::(\d+))?$/.exec(target);
 const SSH = ['-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=20', '-p', port];
 const mode = process.argv[2] ?? 'build';
 const live = mode === 'live';
+const release = mode === 'release';
 const env = {
   ...process.env,
   // The test server runs next to the device. `adb reverse` makes it the device's own localhost.
-  VITE_SERVER: process.env.VITE_SERVER ?? 'http://localhost:4180',
+  ...(!release && { VITE_SERVER: process.env.VITE_SERVER ?? 'http://localhost:4180' }),
   ...(live && { HIKE_LIVE: 'http://localhost:4174' }),
 };
 
@@ -79,12 +81,29 @@ function build() {
     ...native, ...files, ...copied,
     ...mine.filter((name) => !there.includes(name)).map((name) => `${assets}/${name}`),
     'android/app/src/main/assets/capacitor.config.json', 'android/app/src/main/assets/capacitor.plugins.json',
+    // Not in git: whose Firebase project it is differs for everyone.
+    ...['android/app/google-services.json'].filter((path) => existsSync(path)),
     'android/capacitor-cordova-android-plugins', 'android/app/src/main/res/xml/config.xml',
   ]);
   remote(`echo ${plugins} > ${FOLDER}/.plugins`);
 
   step('Building the app');
+  if (release) return remote(`cd ${FOLDER}/android && chmod +x gradlew && ./gradlew assembleRelease --console=plain -q`);
   remote(`cd ${FOLDER}/android && chmod +x gradlew && ./gradlew assembleDebug --console=plain -q && adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk`);
+}
+
+/** The key stays on this computer: phones only accept updates that are signed with the same one. */
+function sign() {
+  step('Signing it');
+  const key = Object.fromEntries(readFileSync('android/keystore.properties', 'utf8').split(/\r?\n/).filter((line) => line.includes('=')).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+  const sdk = process.env.ANDROID_HOME ?? join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk');
+  const tools = join(sdk, 'build-tools', readdirSync(join(sdk, 'build-tools')).sort().at(-1));
+  mkdirSync('dist-phone-shots', { recursive: true });
+  const plain = 'dist-phone-shots/unsigned.apk';
+  writeFileSync(plain, remote(`cat ${FOLDER}/android/app/build/outputs/apk/release/app-release-unsigned.apk`, { quiet: true }));
+  run('java', ['-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', key.storeFile, '--ks-key-alias', key.keyAlias, '--ks-pass', 'env:STORE', '--key-pass', 'env:KEY', '--out', 'dist-phone-shots/Hike.apk', plain], { env: { ...process.env, STORE: key.storePassword, KEY: key.keyPassword } });
+  rmSync(plain);
+  console.log('App: dist-phone-shots/Hike.apk');
 }
 
 // An Android in a container can lose its low-memory service. It then runs out of sockets, and installs and launches fail.
@@ -120,6 +139,10 @@ async function startLive() {
 }
 
 if (mode === 'look') look();
+else if (release) {
+  build();
+  sign();
+}
 else {
   wake();
   build();

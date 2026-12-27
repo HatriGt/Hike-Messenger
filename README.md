@@ -204,7 +204,7 @@ The apps talk to the server in `.env.phone`. Build with another `VITE_SERVER` to
 
 **Messages while the app is closed** need a free Firebase project, only for delivery. Put its `google-services.json` in `android/app/`, and the key of a service account in the server's `FCM_SERVICE_ACCOUNT`. On iPhones this isn't built yet.
 
-**For the store,** put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `android/keystore.properties`, then run `./gradlew bundleRelease` in `android/`. New icons are made by `python tools/phone/icons.py`.
+**For the store,** put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `android/keystore.properties`, then run `./gradlew bundleRelease` in `android/`. `npm run phone -- release` makes a signed `dist-phone-shots/Hike.apk` to install directly. Keep a copy of the key: phones only accept updates signed with the same one. New icons are made by `python tools/phone/icons.py`.
 
 ## How it works
 
