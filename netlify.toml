@@ -1,0 +1,4 @@
+# The app needs its own server now, which Netlify can't run.
+# "exit 0" makes Netlify skip every build, so the old site stays as it was.
+[build]
+  ignore = "exit 0"
