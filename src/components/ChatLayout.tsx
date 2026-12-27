@@ -73,6 +73,11 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
     if (onPhone() && !selected.current) movePage('push', () => setSelectedId(id), id);
     else setSelectedId(id);
   }, []);
+  /** From a notification the chat is simply there. The movement would wait for seconds while the notifications still cover the page. */
+  const showChat = useCallback((id: string) => {
+    setStart(null);
+    setSelectedId(id);
+  }, []);
   const [dialog, setDialog] = useState<'people' | 'group' | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [dark, toggleDark] = useDarkMode();
@@ -112,16 +117,16 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
   useEffect(() => {
     const id = ready ? known(wanted.current) : null;
     if (ready) wanted.current = null;
-    if (id) openChat(id);
-  }, [ready, known, openChat]);
+    if (id) showChat(id);
+  }, [ready, known, showChat]);
   useEffect(() => {
     const listen = ({ data }: MessageEvent) => {
       const id = known(data?.openChat);
-      if (id) openChat(id);
+      if (id) showChat(id);
     };
     navigator.serviceWorker?.addEventListener('message', listen);
     return () => navigator.serviceWorker?.removeEventListener('message', listen);
-  }, [known, openChat]);
+  }, [known, showChat]);
 
   useEffect(() => {
     if (!isApp || !ready) return;
@@ -132,7 +137,7 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
         const id = known(tapped.get().chat);
         if (!id) return;
         tapped.set({ chat: null });
-        openChat(id);
+        showChat(id);
       };
       if (over) return;
       stop = tapped.subscribe(open);
@@ -142,7 +147,7 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
       over = true;
       stop();
     };
-  }, [ready, known, openChat]);
+  }, [ready, known, showChat]);
 
   const closeChat = useCallback(() => {
     const id = selected.current;

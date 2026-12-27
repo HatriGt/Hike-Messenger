@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.view.View;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -24,7 +25,11 @@ public class BackdropPlugin extends Plugin {
     }
 
     private void paint(int color) {
+        View window = getActivity().getWindow().getDecorView();
+        int left = window.getPaddingLeft(), top = window.getPaddingTop(), right = window.getPaddingRight(), bottom = window.getPaddingBottom();
         getActivity().getWindow().setBackgroundDrawable(new ColorDrawable(color));
+        // A new background drops the room that is kept free for the clock, the buttons and the keyboard.
+        window.setPadding(left, top, right, bottom);
         getBridge().getWebView().setBackgroundColor(color);
     }
 

@@ -49,6 +49,13 @@
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
     </application>
 
+    <!-- Android hides the camera from apps that don't say they open it. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

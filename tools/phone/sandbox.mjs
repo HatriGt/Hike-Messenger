@@ -106,8 +106,9 @@ function sign() {
   console.log('App: dist-phone-shots/Hike.apk');
 }
 
-// An Android in a container can lose its low-memory service. It then runs out of sockets, and installs and launches fail.
-const wake = () => remote('adb shell "[ \\$(getprop init.svc.lmkd) = running ] || start lmkd"');
+// In a container, Android's low-memory service can stop, or get stuck in a loop. Android then waits for it, freezes and
+// restarts itself. A fresh one works.
+const wake = () => remote('adb shell "stop lmkd; start lmkd"');
 const open = () => remote(`adb reverse tcp:4180 tcp:4180 >/dev/null; adb reverse tcp:4174 tcp:4174 >/dev/null; adb shell am force-stop ${APP}; adb shell am start -W -n ${APP}/.MainActivity | grep -E "Status|TotalTime"; sleep 4`);
 
 const PAGES = /^(src|public)[\\/]|^(index\.html|vite\.config\.ts|tailwind\.config\.js|postcss\.config\.js|tsconfig[\w.]*\.json|package(-lock)?\.json|\.env\.phone)$/;

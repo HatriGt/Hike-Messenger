@@ -54,9 +54,19 @@ const event = (target: HTMLVideoElement, name: string) =>
     target.addEventListener('error', () => (clearTimeout(timer), failed()), { once: true });
   });
 
+/** A phone's gallery can fail to hand over a photo the first time it is asked. */
+async function decode(file: File) {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    await new Promise((done) => setTimeout(done, 400));
+    return createImageBitmap(new Blob([await file.arrayBuffer()], { type: file.type }));
+  }
+}
+
 /** Drawing a photo again also drops hidden details, such as where it was taken. */
 async function readImage(file: File) {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   const { width, height } = bitmap;
   const canvas = draw(bitmap, width, height, 1920);
   const preview = previewOf(bitmap, width, height);
