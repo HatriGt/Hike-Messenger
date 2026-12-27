@@ -151,7 +151,7 @@ export const STICKERS = [
   { id: 'kannada-adjust', label: 'Swalpa adjust' },
   { id: 'filmy-waitforit', label: 'Wait for it…' },
   { id: 'filmy-plottwist', label: 'Plot twist!' },
-  { id: 'filmy-action', label: 'Lights, camera, action!' },
+  { id: 'filmy-action', label: 'Action!' },
   { id: 'filmy-dramaqueen', label: 'Drama queen' },
   { id: 'filmy-micdrop', label: 'Mic drop' },
   { id: 'filmy-heroentry', label: 'Hero entry' },

@@ -88,6 +88,9 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
     return () => clearTimeout(timer);
   }, [all]);
   const visible = results ?? (all ? messages : messages.slice(-FIRST));
+  /** Where each day starts and ends. A day has its own box, so its label leaves with it. */
+  const starts = visible.flatMap((m, i) => (i && isSameDay(visible[i - 1].createdAt, m.createdAt) ? [] : [i]));
+  const days = starts.map((from, n) => [from, starts[n + 1] ?? visible.length] as const);
   const last = messages[messages.length - 1];
   const timeless = useMemo(() => withoutTime(messages), [messages]);
 
@@ -281,51 +284,53 @@ const MessageList: React.FC<MessageListProps> = ({ myUid, contact, chat, online,
               </div>
             </div>
           )}
-          {visible.map((message, i) => {
-            const previous = visible[i - 1];
-            const next = visible[i + 1];
-            const newDay = !previous || !isSameDay(previous.createdAt, message.createdAt);
-            const mine = message.uid === myUid;
-            return (
-              <React.Fragment key={message.id}>
-                {newDay && (
-                  <p className="pointer-events-none sticky -top-1.5 z-[5] my-3 text-center">
-                    <span className="on-scene rounded-full px-3 py-1 text-xs font-medium text-muted shadow-sm">
-                      {formatDay(message.createdAt, now)}
-                    </span>
-                  </p>
-                )}
-                {message.kind === 'system' ? (
-                  <p data-id={message.id} className="message my-2.5 px-6 text-center">
-                    <span className="on-scene inline-block rounded-2xl px-3 py-1 text-[0.8125rem] leading-[1.125rem] text-muted [overflow-wrap:anywhere]">{whatHappened(message.text, message.uid)}</span>
-                  </p>
-                ) : (
-                <MessageBubble
-                  canOpen={online && !results}
-                  canAnswer={writable && !results}
-                  author={chat.group && !mine ? contactIn({ contacts, found: {} }, message.uid) : null}
-                  starred={starred.has(message.id)}
-                  open={menuFor === message.id}
-                  selected={selected && selected.has(message.id)}
-                  onMenu={onMenu}
-                  onSelect={onSelect}
-                  message={message}
-                  mine={mine}
-                  status={mine ? statusOf(message, chat) : undefined}
-                  grouped={!newDay && previous?.uid === message.uid && previous.kind !== 'system'}
-                  tail={next?.uid !== message.uid || next.kind === 'system' || !isSameDay(next.createdAt, message.createdAt)}
-                  timed={!!results || !timeless.has(message.id)}
-                  fresh={message.seq > opened}
-                  myUid={myUid}
-                  highlight={term}
-                  onReact={onReact}
-                  onReply={onReply}
-                  onJump={jumpTo}
-                />
-                )}
-              </React.Fragment>
-            );
-          })}
+          {days.map(([from, to]) => (
+            <div key={visible[from].createdAt.toDateString()}>
+              <p className="pointer-events-none sticky -top-1.5 z-[5] my-3 text-center">
+                <span className="on-scene rounded-full px-3 py-1 text-xs font-medium text-muted shadow-sm">
+                  {formatDay(visible[from].createdAt, now)}
+                </span>
+              </p>
+              {visible.slice(from, to).map((message, n) => {
+                const i = from + n;
+                const previous = visible[i - 1];
+                const next = visible[i + 1];
+                const mine = message.uid === myUid;
+                return (
+                  <React.Fragment key={message.id}>
+                    {message.kind === 'system' ? (
+                      <p data-id={message.id} className="message my-2.5 px-6 text-center">
+                        <span className="on-scene inline-block rounded-2xl px-3 py-1 text-[0.8125rem] leading-[1.125rem] text-muted [overflow-wrap:anywhere]">{whatHappened(message.text, message.uid)}</span>
+                      </p>
+                    ) : (
+                    <MessageBubble
+                      canOpen={online && !results}
+                      canAnswer={writable && !results}
+                      author={chat.group && !mine ? contactIn({ contacts, found: {} }, message.uid) : null}
+                      starred={starred.has(message.id)}
+                      open={menuFor === message.id}
+                      selected={selected && selected.has(message.id)}
+                      onMenu={onMenu}
+                      onSelect={onSelect}
+                      message={message}
+                      mine={mine}
+                      status={mine ? statusOf(message, chat) : undefined}
+                      grouped={n > 0 && previous?.uid === message.uid && previous.kind !== 'system'}
+                      tail={next?.uid !== message.uid || next.kind === 'system' || !isSameDay(next.createdAt, message.createdAt)}
+                      timed={!!results || !timeless.has(message.id)}
+                      fresh={message.seq > opened}
+                      myUid={myUid}
+                      highlight={term}
+                      onReact={onReact}
+                      onReply={onReply}
+                      onJump={jumpTo}
+                    />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          ))}
           {typing && !results && (
             <div className="their-bubble pop-in mt-3 inline-flex origin-bottom-left gap-1 rounded-2xl rounded-bl-md px-4 py-3.5 shadow-sm" aria-hidden>
               {[0, 1, 2].map((dot) => (
