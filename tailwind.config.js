@@ -1,23 +1,31 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      keyframes: {
-        shake: {
-          '0%, 100%': { transform: 'rotate(0deg)' },
-          '25%': { transform: 'rotate(-5deg)' },
-          '75%': { transform: 'rotate(5deg)' }
-        }
+      // Kept readable at the smaller root size set in index.css.
+      fontSize: { xs: ['0.8rem', '1.1rem'], sm: ['0.9rem', '1.3rem'] },
+      colors: {
+        hike: '#00acff',
+        'on-brand': 'var(--on-brand)',
+        accent: 'var(--accent)',
+        surface: 'var(--surface)',
+        canvas: 'var(--canvas)',
+        soft: 'var(--soft)',
+        ink: 'var(--ink)',
+        muted: 'var(--muted)',
+        line: 'var(--line)',
+        link: 'var(--link)',
+        danger: 'var(--danger)',
       },
-      animation: {
-        shake: 'shake 0.5s infinite'
+      transitionTimingFunction: {
+        'out-expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        spring: 'var(--spring)',
       },
+      boxShadow: { lift: 'var(--lift)', card: 'var(--card)' },
       fontFamily: {
-        sans: ['Poppins', 'San Serif', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
       },
     },
   },

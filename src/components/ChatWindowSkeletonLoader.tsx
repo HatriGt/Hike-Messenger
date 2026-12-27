@@ -1,25 +1,27 @@
 import React from 'react';
-import './ChatWindowSkeletonLoader.css';
 
-const SkeletonLoader: React.FC = () => {
-  return (
-    <div className="skeleton-loader">
-      <div className="skeleton-header"></div>
-      <div className="skeleton-content">
-        <div className="skeleton-sidebar">
-          <div className="skeleton-user"></div>
-          <div className="skeleton-user"></div>
-          <div className="skeleton-user"></div>
+const SkeletonLoader: React.FC = () => (
+  <div className="app-frame md:p-5" role="status" aria-label="Loading Hike">
+    <div className="flex h-full w-full max-w-[92rem] flex-col overflow-hidden bg-surface shadow-lift md:rounded-3xl">
+      <div className="flex flex-1">
+        <div className="brand-sky flex w-full flex-col md:w-[26rem]">
+          <div className="h-[4.25rem] shrink-0" />
+          <div className="flex-1 animate-pulse space-y-6 rounded-t-2xl bg-surface px-5 pt-6">
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className="flex items-center gap-3">
+                <div className="h-12 w-12 rounded-full bg-soft" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-1/2 rounded bg-soft" />
+                  <div className="h-3 w-3/4 rounded bg-soft" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="skeleton-chat">
-          <div className="skeleton-message"></div>
-          <div className="skeleton-message"></div>
-          <div className="skeleton-message"></div>
-          <div className="skeleton-input"></div>
-        </div>
+        <div className="hidden flex-1 bg-canvas md:block" />
       </div>
     </div>
-  );
-};
+  </div>
+);
 
 export default SkeletonLoader;

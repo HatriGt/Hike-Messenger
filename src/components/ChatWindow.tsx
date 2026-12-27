@@ -1,407 +1,465 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { collection, query, orderBy, limit, addDoc, serverTimestamp, where, updateDoc, doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
-import { Send, Paperclip, Smile, Check, WifiOff } from 'lucide-react';
-import EmojiPicker, { EmojiClickData } from 'emoji-picker-react';
-import './ChatWindow.css';
-import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase';
-import { User, Message } from '../types';
-import { formatTimestamp } from '../utils';
-import NudgeSendIcon from '../media/images/NudgeSend.svg';
-import NudgeReceiveIcon from '../media/images/NudgeReceive.svg';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, CheckSquare, Copy, CornerUpRight, Info, Palette, Pencil, Reply as ReplyArrow, Search, Star, StarOff, Trash2, X } from 'lucide-react';
+import { useBack } from '../hooks/useBack';
+import { useIsTyping } from '../hooks/useLive';
+import { useNow } from '../hooks/useNow';
+import { movePage, onPhone } from '../motion';
+import { canEdit, canForward, canTakeBack, changeSettings, deleteMessage, firstNameOf, isBlockedError, nameOf, sendNudge, sendSticker, setReaction, setStar, setTheme } from '../services/chat';
+import { EMPTY_CHAT, live, reportSeen, searchMessages } from '../services/live';
+import { isNight } from '../themes';
+import type { Chat, Contact, Message } from '../types';
+import { formatPresence, isActive, motionOk } from '../utils';
+import Avatar from './Avatar';
+import Composer from './Composer';
+import ContactPage from './ContactPage';
+import Menu, { type MenuItem } from './Menu';
+import type { Place } from './MessageBubble';
+import { DeleteDialog, ForwardDialog, InfoDialog } from './MessageDialogs';
+import MessageList from './MessageList';
+import ThemePicker from './ThemePicker';
+import ThemeScene from './ThemeScene';
 
-interface ChatWindowProps {
-  currentUser: User;
-  selectedUser: User;
-  onBack?: () => void;
-  isMobile: boolean;
+/** Who this chat is with. Opens their page. */
+const Title: React.FC<{ contact: Contact; chat: Chat; onOpen: () => void }> = ({ contact, chat, onOpen }) => {
+  const { blocked, group } = chat;
+  const now = useNow();
+  const typing = useIsTyping(chat.typingAt);
+  const members = group && [...group.members.map(({ id }) => firstNameOf(id)).filter((name) => name !== 'You').sort(), 'You'].join(', ');
+  const line = blocked ? 'Blocked' : typing ? (group ? `${firstNameOf(chat.typingBy)} is typing…` : 'Typing…') : members ? members : formatPresence(contact, now) || (contact.username && `@${contact.username}`);
+  return (
+    <button type="button" onClick={onOpen} title={`About ${contact.displayName}`} className="flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-1 rounded-2xl px-1 text-left transition duration-200 ease-out-expo hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] active:scale-[0.98]">
+      <Avatar name={contact.displayName} photoURL={contact.photoURL} active={!blocked && isActive(contact, now)} className="h-10 w-10 text-base" />
+      <span className="min-w-0 flex-1 pl-1">
+        <span className="block truncate text-[1.0625rem] font-semibold leading-tight">{contact.displayName}</span>
+        <span className={`block h-5 truncate text-sm ${typing ? 'text-link' : 'text-muted'}`} aria-live="polite">
+          {line}
+        </span>
+      </span>
+    </button>
+  );
+};
+
+/** What a search found, or null when nothing is being looked for. */
+function useSearch(contactId: string, words: string) {
+  const [results, setResults] = useState<Message[] | null>(null);
+  useEffect(() => {
+    if (!words) {
+      setResults(null);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(
+      () => searchMessages(contactId, words).then((found) => current && setResults(found), () => current && setResults([])),
+      220
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [contactId, words]);
+  return words ? results : null;
 }
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ 
-  currentUser, 
-  selectedUser, 
-  onBack,
-  isMobile 
-}) => {
-  const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const messagesRef = collection(db, 'messages');
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const emojiPickerRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  const chatAreaRef = useRef<HTMLDivElement>(null);
+const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
 
+const beside = () => matchMedia('(min-width: 1280px)').matches;
+
+interface ChatWindowProps {
+  myUid: string;
+  contact: Contact;
+  online: boolean;
+  dark: boolean;
+  /** A message to open the chat at. */
+  start: { id: string } | null;
+  onOpenChat: (id: string) => void;
+  onBack: () => void;
+}
+
+const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, start, onOpenChat, onBack }) => {
+  const contactId = contact.id;
+  const chat = live.use((state) => state.chats?.[contactId]) ?? EMPTY_CHAT;
+  const [showThemes, setShowThemes] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const [replying, setReplying] = useState<Message | null>(null);
+  const [showContact, setShowContact] = useState(false);
+  const [editing, setEditing] = useState<Message | null>(null);
+  /** A message to go to, from the person's page or from outside the chat. */
+  const [goTo, setGoTo] = useState(start);
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    if (start) setGoTo(start);
+  }, [start]);
+  const [menu, setMenu] = useState<{ id: string; at: Place } | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
+  const [asking, setAsking] = useState<{ about: 'delete' | 'forward' | 'info'; messages: Message[] } | null>(null);
+  const starred = live.use((state) => state.starred);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(''), 2200);
+    return () => clearTimeout(timer);
+  }, [note]);
+  const windowRef = useRef<HTMLElement>(null);
+  const term = searching ? search.trim() : '';
+  const results = useSearch(contactId, term);
 
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
+  const closeSearch = useCallback(() => {
+    setSearching(false);
+    setSearch('');
   }, []);
-
+  useBack(searching, closeSearch);
+  // Not autoFocus: coming from the person's page, the chat can't take the focus until that has closed.
+  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (!user) {
-        navigate('/login');
-      }
-    });
+    if (searching) searchRef.current?.focus();
+  }, [searching]);
 
-    return () => unsubscribe();
-  }, [navigate]);
-
-  useEffect(() => {
-    const q = query(
-      messagesRef,
-      where('participants', 'array-contains', currentUser.uid),
-      orderBy('createdAt', 'asc'),
-      limit(50)
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      try {
-        const updatedMessages = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        } as Message)).filter(msg => msg.participants.includes(selectedUser.id || selectedUser.uid));
-        setMessages(updatedMessages);
-
-        // Mark messages as delivered
-        updatedMessages.forEach(async (msg) => {
-          if (msg.recipientUid === currentUser.uid && !msg.delivered) {
-            await updateDoc(doc(messagesRef, msg.id), { delivered: true });
-          }
-        });
-      } catch (error) {
-        console.error("Error in onSnapshot:", error);
-      }
-    });
-
-    return () => unsubscribe();
-  }, [currentUser.uid, selectedUser.id, selectedUser.uid]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  useEffect(() => {
-    const markMessagesAsRead = async () => {
-      try {
-        const unreadMessages = messages.filter(
-          (msg: Message) => msg.recipientUid === currentUser.uid && !msg.read
-        );
-        
-        for (const msg of unreadMessages) {
-          await updateDoc(doc(messagesRef, msg.id), { read: true });
-        }
-      } catch (error) {
-        console.error("Error marking messages as read:", error);
-      }
+  const { blocked } = chat;
+  const openContact = () => (onPhone() ? movePage('push', () => setShowContact(true), undefined, 'contact') : setShowContact((open) => !open));
+  const closeContact = useCallback((then?: () => void) => {
+    const change = () => {
+      setShowContact(false);
+      then?.();
     };
-
-    markMessagesAsRead();
-  }, [messages, currentUser.uid]);
-
-  const sendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (message.trim() === '') return;
-
-    if (!isOnline) {
-      alert("You are currently offline. Please check your internet connection and try again.");
-      return;
-    }
-
-    try {
-      const newMessage = {
-        text: message,
-        createdAt: serverTimestamp(),
-        uid: currentUser.uid,
-        displayName: currentUser.displayName,
-        photoURL: currentUser.photoURL,
-        recipientUid: selectedUser.id,
-        participants: [currentUser.uid, selectedUser.id],
-        delivered: false,
-        read: false,
-      };
-
-      console.log("Sending message:", newMessage);
-      const docRef = await addDoc(messagesRef, newMessage);
-      console.log("Message sent, docRef:", docRef.id);
-      setMessage('');
-
-      // Simulate delivery after a short delay
-      setTimeout(async () => {
-        try {
-          await updateDoc(doc(messagesRef, docRef.id), { delivered: true });
-          console.log("Message marked as delivered");
-        } catch (error) {
-          console.error("Error marking message as delivered:", error);
-        }
-      }, 1000);
-    } catch (error) {
-      console.error("Error sending message:", error);
-    }
-  };
-
-  const renderMessageContent = (message: Message) => {
-    if (message.text === ':nudge:') {
-      const isCurrentUser = message.uid === currentUser.uid;
-      const nudgeIcon = isCurrentUser ? NudgeSendIcon : NudgeReceiveIcon;
-      return (
-        <img 
-          src={nudgeIcon} 
-          alt="Nudge" 
-          className="nudge-icon"
-        />
-      );
-    }
-    
-    // Existing message rendering logic
-    return message.text;
-  };
-
-  const renderMessage = (message: Message) => {
-    const isNudge = message.text === ':nudge:';
-    const isCurrentUser = message.uid === currentUser.uid;
-    const isEmoji = isOnlyEmojis(message.text);
-
-    const renderStatusIndicators = () => (
-      <div className={`flex items-center text-xs whitespace-nowrap ${isEmoji || isNudge ? 'emoji-status' : ''}`}>
-        <span>{formatTimestamp(message.createdAt)}</span>
-        {isCurrentUser && (
-          <span className="ml-1 read-status">
-            <span className="double-tick">✓✓</span>
-            {message.read && <span className="read-indicator">R</span>}
-          </span>
-        )}
-      </div>
-    );
-
-    return (
-      <div
-        className={`flex ${isCurrentUser ? 'justify-end' : 'justify-start'} mb-2`}
-        key={message.id}
-      >
-        {isNudge ? (
-          <div className="nudge-container">
-            {renderMessageContent(message)}
-            {renderStatusIndicators()}
-          </div>
-        ) : (
-          <div
-            className={`max-w-[70%] ${
-              isEmoji ? 'emoji-only' : 'rounded-lg py-1 px-2'
-            } ${
-              isCurrentUser
-                ? isEmoji ? '' : 'bg-[#4E9FE5] text-white message-sent'
-                : isEmoji ? '' : 'bg-white text-gray-800 message-received'
-            }`}
-          >
-            <div className={`flex items-end ${isEmoji ? 'flex-col' : 'justify-between'}`}>
-              <p className={`${isEmoji ? 'text-4xl' : 'text-sm'} mr-2`}>{renderMessageContent(message)}</p>
-              {renderStatusIndicators()}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const handleEmojiClick = (emojiData: EmojiClickData) => {
-    setMessage(prevMessage => prevMessage + emojiData.emoji);
-  };
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (emojiPickerRef.current && !emojiPickerRef.current.contains(event.target as Node)) {
-        setShowEmojiPicker(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    if (onPhone()) movePage('pop', change, undefined, 'contact');
+    else change();
   }, []);
+  const leaveContact = useCallback(() => closeContact(), [closeContact]);
+  /** On a wide screen the page sits next to the chat, so it can stay open. */
+  const backToChat = (then: () => void) => (beside() ? then() : closeContact(then));
 
-  const isOnlyEmojis = (text: string) => {
-    const emojiRegex = /^[\p{Emoji}]+$/u;
-    return emojiRegex.test(text);
-  };
+  // Nothing in a covered chat can be reached with the keyboard.
+  useLayoutEffect(() => {
+    if (windowRef.current) windowRef.current.inert = showContact && !beside();
+  }, [showContact]);
 
-  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    // Check if the click is not on a message bubble, emoji, or nudge icon
-    if (!(e.target as HTMLElement).closest('.message-sent, .message-received, .emoji-only, .nudge-container')) {
-      sendNudge();
-    }
-  };
-
-  const handleDoubleTap = (() => {
-    let lastTap = 0;
-    const delay = 300; // ms
-
-    return (e: React.TouchEvent<HTMLDivElement>) => {
-      const currentTime = new Date().getTime();
-      const tapLength = currentTime - lastTap;
-      if (tapLength < delay && tapLength > 0) {
-        // Check if the tap is not on a message bubble, emoji, or nudge icon
-        if (!(e.target as HTMLElement).closest('.message-sent, .message-received, .emoji-only, .nudge-container')) {
-          sendNudge();
-          if (navigator.vibrate) {
-            navigator.vibrate(200); // Vibrate for 200ms
-          }
-        }
-      }
-      lastTap = currentTime;
-    };
-  })();
-
-  const sendNudge = async () => {
-    if (!isOnline) {
-      alert("You are currently offline. Please check your internet connection and try again.");
-      return;
-    }
-
-    try {
-      const newMessage = {
-        text: ':nudge:',
-        createdAt: serverTimestamp(),
-        uid: currentUser.uid,
-        displayName: currentUser.displayName,
-        photoURL: currentUser.photoURL,
-        recipientUid: selectedUser.id,
-        participants: [currentUser.uid, selectedUser.id],
-        delivered: false,
-        read: false,
-      };
-
-      console.log("Sending nudge:", newMessage);
-      const docRef = await addDoc(messagesRef, newMessage);
-      console.log("Nudge sent, docRef:", docRef.id);
-
-      // Simulate delivery after a short delay
-      setTimeout(async () => {
-        try {
-          await updateDoc(doc(messagesRef, docRef.id), { delivered: true });
-          console.log("Nudge marked as delivered");
-        } catch (error) {
-          console.error("Error marking nudge as delivered:", error);
-        }
-      }, 1000);
-    } catch (error) {
-      console.error("Error sending nudge:", error);
-    }
-  };
-
+  // Everything here counts as read, but only while the chat is actually on screen.
+  const newest = chat.messages.reduce((seq, m) => (m.uid !== myUid ? Math.max(seq, m.seq) : seq), 0);
+  const unread = newest > chat.myRead;
   useEffect(() => {
-    const chatArea = chatAreaRef.current;
-    if (chatArea) {
-      const preventDefaultForScrolling = (e: TouchEvent) => {
-        if (e.touches.length > 1) {
-          e.preventDefault();
-        }
-      };
-      
-      chatArea.addEventListener('touchstart', preventDefaultForScrolling, { passive: false });
-      return () => {
-        chatArea.removeEventListener('touchstart', preventDefaultForScrolling);
-      };
-    }
+    if (!unread) return;
+    const markRead = () => document.visibilityState === 'visible' && reportSeen(contactId, newest, true);
+    markRead();
+    document.addEventListener('visibilitychange', markRead);
+    return () => document.removeEventListener('visibilitychange', markRead);
+  }, [contactId, newest, unread]);
+
+  // Opening a chat that was marked as unread is enough to unmark it.
+  const [flagged] = useState(chat.flagged);
+  useEffect(() => {
+    if (flagged) changeSettings(contactId, { flagged: false }).catch(() => undefined);
+  }, [flagged, contactId]);
+
+  // Their nudge shakes the chat.
+  const last = chat.messages[chat.messages.length - 1];
+  const lastId = useRef(last?.id);
+  useEffect(() => {
+    if (!last || last.id === lastId.current) return;
+    lastId.current = last.id;
+    if (last.kind !== 'nudge' || last.uid === myUid) return;
+    navigator.vibrate?.([60, 40, 60]);
+    if (!motionOk()) return;
+    windowRef.current?.animate(
+      [0, -10, 9, -7, 6, -3, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+      { duration: 420, easing: 'ease-out' }
+    );
+  }, [last, myUid]);
+
+  const handleNudge = useCallback(() => {
+    if (!online || blocked) return;
+    navigator.vibrate?.(25);
+    setError('');
+    sendNudge(contactId).catch((e) => setError(isBlockedError(e) ? `${contact.displayName} can’t get messages from you.` : 'Your nudge wasn’t sent. Try again.'));
+  }, [contactId, contact.displayName, online, blocked]);
+
+  const handleReact = useCallback(
+    (messageId: string, emoji: string | null) => {
+      setReaction(contactId, messageId, emoji).catch((e) => {
+        console.error('Could not save reaction:', e);
+        setError('Your reaction wasn’t saved. Try again.');
+      });
+    },
+    [contactId]
+  );
+
+  // ---- What can be done with messages
+  const startReply = useCallback((message: Message | null) => {
+    setEditing(null);
+    setReplying(message);
   }, []);
+  const openMenu = useCallback((id: string, at: Place) => setMenu({ id, at }), []);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const stopPicking = useCallback(() => setSelected(null), []);
+  useBack(!!selected, stopPicking);
+  const toggleSelected = useCallback(
+    (id: string) =>
+      setSelected((before) => {
+        const next = new Set(before);
+        if (!next.delete(id)) next.add(id);
+        return next.size ? next : null;
+      }),
+    []
+  );
+  const picked = selected ? chat.messages.filter((m) => selected.has(m.id)) : [];
+  const nobody = selected && !picked.length;
+  useEffect(() => {
+    if (nobody) setSelected(null);
+  }, [nobody]);
+  // Escape stops picking, unless something on top of the chat takes it.
+  useEffect(() => {
+    if (!selected || asking) return;
+    const escape = (e: KeyboardEvent) => e.key === 'Escape' && stopPicking();
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [selected, asking, stopPicking]);
+
+  const star = (messages: Message[], on: boolean) => {
+    setNote(on ? 'Starred' : 'Star removed');
+    Promise.all(messages.filter(({ id }) => starred.has(id) !== on).map(({ id }) => setStar(id, on))).catch(() => setError('That wasn’t saved. Try again.'));
+  };
+  const copy = (messages: Message[]) => {
+    const words = messages.length === 1 ? messages[0].text : messages.map((m) => `${nameOf(m.uid)}: ${m.text}`).join('\n');
+    navigator.clipboard?.writeText(words).then(() => setNote('Copied'), () => setError('That couldn’t be copied.'));
+  };
+  const hasWords = ({ kind, text }: Message) => !!text && ['text', 'photo', 'video', 'file'].includes(kind);
+  const remove = (messages: Message[], everyone: boolean) => {
+    setAsking(null);
+    setSelected(null);
+    Promise.all(messages.map(({ id }) => deleteMessage(id, everyone))).catch(() => setError(messages.length > 1 ? 'Some messages weren’t deleted. Try again.' : 'The message wasn’t deleted. Try again.'));
+  };
+  const held = menu && chat.messages.find(({ id }) => id === menu.id);
+  const itemsFor = (message: Message): MenuItem[] => {
+    const live = message.kind !== 'deleted';
+    const isStarred = starred.has(message.id);
+    const items: (MenuItem | false)[] = [
+      live && !blocked && message.kind !== 'nudge' && { label: 'Reply', Icon: ReplyArrow, run: () => startReply(message) },
+      hasWords(message) && { label: 'Copy', Icon: Copy, run: () => copy([message]) },
+      !blocked &&
+        canEdit(message) && {
+          label: 'Edit',
+          Icon: Pencil,
+          run: () => {
+            setReplying(null);
+            setEditing(message);
+          },
+        },
+      canForward(message) && { label: 'Forward', Icon: CornerUpRight, run: () => setAsking({ about: 'forward', messages: [message] }) },
+      live && message.kind !== 'nudge' && { label: isStarred ? 'Remove star' : 'Star', Icon: isStarred ? StarOff : Star, run: () => star([message], !isStarred) },
+      live && !!chat.group && message.uid === myUid && { label: 'Info', Icon: Info, run: () => setAsking({ about: 'info', messages: [message] }) },
+      { label: 'Select', Icon: CheckSquare, run: () => setSelected(new Set([message.id])) },
+      { label: 'Delete', Icon: Trash2, danger: true, run: () => setAsking({ about: 'delete', messages: [message] }) },
+    ];
+    return items.filter((item): item is MenuItem => !!item);
+  };
+  const allStarred = picked.length > 0 && picked.every(({ id }) => starred.has(id));
+  const starrable = picked.filter(({ kind }) => kind !== 'deleted' && kind !== 'nudge');
+  const pickedButton = (label: string, icon: React.ReactNode, disabled: boolean, run: () => void) => (
+    <button type="button" className="icon-button disabled:opacity-40" disabled={disabled} onClick={run} aria-label={label} title={label}>
+      {icon}
+    </button>
+  );
 
   return (
-    <div className="flex-1 flex flex-col bg-white max-w-4xl mx-auto w-full">
-      <div className="sticky top-0 z-10 p-4 border-b border-gray-200 flex items-center bg-white shadow-sm">
-        {isMobile && (
-          <button 
-            onClick={onBack}
-            className="mr-3 p-2 rounded-full hover:bg-gray-100"
-            aria-label="Back"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
+    <div className="relative isolate flex min-w-0 flex-1">
+    <section
+      ref={windowRef}
+      aria-label={`Chat with ${contact.displayName}`}
+      data-theme={chat.theme}
+      className="chat-theme chat-enter relative flex min-w-0 flex-1 flex-col bg-surface"
+    >
+      <header className="glass-bar absolute inset-x-0 top-0 z-[7] flex h-[var(--head)] items-center gap-1 px-1.5 pt-[env(safe-area-inset-top)] md:px-4">
+        {selected ? (
+          <div className="fade-in flex min-w-0 flex-1 items-center" role="toolbar" aria-label="Picked messages">
+            {pickedButton('Stop picking', <X size={23} />, false, stopPicking)}
+            <span className="min-w-0 flex-1 truncate pl-1 text-lg font-semibold tabular-nums" role="status">
+              {picked.length}
+              <span className="sr-only"> picked</span>
+            </span>
+            {pickedButton('Copy', <Copy size={20} />, !picked.length || !picked.every(hasWords), () => (copy(picked), stopPicking()))}
+            {pickedButton(allStarred ? 'Remove star' : 'Star', allStarred ? <StarOff size={21} /> : <Star size={21} />, !starrable.length, () => (star(starrable, !allStarred), stopPicking()))}
+            {pickedButton('Forward', <CornerUpRight size={22} />, !picked.length || !picked.every(canForward), () => setAsking({ about: 'forward', messages: picked }))}
+            {pickedButton('Delete', <Trash2 size={21} />, !picked.length, () => setAsking({ about: 'delete', messages: picked }))}
+          </div>
+        ) : (
+        <>
+        <button type="button" onClick={onBack} className="icon-button md:hidden" aria-label="Back to chats">
+          <ArrowLeft size={23} />
+        </button>
+        {searching ? (
+          <input
+            ref={searchRef}
+            type="search"
+            enterKeyHint="search"
+            value={search}
+            maxLength={100}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && closeSearch()}
+            placeholder={`Search ${contact.displayName}`}
+            aria-label="Search this chat"
+            className="field pop-in min-w-0 flex-1 rounded-full py-2"
+          />
+        ) : (
+          <Title contact={contact} chat={chat} onOpen={openContact} />
+        )}
+        {results && (
+          <span className="shrink-0 pl-2 text-sm tabular-nums text-muted" role="status">
+            {results.length}
+            <span className="sr-only"> found</span>
+          </span>
+        )}
+        {!searching && !blocked && (
+          <button type="button" className="icon-button" onClick={() => setShowThemes(true)} aria-label="Chat theme" title="Chat theme">
+            <Palette size={21} />
           </button>
         )}
-        <div className="w-10 h-10 rounded-full bg-[#4E9FE5] flex items-center justify-center mr-3">
-          {selectedUser.photoURL ? (
-            <img src={selectedUser.photoURL} alt={selectedUser.displayName || ''} className="w-10 h-10 rounded-full" />
-          ) : (
-            <span className="text-xl font-bold text-white">{selectedUser.displayName?.[0] || ''}</span>
-          )}
-        </div>
-        <div>
-          <h2 className="text-lg font-semibold text-gray-800">{selectedUser.displayName}</h2>
-          <p className="text-sm text-gray-500">{isOnline ? 'Online' : 'Offline'}</p>
-        </div>
-      </div>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => (searching ? closeSearch() : setSearching(true))}
+          aria-label={searching ? 'Close search' : 'Search messages'}
+          title={searching ? 'Close search' : 'Search messages'}
+        >
+          {searching ? <X size={21} /> : <Search size={21} />}
+        </button>
+        </>
+        )}
+      </header>
 
-      <div 
-        ref={chatAreaRef}
-        className="flex-grow p-4 overflow-y-auto bg-[#E8EEF1]"
-        onTouchStart={handleDoubleTap}
-        onDoubleClick={handleDoubleClick}
-      >
-        {messages.map((msg: Message) => renderMessage(msg))}
-        <div ref={bottomRef} />
-      </div>
-      <div className="p-4 bg-white">
-        {!isOnline && (
-          <div className="mb-2 flex items-center justify-center text-red-500">
-            <WifiOff className="h-4 w-4 mr-2" />
-            <span>You are offline. Messages cannot be sent at this time.</span>
-          </div>
+      {note && (
+        <p role="status" className="pop-in pointer-events-none absolute inset-x-0 top-[calc(var(--head)+0.75rem)] z-[8] mx-auto w-fit max-w-[88%] truncate rounded-full bg-ink px-4 py-2 text-sm font-medium text-surface shadow-lift">
+          {note}
+        </p>
+      )}
+
+      <div className="chat-canvas relative flex min-h-0 flex-1 flex-col">
+        <ThemeScene key={chat.theme} theme={chat.theme} />
+        <MessageList
+          myUid={myUid}
+          contact={contact}
+          chat={chat}
+          online={online}
+          menuFor={held ? held.id : null}
+          selected={selected}
+          onMenu={openMenu}
+          onSelect={toggleSelected}
+          goTo={goTo}
+          results={results}
+          term={results ? term : ''}
+          onNudge={handleNudge}
+          onSticker={(id) => sendSticker(contactId, id).catch(() => setError('Your sticker wasn’t sent. Try again.'))}
+          onReact={handleReact}
+          onReply={startReply}
+          onError={setError}
+        />
+        {blocked ? (
+          <footer className="relative z-[6] flex shrink-0 items-center gap-3 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+            <p className="min-w-0 flex-1 text-sm text-muted">{error || `You blocked ${contact.displayName}.`}</p>
+            <button type="button" className="quiet-button min-h-11" onClick={() => changeSettings(contactId, { blocked: false }).then(() => setError(''), () => setError('That didn’t work. Try again.'))}>
+              Unblock
+            </button>
+          </footer>
+        ) : (
+        <Composer
+          myUid={myUid}
+          contactId={contactId}
+          contactName={contact.displayName}
+          online={online}
+          dark={dark || isNight(chat.theme)}
+          error={error}
+          onError={setError}
+          onNudge={handleNudge}
+          replying={replying}
+          onReplying={setReplying}
+          editing={editing}
+          onEditing={setEditing}
+          last={chat.messages[chat.messages.length - 1] ?? null}
+        />
         )}
-        <form onSubmit={sendMessage} className="flex items-center space-x-2">
-          <button 
-            type="button" 
-            className="text-gray-500 hover:text-[#4E9FE5]" 
-            aria-label="Attach file"
-            disabled={!isOnline}
-          >
-            <Paperclip className="h-5 w-5" />
-          </button>
-          <button 
-            type="button" 
-            className="text-gray-500 hover:text-[#4E9FE5]" 
-            aria-label="Emoji"
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            disabled={!isOnline}
-          >
-            <Smile className="h-5 w-5" />
-          </button>
-          <div className="relative flex-grow">
-            <input
-              type="text"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={isOnline ? "Type a message..." : "You are offline"}
-              className="w-full bg-gray-100 border-none rounded-full py-3 px-6 focus:ring-2 focus:ring-[#4E9FE5] transition-all duration-300"
-              disabled={!isOnline}
-            />
-            {showEmojiPicker && (
-              <div ref={emojiPickerRef} className="absolute bottom-12 left-0">
-                <EmojiPicker onEmojiClick={handleEmojiClick} />
-              </div>
-            )}
-          </div>
-          <button 
-            type="submit" 
-            className={`rounded-full ${isOnline ? 'bg-[#4E9FE5] hover:bg-opacity-90' : 'bg-gray-400 cursor-not-allowed'} text-white p-3 transition-all duration-300`}
-            aria-label="Send message"
-            disabled={!isOnline}
-          >
-            <Send className="h-5 w-5" />
-          </button>
-        </form>
       </div>
+    </section>
+
+      {showContact && (
+        <ContactPage
+          myUid={myUid}
+          contact={contact}
+          chat={chat}
+          online={online}
+          onClose={leaveContact}
+          onSearch={() => backToChat(() => setSearching(true))}
+          onTheme={() => setShowThemes(true)}
+          onNudge={() => backToChat(handleNudge)}
+          onShow={(id) =>
+            backToChat(() => {
+              closeSearch();
+              setGoTo({ id });
+            })
+          }
+          onOpenChat={onOpenChat}
+          onDeleted={onBack}
+        />
+      )}
+
+      {held && menu && (
+        <Menu
+          key={menu.id}
+          at={menu.at}
+          side={held.uid === myUid ? 'right' : 'left'}
+          label="Message"
+          items={itemsFor(held)}
+          onClose={closeMenu}
+          header={
+            !blocked && held.kind !== 'deleted' ? (
+              <span className="flex">
+                {REACTIONS.map((emoji, i) => {
+                  const on = held.reactions[myUid] === emoji;
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        handleReact(held.id, on ? null : emoji);
+                        closeMenu();
+                      }}
+                      aria-label={`React with ${emoji}`}
+                      aria-pressed={on}
+                      style={{ animationDelay: `${i * 28}ms` }}
+                      className="reaction group/r h-11 w-11 rounded-full text-[1.45rem] aria-pressed:bg-soft"
+                    >
+                      <span className="block transition-transform duration-300 ease-spring group-active/r:scale-90 [@media(hover:hover)]:group-hover/r:-translate-y-1 [@media(hover:hover)]:group-hover/r:scale-125">{emoji}</span>
+                    </button>
+                  );
+                })}
+              </span>
+            ) : undefined
+          }
+        />
+      )}
+      {asking?.about === 'delete' && (
+        <DeleteDialog count={asking.messages.length} everyone={asking.messages.every((m) => canTakeBack(m, chat))} onClose={() => setAsking(null)} onDelete={(everyone) => remove(asking.messages, everyone)} />
+      )}
+      {asking?.about === 'info' && <InfoDialog message={asking.messages[0]} chat={chat} onClose={() => setAsking(null)} />}
+      {asking?.about === 'forward' && (
+        <ForwardDialog
+          messages={asking.messages}
+          onClose={() => setAsking(null)}
+          onError={() => setError('Some messages weren’t forwarded. Try again.')}
+          onSent={(ids) => {
+            setAsking(null);
+            setSelected(null);
+            setNote(ids.length > 1 ? `Forwarded to ${ids.length} chats` : `Forwarded to ${nameOf(ids[0])}`);
+          }}
+        />
+      )}
+
+      {showThemes && (
+        <ThemePicker
+          current={chat.theme}
+          name={contact.displayName}
+          onPick={(theme) => setTheme(contactId, theme).catch(() => setError('The theme wasn’t saved. Try again.'))}
+          onClose={() => setShowThemes(false)}
+        />
+      )}
     </div>
   );
 };

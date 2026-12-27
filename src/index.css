@@ -2,40 +2,1228 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The lettering on the stickers. */
+@font-face {
+  font-family: 'Chewy';
+  src: url('./media/fonts/chewy.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Lilita One';
+  src: url('./media/fonts/lilita-one.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Bangers';
+  src: url('./media/fonts/bangers.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Pacifico';
+  src: url('./media/fonts/pacifico.woff2') format('woff2');
+  font-display: block;
+}
+
+:root {
+  color-scheme: light;
+  /* A real spring: quick, 3% too far, and back. For things that are picked up, sent or tapped. */
+  --spring: linear(0, 0.038, 0.131, 0.252, 0.383, 0.512, 0.629, 0.731, 0.815, 0.883, 0.935, 0.973, 0.999, 1.016, 1.026, 1.031, 1.031, 1.03, 1.026, 1.022, 1.018, 1.014, 1.011, 1.008, 1);
+  --glide: cubic-bezier(0.16, 1, 0.3, 1);
+  --brand-from: #00c6ff;
+  --brand-to: #0098f5;
+  --on-brand: #ffffff;
+  --accent: #0091ea;
+  --surface: #ffffff;
+  --canvas: #e6f3fd;
+  --soft: #f4f6f8;
+  --ink: #14181f;
+  --muted: #636b78;
+  --line: #e8ecf1;
+  --link: #0077cc;
+  --danger: #b42318;
+  --ring-seen: #c3cad4;
+  --dock: #ffffff;
+  --dock-shine: #ffffff;
+  --lift: 0 18px 50px -12px rgb(40 140 220 / 0.35);
+  --card: 0 3px 12px rgb(30 60 100 / 0.13);
+}
+
+.dark {
+  color-scheme: dark;
+  --brand-from: #0b7bb5;
+  --brand-to: #0867b8;
+  --surface: #171b22;
+  --canvas: #0d1118;
+  --soft: #232934;
+  --ink: #eef1f6;
+  --muted: #a0a9b8;
+  --line: #2b323e;
+  --link: #74b4ff;
+  --danger: #ff9b90;
+  --ring-seen: #4a5362;
+  --dock: #272e3a;
+  --dock-shine: rgb(255 255 255 / 0.1);
+  --lift: 0 18px 50px -12px rgb(0 0 0 / 0.6);
+  --card: 0 2px 8px rgb(0 0 0 / 0.4);
+}
+
 @layer base {
+  /* Everything is measured in rem, so this sets the size of the whole app. */
   html {
-    font-family: 'Poppins', 'San Serif', system-ui, sans-serif;
+    font-size: 93.75%;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-feature-settings: 'cv11';
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 87.5%;
+    }
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html,
+  body {
+    /* Pulling down in a chat must not reload the page. */
+    overscroll-behavior: none;
+  }
+  button,
+  label {
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: #00acff55;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--link);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
   }
 }
 
-body {
-  @apply text-base;
+@layer components {
+  .icon-button {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition duration-200 ease-out-expo hover:bg-soft hover:text-ink active:scale-90 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .brand-button {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-on-brand transition duration-200 ease-out-expo hover:bg-white/15 active:scale-90;
+    outline-color: currentColor;
+  }
+
+  /* Hike's blue sky, with the sun coming in from the top left. */
+  .brand-sky {
+    color: var(--on-brand);
+    background:
+      radial-gradient(22rem 11rem at 8% -3rem, rgb(255 255 255 / 0.3), transparent 70%),
+      radial-gradient(20rem 12rem at 105% 5rem, rgb(0 30 120 / 0.22), transparent 70%),
+      linear-gradient(115deg, var(--brand-from), var(--brand-to));
+  }
+
+  .count {
+    @apply flex h-[1.375rem] min-w-[1.375rem] shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-medium tabular-nums text-white;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-line bg-soft px-4 py-3 text-ink transition-colors duration-200 placeholder:text-muted focus:border-link;
+  }
+
+  .primary-button {
+    @apply inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 py-2 font-semibold text-white transition duration-300 ease-spring hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60;
+    background-image: linear-gradient(rgb(255 255 255 / 0.12), transparent 60%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 8px 18px -8px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+  .primary-button:disabled {
+    box-shadow: none;
+  }
+
+  .quiet-button {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-surface px-6 py-2 font-semibold text-ink transition duration-200 ease-out-expo hover:bg-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .dialog {
+    @apply m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-surface p-6 text-ink shadow-2xl backdrop:bg-black/50;
+    overscroll-behavior: contain;
+  }
+
+  /* Frosted glass: whatever scrolls underneath shines through. */
+  .glass-bar {
+    background: color-mix(in srgb, var(--bar) 76%, transparent);
+    backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .glass-bar {
+      background: var(--surface);
+    }
+  }
+
+  /* The whole app. Follows the visible part of the screen when a keyboard opens. */
+  .app-frame {
+    @apply fixed inset-x-0 flex justify-center;
+    top: var(--app-top, 0px);
+    height: calc(100dvh - var(--keyboard, 0px));
+  }
 }
 
-h1, h2, h3, h4, h5, h6 {
-  @apply font-semibold;
+/* Little drawings on the sign-in page and the empty desktop screen. */
+.doodles::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--doodle, var(--accent));
+  opacity: 0.07;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M30 26c14 0 22 7 22 17s-8 17-22 17l-6 0-9 5 2-8c-5-3-8-8-8-14 0-10 7-17 21-17zM22 42h.1M30 42h.1M38 42h.1'/%3E%3Cpath d='M122 48c-16-11-12-25-4-25 4 0 4 5 4 5s0-5 4-5c8 0 12 14-4 25z'/%3E%3Cpath d='M184 40l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z'/%3E%3Ccircle cx='74' cy='110' r='15'/%3E%3Cpath d='M69 106v2M79 106v2M67 114q7 7 14 0'/%3E%3Cpath d='M142 100h26l-3 24h-20zM168 105q10 1 6 9-2 3-7 3M150 92q-3-4 0-8M159 92q-3-4 0-8'/%3E%3Cpath d='M26 152v28M26 152l18-5v27'/%3E%3Ccircle cx='20' cy='180' r='6'/%3E%3Ccircle cx='38' cy='174' r='6'/%3E%3Cpath d='M100 164l40 10-24 8-4 18zM140 174l-28 9'/%3E%3Cpath d='M190 160q-10 14 4 24 10 4 16-4-16 0-20-20z'/%3E%3C/svg%3E");
 }
 
-h1 {
-  @apply text-4xl;
+/* Movement. Everything settles with the same quick, soft curve. */
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.86);
+  }
+  35% {
+    opacity: 1;
+  }
+}
+.message-in {
+  animation: message-in 460ms var(--spring);
+}
+/* Mine come up out of the message box. */
+@keyframes message-out {
+  from {
+    opacity: 0;
+    transform: translateY(2.75rem) scale(0.8);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.message-out {
+  animation-name: message-out;
 }
 
-h2 {
-  @apply text-3xl;
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.pop-in {
+  animation: pop-in 380ms var(--spring);
 }
 
-h3 {
-  @apply text-2xl;
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+.menu-in {
+  animation: menu-in 240ms var(--glide);
 }
 
-h4 {
-  @apply text-xl;
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+@media (min-width: 768px) {
+  .chat-enter {
+    animation: fade-in 260ms ease-out;
+  }
+}
+@media (max-width: 639px) {
+  /* On phones a dialog is a sheet that comes up from the bottom, within reach of a thumb. */
+  .dialog:not(.dialog-full) {
+    width: 100%;
+    max-width: none;
+    max-height: min(88dvh, calc(100dvh - var(--keyboard, 0px) - 1rem));
+    margin: auto 0 var(--keyboard, 0px);
+    padding: 1.75rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+    border-radius: 1.5rem 1.5rem 0 0;
+  }
+  .dialog:not(.dialog-full)::before {
+    content: '';
+    position: absolute;
+    top: 0.6rem;
+    left: 50%;
+    width: 2.5rem;
+    height: 0.25rem;
+    translate: -50%;
+    border-radius: 1rem;
+    background: var(--line);
+  }
+  .dialog:not(.dialog-full)[open] {
+    animation: sheet-in 340ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* Browsers that can't move whole pages, see below, slide the new one in a little. */
+@supports not (view-transition-name: none) {
+  @media (max-width: 767px) {
+    .chat-enter,
+    .list-enter {
+      --from: 3rem;
+      animation: slide-in 320ms var(--glide);
+    }
+    .list-enter {
+      --from: -3rem;
+    }
+  }
 }
 
-h5 {
-  @apply text-lg;
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.story-progress {
+  transform-origin: left;
+  animation: fill 5s linear;
 }
 
-h6 {
-  @apply text-base;
+/* iPhones zoom into the page when a smaller field is tapped. */
+@media (pointer: coarse) {
+  input:not([type='file']),
+  textarea:not([hidden]) {
+    font-size: max(1rem, 16px);
+  }
+}
+
+/* The round button next to the message box: lit from above, with a soft shadow of its own colour. */
+.my-bubble.send-button {
+  background: linear-gradient(160deg, var(--send, var(--bubble)), var(--send-end, var(--bubble-end)));
+}
+.send-button {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 1px rgb(0 0 0 / 0.14),
+    0 6px 14px -5px color-mix(in srgb, var(--bubble) 70%, transparent);
+}
+/* The hand draws back and pokes, then the waves go out one after the other. */
+.nudge-icon .nudge-finger {
+  transition: transform 260ms var(--spring);
+}
+button:active > * > .nudge-icon .nudge-finger {
+  transform: translateX(6px);
+}
+@keyframes finger-poke {
+  30% {
+    transform: translateX(8px);
+  }
+  55% {
+    transform: translateX(-7px);
+  }
+}
+@keyframes wave-out {
+  0%,
+  35% {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+.nudge:hover .nudge-finger,
+[data-tapped] .nudge-finger {
+  animation: finger-poke 420ms var(--glide);
+}
+.nudge:hover .nudge-wave,
+[data-tapped] .nudge-wave {
+  animation: wave-out 480ms ease-out;
+}
+[data-tapped] .nudge-wave:first-child {
+  animation-duration: 620ms;
+}
+/* One that has just arrived pokes twice, and its circle feels it. */
+@keyframes nudged {
+  35% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-7px) rotate(-4deg);
+  }
+}
+.nudge[data-play] .nudge-icon {
+  animation: nudged 420ms var(--glide) 2;
+}
+.nudge[data-play] .nudge-finger {
+  animation: finger-poke 420ms var(--glide) 2;
+}
+.nudge[data-play] .nudge-wave {
+  animation: wave-out 420ms ease-out 2;
+}
+
+/* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
+@media (pointer: coarse) {
+  [data-message] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/* Home tabs sit side by side, so a swipe moves between them. */
+.pager {
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+.pager > * {
+  width: 100%;
+  flex-shrink: 0;
+  overflow: hidden auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* The colour sits on the box around the scroller: on the scroller itself, Chrome leaves out what is behind the corners. */
+.sheet-corners {
+  clip-path: inset(0 round 1rem 1rem 0 0);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.dialog:not(.dialog-full)[open] {
+  animation: pop-in 380ms var(--spring);
+}
+.dialog::backdrop {
+  animation: fade-in 200ms ease-out;
+}
+
+/*
+ * Moving between pages. motion.ts puts the kind of move on <html>, and the browser moves pictures of the old and the
+ * new page. On a phone a chat slides over the list while the list drifts back, and the person's picture flies between
+ * its row and the top of the chat.
+ */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--glide);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+}
+:is([data-move='push'], [data-move='pop'])[data-page='chat'] .chat-enter,
+:is([data-move='push'], [data-move='pop'])[data-page='contact'] .contact-page,
+:is([data-move='push'], [data-move='pop'])[data-page='shared'] .shared-page {
+  view-transition-name: chat;
+}
+/* The picture at the top of a chat, which also travels to the person's own page and back. */
+:is([data-move='push'], [data-move='pop']):not([data-page='shared']) .chat-enter:not(:has(~ .contact-page)) > header [data-face],
+:is([data-move='push'], [data-move='pop'])[data-page='contact'] .contact-face [data-face] {
+  view-transition-name: face;
+}
+[data-move='face'] .my-face {
+  view-transition-name: face;
+}
+::view-transition-group(face) {
+  z-index: 2;
+}
+/* Both pictures show the same face, so the new one simply grows or shrinks into place. */
+::view-transition-old(face) {
+  display: none;
+}
+::view-transition-new(face) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+}
+[data-move='push']::view-transition-old(root),
+[data-move='push']::view-transition-new(root),
+[data-move='pop']::view-transition-old(root),
+[data-move='pop']::view-transition-new(root),
+[data-move='spread']::view-transition-old(root),
+[data-move='spread']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+[data-move='push']::view-transition-new(root),
+[data-move='pop']::view-transition-old(root) {
+  opacity: 0;
+}
+[data-move='push']::view-transition-old(root) {
+  animation: page-back 420ms var(--glide) both;
+}
+[data-move='push']::view-transition-new(chat) {
+  animation: page-over 420ms var(--glide) both;
+}
+[data-move='pop']::view-transition-new(root) {
+  animation: page-back 380ms var(--glide) reverse both;
+  animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
+}
+[data-move='pop']::view-transition-old(chat) {
+  animation: page-off 380ms var(--glide) both;
+}
+@keyframes page-over {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes page-off {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes page-back {
+  to {
+    transform: translateX(-24%);
+    filter: brightness(0.8);
+  }
+}
+/* Dark mode spreads out from the switch. */
+[data-move='spread']::view-transition-new(root) {
+  animation: spread 620ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--press-x) var(--press-y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--press-x) var(--press-y));
+  }
+}
+
+/*
+ * The floating bar. There are two copies of its tabs: a grey one, and a white one on blue that can only be seen
+ * through the mark. So a tab changes colour exactly where the mark passes over it. Home.tsx sets --left and --right,
+ * counted in tabs, to keep the mark next to the finger.
+ */
+.dock {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 6;
+  padding: 2rem 1rem max(0.875rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--surface) 88%, transparent) 75%);
+  transition: transform 380ms var(--glide), opacity 200ms;
+}
+.dock-bar {
+  position: relative;
+  width: min(23rem, 100%);
+  height: 3.875rem;
+  margin: auto;
+  padding: 0.3125rem;
+  border-radius: 99px;
+  pointer-events: auto;
+  touch-action: none;
+  background: color-mix(in srgb, var(--dock) 78%, transparent);
+  backdrop-filter: blur(22px) saturate(1.9);
+  box-shadow:
+    inset 0 1px 0 var(--dock-shine),
+    0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent),
+    0 2px 6px rgb(10 30 70 / 0.08),
+    0 16px 36px -10px rgb(10 40 100 / 0.32);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .dock-bar {
+    background: var(--dock);
+  }
+}
+.dock-cells {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: 100%;
+}
+.dock-lit {
+  position: absolute;
+  inset: 0.3125rem;
+  height: auto;
+  pointer-events: none;
+  color: #fff;
+  background: linear-gradient(rgb(255 255 255 / 0.16), transparent 55%), linear-gradient(90deg, #00a0f2, #0a90e8 50%, #0080da);
+  clip-path: inset(0 calc((3 - var(--right, 2)) / 3 * 100%) 0 calc(var(--left, 1) / 3 * 100%) round 99px);
+  /* What is cut out of a filled icon. */
+  --surface: #0a90e8;
+}
+/* The mark's own shadow. It can't be cast by something that is clipped. */
+.dock-glow {
+  position: absolute;
+  top: 0.3125rem;
+  bottom: 0.3125rem;
+  left: calc(0.3125rem + var(--left, 1) / 3 * (100% - 0.625rem));
+  right: calc(0.3125rem + (3 - var(--right, 2)) / 3 * (100% - 0.625rem));
+  border-radius: 99px;
+  box-shadow: 0 7px 18px -5px rgb(0 140 232 / 0.7);
+}
+.dock-tab {
+  @apply flex min-w-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold;
+}
+button.dock-tab {
+  @apply text-muted transition-colors duration-200 hover:text-ink;
+}
+.dock-tab > svg {
+  width: 1.4375rem;
+  height: 1.4375rem;
+  flex-shrink: 0;
+  transition: transform 300ms var(--spring);
+}
+.dock-bar:has(button:nth-child(1):active) .dock-tab:nth-child(1) > svg,
+.dock-bar:has(button:nth-child(2):active) .dock-tab:nth-child(2) > svg,
+.dock-bar:has(button:nth-child(3):active) .dock-tab:nth-child(3) > svg {
+  transform: scale(0.82);
+}
+@keyframes dock-hop {
+  35% {
+    transform: translateY(-3px) scale(1.14) rotate(-7deg);
+  }
+}
+.dock-lit [data-open] > svg {
+  animation: dock-hop 460ms var(--spring);
+}
+/* The last things in a list can be scrolled clear of the bar. */
+.dock-room > * {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+/* Floats above the end of the bar, and is only there with the chats. */
+.new-chat {
+  position: absolute;
+  right: calc((100% - min(23rem, 100% - 2rem)) / 2);
+  bottom: calc(max(0.875rem, env(safe-area-inset-bottom)) + 4.75rem);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 99px;
+  color: #fff;
+  background: linear-gradient(160deg, #00aaf8, #0080da);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 2px 6px rgb(10 30 70 / 0.12),
+    0 10px 22px -6px rgb(0 128 218 / 0.6);
+  transition: transform 320ms var(--spring), opacity 180ms, filter 200ms;
+}
+.new-chat > svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.new-chat:hover {
+  filter: brightness(1.08);
+}
+.new-chat:active {
+  transform: scale(0.9);
+}
+.new-chat:disabled {
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+}
+/* Before the first chat: an arrow draws itself towards the button. */
+.first-chat:has(.first-arrow) {
+  padding-bottom: 6.5rem;
+}
+.first-arrow {
+  position: absolute;
+  right: calc((100% - min(23rem, 100% - 2rem)) / 2 + 4.25rem);
+  bottom: -2.25rem;
+  height: 8rem;
+}
+.first-arrow path {
+  stroke-dasharray: 1;
+  animation: draw 520ms 900ms var(--glide) backwards;
+}
+.first-arrow path + path {
+  animation: draw 260ms 1380ms var(--glide) backwards;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+}
+@media (max-height: 40rem) {
+  .first-chat:has(.first-arrow) {
+    padding-bottom: 1.25rem;
+  }
+  .first-arrow {
+    display: none;
+  }
+}
+.dock-room > .new-chat-room {
+  padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+}
+/* Out of the way of the keyboard. */
+@media (pointer: coarse) {
+  .list-enter:has(textarea:focus, input:focus) .dock {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  .list-enter:has(textarea:focus, input:focus) .new-chat {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* What was shared: a line under the open tab, which follows a swipe. */
+.shared-mark {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 25%;
+  padding: 0 1.125rem;
+  transform: translateX(calc(var(--at, 0) * 100%));
+}
+.shared-mark::before {
+  content: '';
+  display: block;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.contact-page {
+  animation: none;
+}
+@media (min-width: 1280px) {
+  .contact-page {
+    animation: contact-in 380ms var(--glide);
+  }
+}
+@keyframes contact-in {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+}
+
+/* Picking a reaction: the rest of the chat steps back, and the faces arrive one by one. */
+[data-list] > .message {
+  transition: opacity 220ms ease-out;
+}
+[data-list]:has([data-picking]) > .message:not([data-picking]) {
+  opacity: 0.35;
+}
+@keyframes reaction-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.3);
+  }
+}
+.reaction {
+  animation: reaction-in 420ms var(--spring) backwards;
+}
+
+@keyframes like-pop {
+  from {
+    transform: scale(0.5);
+  }
+}
+@keyframes like-ring {
+  from {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.like-burst {
+  position: relative;
+}
+.like-burst > svg {
+  animation: like-pop 460ms var(--spring);
+}
+.like-burst::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: like-ring 480ms ease-out;
+}
+
+/* The drawing again, underneath, as a plain white shape. */
+.sticker-edge * {
+  fill: #fff !important;
+  stroke: #fff !important;
+  stroke-width: var(--edge, 12px) !important;
+  stroke-linejoin: round;
+  opacity: 1 !important;
+}
+.sticker-edge [fill='none'] {
+  fill: none !important;
+}
+.sticker-edge [stroke='var(--limb)'] {
+  stroke-width: 20px !important;
+}
+.sticker-edge text {
+  stroke-width: 8px !important;
+}
+.sticker-edge .inner {
+  display: none;
+}
+.sticker-edge .words-edge {
+  stroke-width: 15px !important;
+}
+
+/* Stickers rest until they arrive or are hovered. */
+.sticker [class^='st-'] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: 900ms;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: 3;
+}
+.sticker[data-play] .st-wave,
+.sticker:hover .st-wave,
+.sticker-button:focus-visible .st-wave {
+  animation-name: st-wave;
+  transform-origin: 0% 100%;
+}
+.sticker[data-play] .st-shake,
+.sticker:hover .st-shake,
+.sticker-button:focus-visible .st-shake {
+  animation-name: st-shake;
+}
+.sticker[data-play] .st-bob,
+.sticker:hover .st-bob,
+.sticker-button:focus-visible .st-bob {
+  animation-name: st-bob;
+  transform-origin: 50% 100%;
+}
+.sticker[data-play] .st-jump,
+.sticker:hover .st-jump,
+.sticker-button:focus-visible .st-jump {
+  animation-name: st-jump;
+  transform-origin: 50% 100%;
+}
+.sticker[data-play] .st-breathe,
+.sticker:hover .st-breathe,
+.sticker-button:focus-visible .st-breathe {
+  animation-name: st-breathe;
+  animation-duration: 1800ms;
+  transform-origin: 50% 100%;
+}
+.sticker[data-play] .st-pop,
+.sticker:hover .st-pop,
+.sticker-button:focus-visible .st-pop {
+  animation-name: st-pop;
+}
+.sticker[data-play] .st-float,
+.sticker:hover .st-float,
+.sticker-button:focus-visible .st-float {
+  animation-name: st-float;
+  animation-duration: 1400ms;
+}
+.sticker[data-play] .st-tear,
+.sticker:hover .st-tear,
+.sticker-button:focus-visible .st-tear {
+  animation-name: st-tear;
+  animation-duration: 1400ms;
+}
+.sticker[data-play] .st-drop {
+  animation-name: st-drop;
+  animation-iteration-count: 1;
+}
+.sticker[data-play] .st-blink,
+.sticker:hover .st-blink {
+  animation-name: st-blink;
+  animation-duration: 1600ms;
+}
+
+@keyframes st-wave {
+  50% {
+    transform: rotate(24deg);
+  }
+}
+@keyframes st-shake {
+  20%,
+  60% {
+    transform: translateX(-3px) rotate(-3deg);
+  }
+  40%,
+  80% {
+    transform: translateX(3px) rotate(3deg);
+  }
+}
+@keyframes st-bob {
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes st-jump {
+  20% {
+    transform: scale(1.06, 0.92);
+  }
+  50% {
+    transform: translateY(-9px) scale(0.97, 1.04);
+  }
+  80% {
+    transform: scale(1.04, 0.95);
+  }
+}
+@keyframes st-breathe {
+  50% {
+    transform: scale(1.03, 0.96);
+  }
+}
+@keyframes st-pop {
+  50% {
+    transform: scale(1.2);
+  }
+}
+@keyframes st-float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes st-tear {
+  0% {
+    transform: scale(0.2);
+  }
+  60% {
+    transform: none;
+    opacity: 1;
+  }
+  90% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+@keyframes st-drop {
+  from {
+    transform: translateY(-46px);
+    opacity: 0;
+  }
+}
+@keyframes st-blink {
+  44%,
+  56% {
+    transform: none;
+  }
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+
+.emoji-picker.epr-main {
+  --epr-emoji-size: 1.75rem;
+  --epr-bg-color: var(--surface);
+  --epr-category-label-bg-color: var(--surface);
+  --epr-search-input-bg-color: var(--soft);
+  --epr-hover-bg-color: var(--soft);
+  --epr-highlight-color: var(--link);
+  --epr-text-color: var(--muted);
+  border: 0;
+  font-family: inherit;
+}
+
+/* The snapshots on an empty timeline drift a little, each in its own time. */
+@keyframes drift {
+  50% {
+    transform: translateY(-8px) rotate(1.5deg);
+  }
+}
+.snap-shot {
+  animation: drift 5s ease-in-out infinite;
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+.typing-dot {
+  animation: typing-dot 1.2s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* This one is a clock: when it ends, the next story opens. */
+  .story-progress {
+    animation-duration: 5s !important;
+  }
+}
+
+.fade-in {
+  animation: fade-in 180ms ease-out;
+}
+
+.chat-theme {
+  --head: calc(3.75rem + env(safe-area-inset-top));
+}
+@media (min-width: 768px) {
+  .chat-theme {
+    --head: 4.25rem;
+  }
+}
+.message-area {
+  /* Sideways belongs to us: pulling a message answers it. */
+  touch-action: pan-y pinch-zoom;
+  /* Messages melt away above the message box instead of being cut off. */
+  mask-image: linear-gradient(to top, transparent, #000 0.875rem);
+}
+
+/* Pulling a message aside. MessageBubble.tsx sets --pull: 1 is far enough to answer. */
+.pulled {
+  transform: translateX(calc(var(--pull, 0) * 56px));
+  transition: transform 420ms var(--spring);
+}
+.pull-hint {
+  position: absolute;
+  left: 0.125rem;
+  top: 50%;
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -1.125rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--bubble);
+  opacity: calc(var(--pull, 0) * 1.2);
+  transform: translateX(calc((min(var(--pull, 0), 1) - 1) * 1.5rem)) scale(calc(0.4 + min(var(--pull, 0), 1) * 0.6));
+  transition: opacity 200ms, transform 300ms var(--glide);
+  pointer-events: none;
+}
+[data-pulling] > .pulled,
+[data-pulling] > .pull-hint {
+  transition: none;
+}
+
+/* While messages are being picked, theirs move over for the ticks. */
+.message {
+  transition: padding 260ms var(--glide), opacity 200ms ease;
+}
+.choosing {
+  padding-left: 2.5rem;
+}
+.choosing .author-face {
+  opacity: 0;
+}
+.chosen::before {
+  content: '';
+  position: absolute;
+  inset: -0.2rem -0.5rem;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--bubble) 26%, transparent);
+}
+
+/* The round buttons on a voice message, in the colour of its text. */
+.voice-button {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+@keyframes recording {
+  50% {
+    opacity: 0.25;
+  }
+}
+.recording {
+  animation: recording 1.3s ease-in-out infinite;
+}
+
+/* An answered message looks out from behind its answer. */
+.quote {
+  padding: 0.4rem 0.8rem;
+  border-radius: 1.1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--bubble) 16%, var(--surface));
+  max-width: min(100%, 17rem);
+}
+.quote-tucked {
+  padding-bottom: 1.15rem;
+  margin-bottom: -0.75rem;
+}
+
+.map {
+  background: #e8e6df;
+}
+.dark .map-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88);
+}
+.dark .map {
+  background: #20242b;
+}
+.map-pin {
+  color: #fff;
+  fill: #e0336e;
+  transform: translate(-50%, -92%);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
+}
+.paper {
+  fill: #5b6b86;
+}
+.my-bubble .paper {
+  fill: rgb(255 255 255 / 0.26);
+}
+
+.attach-icon {
+  transition: transform 300ms var(--spring);
+}
+.attach:active .attach-icon {
+  transform: scale(0.88);
+}
+
+@keyframes quote-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+.quote-in {
+  animation: quote-in 320ms var(--glide);
+}
+@keyframes jumped-to {
+  0%,
+  45% {
+    background: color-mix(in srgb, var(--bubble) 32%, transparent);
+  }
+}
+.jumped-to {
+  border-radius: 1.25rem;
+  animation: jumped-to 1.6s ease-out;
+}
+
+.burst {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+.burst > span {
+  position: absolute;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+.photo-viewer::backdrop {
+  background: none;
+}
+@keyframes big-heart {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-18deg) scale(0.2);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(1.15);
+  }
+  40%,
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -115%) rotate(4deg) scale(1.1);
+  }
+}
+.big-heart {
+  position: absolute;
+  opacity: 0;
+  color: #ff3d71;
+  filter: drop-shadow(0 6px 16px rgb(0 0 0 / 0.35));
+  animation: big-heart 950ms ease-out;
+}
+.big-heart > svg {
+  fill: currentColor;
+}
+
+/* Posts and packs rise into place as they are scrolled into view. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes reveal {
+      from {
+        opacity: 0.2;
+        transform: translateY(2.5rem) scale(0.95);
+      }
+    }
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+
+/* Making a group: both steps are equally tall, so the sheet stays where it is. */
+.group-step {
+  display: flex;
+  flex-direction: column;
+  min-height: min(27rem, calc(100dvh - var(--keyboard, 0px) - 9rem));
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(2rem);
+  }
+}
+.step-in {
+  animation: step-in 340ms var(--glide);
+}
+input.group-name:not([type='file']) {
+  font-size: 1.625rem;
+  border-bottom: 2px solid var(--line);
+  border-radius: 0;
+  transition: border-color 200ms;
+}
+.group-name:focus {
+  border-color: var(--accent);
+}
+.pick-face {
+  transition: transform 340ms var(--spring);
+}
+.pick:active .pick-face,
+.pick[aria-checked='true'] .pick-face {
+  transform: scale(0.9);
+}
+.suggestions .sticker {
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.16));
 }
