@@ -41,6 +41,24 @@ jobs:
       - run: npx vite build --mode phone && npx cap sync ios
       - run: xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
         working-directory: ios/App
-      - run: ditto -c -k --keepParent ios/App/build/Build/Products/Debug-iphonesimulator/App.app Hike-simulator.zip
+      - name: Start it on a simulated iPhone
+        run: |
+          PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for os in json.load(sys.stdin)['devices'].values() for d in os if d['name'].startswith('iPhone')][-1])")
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" ios/App/build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$PHONE" com.hatrigt.hike
+          sleep 25
+          xcrun simctl io "$PHONE" screenshot hike-iphone.png
+          xcrun simctl spawn "$PHONE" launchctl list | grep com.hatrigt.hike
       - uses: actions/upload-artifact@v4
-        with: { name: hike-ios-simulator, path: Hike-simulator.zip }
+        if: always()
+        with: { name: hike-iphone-picture, path: hike-iphone.png }
+      # Not signed. Tools like Sideloadly sign it with your own Apple ID while installing.
+      - run: xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios/App
+      - run: |
+          mkdir Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry Hike.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: hike-iphone, path: Hike.ipa }
