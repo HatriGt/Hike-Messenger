@@ -70,6 +70,8 @@ const MEANINGS: [StickerId[], string][] = [
   [['mchmm', 'kwwhat'], 'let me think about it, i am not sure, i am thinking, i need to think'],
   [['mcnaanirukken', 'lovenotes-hugme'], 'i am always here for you, you are not alone, you can count on me, i will support you, you can tell me anything'],
   [['mclateaagum'], 'i am running late, i will be a bit late, sorry i got delayed, it will take me longer'],
+  [['vvchinnapulla'], 'stop being childish, stop behaving like a child, you are acting like a kid'],
+  [['vvrusk'], 'i am not afraid of risk, it is risky but i will do it, i love taking risks'],
   [['mctreateppo'], 'you owe me a treat, when are you treating us, buy us dinner'],
   [['kwnaanready', 'mcletsgo'], 'i am ready, i am all set, ready when you are'],
   [['quick-idea'], 'i just thought of something, i have a suggestion, i know what we should do, i figured it out, i know how to fix it, i have a plan'],
