@@ -9,13 +9,15 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 /** Safe to keep in memory: it can't be turned back into the cookie. */
 export const sessionId = (token: string) => hashToken(token).toString('hex');
 
+/** The media key only opens pictures, sounds and files. Phone apps put it in addresses, where the token itself must never be. */
 export async function createSession(db: Db, userId: string) {
   const token = newToken();
+  const mediaKey = newToken();
   await db.query(
-    `insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + $3 * interval '1 day')`,
-    [hashToken(token), userId, SESSION_DAYS]
+    `insert into sessions (token_hash, user_id, expires_at, media_hash) values ($1, $2, now() + $3 * interval '1 day', $4)`,
+    [hashToken(token), userId, SESSION_DAYS, hashToken(mediaKey)]
   );
-  return token;
+  return { token, mediaKey };
 }
 
 export async function findSession(db: Db, token: string): Promise<UserRow | null> {
@@ -23,6 +25,15 @@ export async function findSession(db: Db, token: string): Promise<UserRow | null
     `select users.* from sessions join users on users.id = user_id
      where token_hash = $1 and expires_at > now()`,
     [hashToken(token)]
+  );
+  return rows[0] ?? null;
+}
+
+export async function findByMediaKey(db: Db, mediaKey: string): Promise<UserRow | null> {
+  const { rows } = await db.query<UserRow>(
+    `select users.* from sessions join users on users.id = user_id
+     where media_hash = $1 and expires_at > now()`,
+    [hashToken(mediaKey)]
   );
   return rows[0] ?? null;
 }

@@ -3,6 +3,7 @@ import webpush, { type PushSubscription } from 'web-push';
 import { fail, type Context } from './app.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
+import { createFcm, type SendToPhone } from './fcm.ts';
 import { chatIdOf, isGroup, type toMessage } from './messages.ts';
 import { hashToken } from './sessions.ts';
 import type { UserRow } from './users.ts';
@@ -30,8 +31,9 @@ const WORDS: Record<string, string> = {
   sticker: 'Sticker', nudge: 'Nudged you', gif: 'GIF', photo: 'Photo', video: 'Video', file: 'Document', voice: 'Voice message', location: 'Location',
 };
 
-export async function createPush(db: Db, config: Config, custom?: SendPush) {
+export async function createPush(db: Db, config: Config, custom?: SendPush, customPhone?: SendToPhone) {
   const keys = await readKeys(db);
+  const sendToPhone = customPhone ?? (config.fcm && createFcm(config.fcm, KEEP_FOR));
   const send: SendPush =
     custom ??
     ((to, payload) =>
@@ -44,9 +46,12 @@ export async function createPush(db: Db, config: Config, custom?: SendPush) {
 
   /** Tells the others about a new message, on every device that asked for it. The app itself keeps quiet while it is open. */
   async function notify(from: UserRow, key: string, people: string[], message: ReturnType<typeof toMessage>) {
-    const { rows } = await db.query<{ endpoint: string; p256dh: string; auth: string; group: string | null }>(
-      `select p.endpoint, p.p256dh, p.auth, c.name as "group"
-       from push_subscriptions p
+    const { rows } = await db.query<{ endpoint: string; p256dh: string; auth: string; phone: boolean; sound: string | null; group: string | null }>(
+      `select p.endpoint, p.p256dh, p.auth, p.phone, p.sound, c.name as "group"
+       from (
+         select endpoint, user_id, session, p256dh, auth, false as phone, null as sound from push_subscriptions
+         union all select token, user_id, session, '', '', true, sound from phones
+       ) p
          join sessions s on s.token_hash = p.session and s.expires_at > now()
          join chats c on c.id = $1
          join chat_members m on m.chat_id = c.id and m.user_id = p.user_id and m.left_at is null
@@ -57,14 +62,15 @@ export async function createPush(db: Db, config: Config, custom?: SendPush) {
     const caption = message.kind === 'text' || ['photo', 'video', 'file'].includes(message.kind) ? message.text : '';
     const words = (caption || message.file?.name && message.kind === 'file' && message.file.name || WORDS[message.kind]).slice(0, 300);
     await Promise.all(
-      rows.map(async ({ endpoint, p256dh, auth, group }) => {
-        const payload = JSON.stringify({
+      rows.map(async ({ endpoint, p256dh, auth, phone, sound, group }) => {
+        const note = {
           chat: isGroup(key) ? key : from.id,
           title: group ?? from.display_name,
           body: group ? `${from.display_name.split(' ')[0]}: ${words}` : words,
-        });
+        };
         try {
-          await send({ endpoint, keys: { p256dh, auth } }, payload);
+          if (!phone) await send({ endpoint, keys: { p256dh, auth } }, JSON.stringify(note));
+          else if (sendToPhone && !(await sendToPhone(endpoint, { ...note, sound }))) await db.query('delete from phones where token = $1', [endpoint]);
         } catch (error) {
           const status = (error as { statusCode?: number }).statusCode;
           // The browser no longer wants them.
@@ -74,13 +80,29 @@ export async function createPush(db: Db, config: Config, custom?: SendPush) {
       })
     );
   }
-  return { publicKey: keys.publicKey, notify };
+  return { publicKey: keys.publicKey, phones: !!sendToPhone, notify };
 }
 
 export async function pushRoutes(app: FastifyInstance, { db, push, requireUser }: Context) {
   app.addHook('preHandler', requireUser);
 
-  app.get('/api/push', async () => ({ key: push.publicKey }));
+  app.get('/api/push', async () => ({ key: push.publicKey, phones: push.phones }));
+
+  app.put<{ Body: { token: string; sound?: string } }>(
+    '/api/push/phone',
+    {
+      schema: { body: { type: 'object', required: ['token'], properties: { token: { type: 'string', pattern: '^[A-Za-z0-9_:-]{20,1000}$' }, sound: { type: 'string', pattern: '^[a-z]{1,20}$' } } } },
+      config: { rateLimit: { max: 60, timeWindow: '1 hour', hook: 'preHandler', keyGenerator: (r) => `push:${r.user.id}` } },
+    },
+    async (request, reply) => {
+      await db.query(
+        `insert into phones (token, user_id, session, sound) values ($1, $2, $3, $4)
+         on conflict (token) do update set user_id = excluded.user_id, session = excluded.session, sound = excluded.sound`,
+        [request.body.token, request.user.id, hashToken(request.token), request.body.sound ?? null]
+      );
+      return reply.code(204).send();
+    }
+  );
 
   app.put<{ Body: { endpoint: string; p256dh: string; auth: string } }>(
     '/api/push',
@@ -113,6 +135,7 @@ export async function pushRoutes(app: FastifyInstance, { db, push, requireUser }
   /** Stops them on this device. */
   app.delete('/api/push', async (request, reply) => {
     await db.query('delete from push_subscriptions where session = $1', [hashToken(request.token)]);
+    await db.query('delete from phones where session = $1', [hashToken(request.token)]);
     return reply.code(204).send();
   });
 }

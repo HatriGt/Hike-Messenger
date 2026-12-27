@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckSquare, Copy, CornerUpRight, Info, Palette, Pencil, Reply as ReplyArrow, Search, Star, StarOff, Trash2, X } from 'lucide-react';
+import { bump, shake } from '../haptics';
 import { useBack } from '../hooks/useBack';
 import { useIsTyping } from '../hooks/useLive';
 import { useNow } from '../hooks/useNow';
@@ -158,7 +159,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
     if (!last || last.id === lastId.current) return;
     lastId.current = last.id;
     if (last.kind !== 'nudge' || last.uid === myUid) return;
-    navigator.vibrate?.([60, 40, 60]);
+    shake();
     if (!motionOk()) return;
     windowRef.current?.animate(
       [0, -10, 9, -7, 6, -3, 0].map((x) => ({ transform: `translateX(${x}px)` })),
@@ -168,7 +169,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
 
   const handleNudge = useCallback(() => {
     if (!online || blocked) return;
-    navigator.vibrate?.(25);
+    bump();
     setError('');
     sendNudge(contactId).catch((e) => setError(isBlockedError(e) ? `${contact.displayName} can’t get messages from you.` : 'Your nudge wasn’t sent. Try again.'));
   }, [contactId, contact.displayName, online, blocked]);

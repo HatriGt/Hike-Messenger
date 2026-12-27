@@ -157,13 +157,13 @@ export async function fileRoutes(app: FastifyInstance, { db, config, requireUser
     return rows[0];
   };
 
-  app.get<{ Params: { id: string } }>('/api/files/:id/preview', { schema: { params } }, async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/files/:id/preview', { schema: { params }, config: { media: true } }, async (request, reply) => {
     const file = await findFile(request.params.id, request.user.id);
     if (!file?.preview) return fail(reply, 404, 'not-found');
     return reply.headers({ 'content-type': 'image/jpeg', 'cache-control': FOREVER }).send(file.preview);
   });
 
-  app.get<{ Params: { id: string } }>('/api/files/:id', { schema: { params } }, async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/files/:id', { schema: { params }, config: { media: true } }, async (request, reply) => {
     const file = await findFile(request.params.id, request.user.id);
     if (!file) return fail(reply, 404, 'not-found');
     const range = readRange(request.headers.range ?? '', file.size);

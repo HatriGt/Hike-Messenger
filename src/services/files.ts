@@ -1,6 +1,8 @@
+import { isApp } from '../phone/is';
+import { dropUpload, readUpload, saveUpload } from '../phone/saved';
 import type { Reply, SentFile } from '../types';
 import type { Recording } from '../voice';
-import { api, ApiError, isOffline } from './api';
+import { api, ApiError, isOffline, mediaUrl } from './api';
 import { queueMessage } from './live';
 import { photoData } from './timeline';
 import { createStore } from './store';
@@ -21,8 +23,8 @@ export interface Picked extends SentFile {
 
 /** Keeps showing the copy on this device after it is sent, so the picture doesn't blink. */
 const here = new Map<string, Picked>();
-export const fileSrc = (id: string) => here.get(id)?.src ?? `/api/files/${id}`;
-export const filePreview = (id: string) => here.get(id)?.preview || `/api/files/${id}/preview`;
+export const fileSrc = (id: string) => here.get(id)?.src ?? mediaUrl(`/api/files/${id}`);
+export const filePreview = (id: string) => here.get(id)?.preview || mediaUrl(`/api/files/${id}/preview`);
 
 /** How much of each file has gone out, from 0 to 1. Files that aren't on their way are missing. */
 export const uploads = createStore<Record<string, number | undefined>>({});
@@ -52,9 +54,19 @@ const event = (target: HTMLVideoElement, name: string) =>
     target.addEventListener('error', () => (clearTimeout(timer), failed()), { once: true });
   });
 
+/** A phone's gallery can fail to hand over a photo the first time it is asked. */
+async function decode(file: File) {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    await new Promise((done) => setTimeout(done, 400));
+    return createImageBitmap(new Blob([await file.arrayBuffer()], { type: file.type }));
+  }
+}
+
 /** Drawing a photo again also drops hidden details, such as where it was taken. */
 async function readImage(file: File) {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   const { width, height } = bitmap;
   const canvas = draw(bitmap, width, height, 1920);
   const preview = previewOf(bitmap, width, height);
@@ -140,6 +152,7 @@ function upload(file: Picked) {
   line = Promise.race([sent, cancelled]).catch(() => undefined);
   return Promise.race([sent, cancelled]).finally(() => {
     over = true;
+    if (isApp) dropUpload(file.id).catch(() => undefined);
     stops.delete(file.id);
     uploads.set({ [file.id]: undefined });
   });
@@ -148,7 +161,19 @@ function upload(file: Picked) {
 export function sendFile(contactId: string, file: Picked, caption: string, reply?: Reply | null) {
   const { id, name, size, width, height, seconds } = file;
   here.set(id, file);
+  // If the app is closed before it is sent, it goes out the next time.
+  if (isApp) saveUpload(file).catch((error) => console.warn('This file is lost if Hike closes now:', error));
   return queueMessage(contactId, file.kind, caption, reply, { file: { id, name, size, width, height, seconds }, upload: () => upload(file) });
+}
+
+/** Picks up a file that was on its way when the app was closed. Null when it had already arrived. */
+export async function resumeUpload(id: string) {
+  const saved = await readUpload(id).catch(() => undefined);
+  if (!saved) return null;
+  // The old address only worked on the old page.
+  const file = { ...saved, src: URL.createObjectURL(saved.data) };
+  here.set(id, file);
+  return () => upload(file);
 }
 
 export function sendVoice(contactId: string, { data, seconds, wave }: Recording, reply?: Reply | null) {

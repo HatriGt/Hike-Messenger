@@ -22,6 +22,7 @@
   <a href="#features">Features</a> ·
   <a href="#run-it-on-your-computer">Run it</a> ·
   <a href="#put-it-on-a-server">Host it</a> ·
+  <a href="#the-android-and-iphone-apps">Phone apps</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#stickers">Add stickers</a>
 </p>
@@ -109,7 +110,7 @@ Pick a drawn theme for a chat, and the other person sees it too.
 | **Finding people** | By exact username, phone number or email. Phone numbers and emails are never shown to others |
 | **Privacy** | Hide your last seen or read ticks, and block people |
 | **Security** | A new password signs out other devices. You can delete your account in the app |
-| **Everywhere** | Notifications while the app is closed, opening without a connection, light and dark mode |
+| **Everywhere** | Notifications while the app is closed, a choice of message sounds, opening without a connection, light and dark mode |
 
 ## Run it on your computer
 
@@ -157,6 +158,7 @@ The server reads these from the environment. Development needs none of them. [se
 | `TRUST_PROXY` | How many proxies are in front of the server |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Continue with Google". Allow `<PUBLIC_URL>/api/auth/google/callback` as the redirect address |
 | `GIPHY_KEY` | GIF search |
+| `FCM_SERVICE_ACCOUNT` | Messages on Android while the app is closed: the service account's JSON, on one line |
 | `SMTP_URL`, `MAIL_FROM` | Password reset emails |
 | `FIREBASE_SIGNER_KEY`, `FIREBASE_SALT_SEPARATOR`, `FIREBASE_ROUNDS`, `FIREBASE_MEM_COST` | Let people from an older Firebase version keep their passwords |
 
@@ -182,6 +184,29 @@ The [Dockerfile](Dockerfile) builds the app and the server into one image. [comp
 
 The database changes in `server/migrations` run by themselves at every start. Messages are in the `data` volume and sent files in the `files` volume, so back up both. Run only one copy of the app: live updates are passed between people inside that one process.
 
+## The Android and iPhone apps
+
+`android/` and `ios/` are real apps around the same pages, made with [Capacitor](https://capacitorjs.com). A change to the website is a change to the apps. What only the apps do is in `src/phone/`:
+
+- They open at once with the chats the phone remembers, also without a connection.
+- What you send without a connection waits on the phone, and goes out later, even if the app was closed in between.
+- The sign-in is kept in the phone's Keychain or Keystore.
+- Notifications ring with the message sound picked in Settings, also on a locked phone. Android ties a sound to a notification channel, so each one in `src/media/tones/raw` has its own, and the server sends the matching name.
+- Notifications, vibration, the back button, saving photos to an album and opening documents are the phone's own.
+
+```bash
+npm run build:phone          # makes the pages and puts them in both projects
+npx cap open android         # or ios, which needs a Mac
+```
+
+The apps talk to the server in `.env.phone`. Build with another `VITE_SERVER` to use your own.
+
+**While developing,** `npm run phone` builds the Android app on a remote Linux machine with the Android SDK, installs it on the device there and takes a picture. `npm run phone -- live` also keeps it open, and shows every saved change in it within about two seconds. Put the machine in `.env` as `HIKE_SANDBOX=user@host:port`.
+
+**Messages while the app is closed** need a free Firebase project, only for delivery. Put its `google-services.json` in `android/app/`, and the key of a service account in the server's `FCM_SERVICE_ACCOUNT`. On iPhones this isn't built yet.
+
+**For the store,** put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `android/keystore.properties`, then run `./gradlew bundleRelease` in `android/`. `npm run phone -- release` makes a signed `dist-phone-shots/Hike.apk` to install directly. Keep a copy of the key: phones only accept updates signed with the same one. New icons are made by `python tools/phone/icons.py`.
+
 ## How it works
 
 - **App:** React 18, TypeScript, Tailwind CSS and Vite. A service worker lets it open without a connection and shows notifications.
@@ -203,12 +228,15 @@ src/                  the app
   meaning.ts          finds stickers by what a message means
   themes.ts           chat themes
   assets/stickers/    one picture for each sticker
+  phone/              what only the Android and iPhone apps do
 public/               icons, app manifest and service worker
 server/
   src/                the server
   migrations/         database changes, run in name order
   scripts/            development server and the Firebase import
   test/               server tests
+android/, ios/        the phone apps
+tools/phone/          builds and tries the Android app on another machine, and draws the icons
 tools/stickers/       scripts that draw and cut stickers
 docs/                 pictures for this page
 ```

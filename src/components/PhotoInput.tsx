@@ -15,7 +15,7 @@ interface PhotoInputProps {
 
 /** Opens the photo picker. */
 const PhotoInput: React.FC<PhotoInputProps> = ({ label, className, accept = 'image/*', disabled, multiple, capture, onPhoto, onFiles, children }) => (
-  <label title={label} className={`${className} cursor-pointer has-[:disabled]:pointer-events-none has-[:disabled]:opacity-60 focus-within:outline focus-within:outline-2 focus-within:outline-link`}>
+  <label title={label} className={`${className} cursor-pointer has-[:disabled]:pointer-events-none has-[:disabled]:opacity-60 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-link`}>
     <input
       type="file"
       accept={accept}

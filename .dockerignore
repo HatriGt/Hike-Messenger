@@ -4,3 +4,6 @@
 **/node_modules
 dist
 server/.data*
+dist-phone
+android
+ios

@@ -1,5 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { useBack } from '../hooks/useBack';
+import { useDarkTop } from '../hooks/useDarkTop';
 import { GLIDE, LEAVE, origin } from '../motion';
 import { motionOk } from '../utils';
 
@@ -33,6 +34,7 @@ const FullScreen = forwardRef<Screen, FullScreenProps>(({ label, wide, onClose, 
   }, [onClose]);
   useImperativeHandle(screen, () => ({ close }), [close]);
   useBack(true, close);
+  useDarkTop();
 
   useEffect(() => {
     const dialog = ref.current;

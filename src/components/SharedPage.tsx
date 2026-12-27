@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Link2, MessageSquareText } from 'lucide-react';
+import { ArrowLeft, Link2, MessageSquareText } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { useNow } from '../hooks/useNow';
 import { useShared } from '../hooks/useShared';
@@ -9,6 +9,7 @@ import type { SharedKind } from '../services/shared';
 import type { Contact, Message } from '../types';
 import { formatDay, formatMonth, linksIn, motionOk } from '../utils';
 import { MediaTile, Paper } from './Attachment';
+import Download from './Download';
 import MapView from './MapView';
 
 const TABS: { kind: SharedKind; label: string; none: string }[] = [
@@ -25,22 +26,40 @@ interface ItemProps {
   onShow: (id: string) => void;
 }
 
-const Row: React.FC<ItemProps & { href: string; name?: string; picture: React.ReactNode; title: string; detail: string }> = ({ message, about, onShow, href, name, picture, title, detail }) => (
-  <li className="flex items-center gap-1 pl-4 pr-1.5">
-    <a href={href} {...(name ? { download: name } : { target: '_blank', rel: 'noopener noreferrer' })} className="flex min-w-0 flex-1 items-center gap-3.5 rounded-xl py-3">
+const Row: React.FC<ItemProps & { href: string; name?: string; picture: React.ReactNode; title: string; detail: string }> = ({ message, about, onShow, href, name, picture, title, detail }) => {
+  const row = 'flex min-w-0 flex-1 items-center gap-3.5 rounded-xl py-3';
+  const words = (
+    <>
       {picture}
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-medium leading-snug [overflow-wrap:anywhere]">{title}</span>
         <span className="block truncate text-sm text-muted">{detail}</span>
         <span className="block truncate text-sm text-muted">{about}</span>
       </span>
-      {name && <ArrowDownToLine size={20} aria-hidden className="shrink-0 text-muted" />}
-    </a>
+    </>
+  );
+  return (
+  <li className="flex items-center gap-1 pl-4 pr-1.5">
+    {name ? (
+      <Download id={message.file?.id} src={href} name={name} size={20} className={row}>
+        {(state) => (
+          <>
+            {words}
+            <span className="flex shrink-0 text-muted">{state}</span>
+          </>
+        )}
+      </Download>
+    ) : (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={row}>
+        {words}
+      </a>
+    )}
     <button type="button" className="icon-button" onClick={() => onShow(message.id)} aria-label={`Show ${title} in the chat`} title="Show in chat">
       <MessageSquareText size={20} />
     </button>
   </li>
-);
+  );
+};
 
 const hostOf = (link: string) => {
   try {

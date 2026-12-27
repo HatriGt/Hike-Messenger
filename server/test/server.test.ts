@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, createVerify, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,6 +12,7 @@ import { buildApp } from '../src/app.ts';
 import { readConfig, type Config } from '../src/config.ts';
 import { connect, migrate, type Db } from '../src/db.ts';
 import { removeUnsent } from '../src/files.ts';
+import { createFcm, type PhoneNote } from '../src/fcm.ts';
 import { importFirebase } from '../src/firebase-import.ts';
 import { createGoogle } from '../src/google.ts';
 import { startPostgres } from '../scripts/local-postgres.ts';
@@ -38,6 +39,8 @@ let base: string;
 const mails: { to: string; text: string }[] = [];
 const pushes: { to: string; chat: string; title: string; body: string }[] = [];
 
+const phoneNotes: ({ token: string } & PhoneNote)[] = [];
+
 const googleClaims: Record<string, unknown> = {};
 const googleRequests: URLSearchParams[] = [];
 const fakeGoogle = createServer(async (request, response) => {
@@ -61,6 +64,10 @@ before(async () => {
     push: async (to, payload) => {
       pushes.push({ to: to.endpoint, ...JSON.parse(payload) });
       if (to.endpoint.endsWith('gone')) throw Object.assign(new Error('Gone'), { statusCode: 410 });
+    },
+    phonePush: async (token, note) => {
+      phoneNotes.push({ token, ...note });
+      return !token.endsWith('gone');
     },
     google: createGoogle(
       { id: 'client', secret: 'secret' },
@@ -1234,4 +1241,173 @@ test('changing the password signs out other devices, and a deleted account leave
   assert.deepEqual(chat.messages.map((m: { text: string }) => m.text), ['hi', 'hello']);
   // The address can be used again.
   assert.equal((await phone.call('POST', '/api/auth/signup', { name: 'Bob', username: bob.username, email: bob.email, password: 'correct horse' })).status, 200);
+});
+
+const APP = 'https://localhost';
+/** The phone app: keeps a token and a media key, and never has cookies. */
+class Phone {
+  token = '';
+  mediaKey = '';
+  id = '';
+  browser = new Browser();
+  async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const answer = await this.browser.call(method, path, body, { origin: APP, ...(this.token && { authorization: `Bearer ${this.token}` }), ...headers });
+    const session = answer.headers.get('hike-session');
+    if (session) [this.token, this.mediaKey] = session.split(' ');
+    return answer;
+  }
+}
+async function phoneOf(person: { email: string }) {
+  const phone = new Phone();
+  const { status, data } = await phone.call('POST', '/api/auth/signin', { email: person.email, password: 'correct horse' });
+  assert.equal(status, 200);
+  phone.id = data.id;
+  return phone;
+}
+
+test('phone app: signs in with a token, and cookies never count', async () => {
+  const { ann, bob } = await pals();
+  const phone = await phoneOf(ann);
+  assert.ok(phone.token && phone.mediaKey && phone.token !== phone.mediaKey);
+  assert.equal(phone.browser.cookies.size, 0);
+  const me = await phone.call('GET', '/api/me');
+  assert.equal(me.data.id, ann.id);
+  assert.equal(me.headers.get('access-control-allow-origin'), APP);
+  assert.equal(phone.browser.cookies.size, 0);
+  assert.equal((await phone.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, text: 'from my phone' })).status, 200);
+
+  // A page that only claims to be the app can't borrow a browser's cookie.
+  assert.equal((await ann.call('GET', '/api/me', undefined, { origin: APP })).status, 401);
+  assert.equal((await ann.call('POST', '/api/messages', { id: randomUUID(), to: bob.id, text: 'x' }, { origin: APP })).status, 401);
+  const asked = await phone.call('OPTIONS', '/api/messages');
+  assert.deepEqual([asked.status, asked.headers.get('access-control-allow-credentials')], [204, null]);
+  const elsewhere = await phone.call('OPTIONS', '/api/messages', undefined, { origin: 'https://evil.example' });
+  assert.equal(elsewhere.headers.get('access-control-allow-origin'), null);
+
+  await phone.call('POST', '/api/auth/signout');
+  assert.equal((await phone.call('GET', '/api/me')).status, 401);
+  assert.equal((await ann.call('GET', '/api/me')).status, 200);
+});
+
+test('phone app: the live connection takes a token', async () => {
+  const { ann, bob } = await pals();
+  const phone = await phoneOf(ann);
+  const address = `${base.replace('http', 'ws')}/api/live`;
+  const socket = new WebSocket(address, ['hike', phone.token], { headers: { origin: APP } });
+  const texts: string[] = [];
+  socket.on('message', (data) => texts.push(String(data)));
+  const has = async (words: string) => {
+    for (let i = 0; i < 200 && !texts.some((text) => text.includes(words)); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(texts.some((text) => text.includes(words)), words);
+  };
+  await has('"snapshot"');
+  assert.equal(socket.protocol, 'hike');
+  await send(bob, ann.id, 'hello phone');
+  await has('hello phone');
+  const closed = new Promise<number>((done) => socket.on('close', done));
+  await phone.call('POST', '/api/auth/signout');
+  assert.equal(await closed, 4401);
+  const refused = new WebSocket(address, ['hike', phone.token], { headers: { origin: APP } });
+  await new Promise<void>((done) => refused.on('error', () => done()));
+});
+
+test('phone app: a media key opens pictures and nothing else', async () => {
+  const { ann, bob } = await pals();
+  const phone = await phoneOf(ann);
+  const jpeg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(20)]).toString('base64');
+  await bob.call('PUT', '/api/me/photo', { data: jpeg });
+  const { photoURL } = (await bob.call('GET', '/api/me')).data;
+  const open = (path: string, key: string) => fetch(`${base}${path}?key=${key}`).then((response) => response.status);
+  assert.equal(await open(photoURL, phone.mediaKey), 200);
+  assert.equal(await open(photoURL, 'wrong'), 401);
+  assert.equal(await open(photoURL, phone.token), 401);
+  assert.equal(await open('/api/me', phone.mediaKey), 401);
+  assert.equal((await phone.call('GET', '/api/me', undefined, { authorization: `Bearer ${phone.mediaKey}` })).status, 401);
+  await phone.call('POST', '/api/auth/signout');
+  assert.equal(await open(photoURL, phone.mediaKey), 401);
+});
+
+test('phone app: Google sign-in comes back with a code that only the right phone can use once', async () => {
+  Object.assign(googleClaims, { sub: 'phone1', email: 'paula@example.com', email_verified: true, name: 'Paula', picture: '' });
+  const secret = 'a-long-secret';
+  const window = new Browser();
+  const start = await window.call('GET', `/api/auth/google?app=${createHash('sha256').update(secret).digest('hex')}`);
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
+  const callback = () => window.call('GET', `/api/auth/google/callback?code=c&state=${state}`);
+  const back = new URL((await callback()).headers.get('location')!);
+  assert.equal(back.protocol, 'com.hatrigt.hike:');
+  assert.ok(![...window.cookies.keys()].some((name) => name.includes('session')));
+  const code = back.searchParams.get('code');
+  const thief = new Phone();
+  assert.equal((await thief.call('POST', '/api/auth/app', { code, secret: 'guess' })).status, 400);
+  const phone = new Phone();
+  assert.equal((await phone.call('POST', '/api/auth/app', { code, secret })).status, 400);
+
+  const again = await window.call('GET', `/api/auth/google?app=${createHash('sha256').update(secret).digest('hex')}`);
+  const nextState = new URL(again.headers.get('location')!).searchParams.get('state')!;
+  const next = new URL((await window.call('GET', `/api/auth/google/callback?code=c&state=${nextState}`)).headers.get('location')!);
+  const entered = await phone.call('POST', '/api/auth/app', { code: next.searchParams.get('code'), secret });
+  assert.deepEqual([entered.status, entered.data.email], [200, 'paula@example.com']);
+  assert.equal((await phone.call('GET', '/api/me')).status, 200);
+  assert.equal((await phone.call('POST', '/api/auth/app', { code: next.searchParams.get('code'), secret })).status, 400);
+});
+
+test('phone app: notifications go to phones that asked, until they sign out', async () => {
+  const { ann, bob } = await pals();
+  const phone = await phoneOf(bob);
+  assert.equal((await phone.call('GET', '/api/push')).data.phones, true);
+  const token = `phone:${randomUUID()}`;
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token: 'no spaces allowed in here' })).status, 400);
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token, sound: '../bell' })).status, 400);
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token })).status, 204);
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token: `${token}gone` })).status, 204);
+  const got = () => phoneNotes.filter((note) => note.token.startsWith(token));
+  const until = async (count: number) => {
+    for (let i = 0; i < 100 && got().length < count; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(got().length, count);
+  };
+  await send(ann, bob.id, 'ring ring');
+  await until(2);
+  assert.deepEqual([got()[0].chat, got()[0].title, got()[0].body], [ann.id, 'Ann', 'ring ring']);
+  assert.equal(got()[0].sound, null);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token, sound: 'bell' })).status, 204);
+  await send(ann, bob.id, 'one phone left');
+  await until(3);
+  assert.equal(got()[2].sound, 'bell');
+  await phone.call('POST', '/api/auth/signout');
+  await send(ann, bob.id, 'nobody home');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(3);
+});
+
+test('phone notifications are signed for Google, and phones without the app are reported', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const seenRequests: { url: string; auth: string; body: string }[] = [];
+  const google = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    seenRequests.push({ url: request.url!, auth: request.headers.authorization ?? '', body });
+    if (request.url === '/token') return response.end(JSON.stringify({ access_token: 'access', expires_in: 3600 }));
+    response.statusCode = body.includes('old-phone') ? 404 : 200;
+    response.end('{}');
+  });
+  await new Promise<void>((resolve) => google.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = `http://127.0.0.1:${(google.address() as AddressInfo).port}`;
+    const account = { project_id: 'p1', client_email: 'a@b.c', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
+    const sendNote = createFcm(account, 60, `${address}/token`, address);
+    const note = { chat: 'c1', title: 'Ann', body: 'hi', sound: null };
+    assert.equal(await sendNote('new-phone', { ...note, sound: 'bell' }), true);
+    assert.equal(await sendNote('old-phone', note), false);
+    assert.deepEqual(seenRequests.map(({ url }) => url), ['/token', '/v1/projects/p1/messages:send', '/v1/projects/p1/messages:send']);
+    const [head, claims, signature] = new URLSearchParams(seenRequests[0].body).get('assertion')!.split('.');
+    assert.ok(createVerify('RSA-SHA256').update(`${head}.${claims}`).verify(publicKey, signature, 'base64url'));
+    assert.equal(seenRequests[1].auth, 'Bearer access');
+    const { message } = JSON.parse(seenRequests[1].body);
+    assert.deepEqual([message.token, message.notification, message.data, message.android.notification.tag], ['new-phone', { title: 'Ann', body: 'hi' }, { chat: 'c1' }, 'c1']);
+    assert.deepEqual(seenRequests.slice(1).map(({ body }) => JSON.parse(body).message.android.notification.channel_id), ['messages-bell', 'messages']);
+  } finally {
+    google.close();
+  }
 });

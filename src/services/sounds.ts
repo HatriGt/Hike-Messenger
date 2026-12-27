@@ -1,15 +1,30 @@
-import tone from '../media/tones/NotificationTone.mp3';
+import { read, write } from '../storage';
+import { createStore } from './store';
+
+/** In the order they are offered. Android rings with the same files, so a name here is also the name of its file. */
+export const TONES = { hike: 'Hike', marimba: 'Marimba', bell: 'Bell', droplet: 'Droplet', whistle: 'Whistle', harp: 'Harp', arcade: 'Arcade' };
+export type Tone = keyof typeof TONES;
+const files = import.meta.glob<string>('../media/tones/raw/*.mp3', { eager: true, query: '?url', import: 'default' });
+
+const saved = read('hike-tone');
+/** The sound for new messages on this device. */
+export const tone = createStore<{ name: Tone }>({ name: saved && saved in TONES ? (saved as Tone) : 'hike' });
 
 export type Sound = 'alert' | 'received' | 'sent' | 'nudge';
 
 let audio: AudioContext | null = null;
-let alertTone: AudioBuffer | null = null;
+const loaded: Partial<Record<Tone, AudioBuffer>> = {};
 let off = false;
 const lastPlayed: Partial<Record<Sound, number>> = {};
 
 export const setSoundsOff = (value: boolean) => {
   off = value;
 };
+
+async function load(context: AudioContext, name: Tone) {
+  const response = await fetch(files[`../media/tones/raw/${name}.mp3`]);
+  return (loaded[name] ??= await context.decodeAudioData(await response.arrayBuffer()));
+}
 
 /**
  * Browsers keep a page silent until someone touches it, and iPhones go silent again after a call or a while in the
@@ -18,14 +33,7 @@ export const setSoundsOff = (value: boolean) => {
 function unlock() {
   if (!audio) {
     audio = new AudioContext();
-    const context = audio;
-    fetch(tone)
-      .then((response) => response.arrayBuffer())
-      .then((bytes) => context.decodeAudioData(bytes))
-      .then((buffer) => {
-        alertTone = buffer;
-      })
-      .catch((e) => console.warn('Could not load the message tone:', e));
+    load(audio, tone.get().name).catch((e) => console.warn('Could not load the message tone:', e));
   }
   if (audio.state !== 'running') audio.resume().catch((e) => console.warn('Sound is blocked:', e));
 }
@@ -51,17 +59,37 @@ function note(context: AudioContext, wait: number, length: number, from: number,
   oscillator.stop(start + length + 0.02);
 }
 
+let ringing: AudioBufferSourceNode | null = null;
+function ring(context: AudioContext, buffer: AudioBuffer) {
+  ringing?.stop();
+  ringing = new AudioBufferSourceNode(context, { buffer });
+  ringing.connect(context.destination);
+  ringing.start();
+}
+
+/** Picks the sound for new messages, and lets you hear it. */
+export async function chooseTone(name: Tone) {
+  write('hike-tone', name);
+  tone.set({ name });
+  if (!audio) return;
+  try {
+    const buffer = loaded[name] ?? (await load(audio, name));
+    // Another one may have been picked in the meantime.
+    if (tone.get().name === name) ring(audio, buffer);
+  } catch (e) {
+    console.warn('Could not load the message tone:', e);
+  }
+}
+
 function start(context: AudioContext, sound: Sound) {
+  const alertTone = loaded[tone.get().name];
   if (sound === 'sent') note(context, 0, 0.1, 700, 1300, 0.3);
   else if (sound === 'nudge') {
     // A bright double knock. Phone speakers hardly play anything below 500 Hz.
     note(context, 0, 0.13, 1500, 750, 0.7, 'triangle');
     note(context, 0.13, 0.2, 1900, 850, 0.7, 'triangle');
-  } else if (sound === 'alert' && alertTone) {
-    const source = new AudioBufferSourceNode(context, { buffer: alertTone });
-    source.connect(context.destination);
-    source.start();
-  } else {
+  } else if (sound === 'alert' && alertTone) ring(context, alertTone);
+  else {
     note(context, 0, 0.1, 700, 740, 0.35);
     note(context, 0.09, 0.16, 1040, 1050, 0.35);
   }

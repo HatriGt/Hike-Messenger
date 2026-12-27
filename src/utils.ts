@@ -1,6 +1,8 @@
 import { whatHappened } from './services/chat';
 import { labelOf } from './stickers';
 import type { Contact, Reply } from './types';
+import { isApp } from './phone/is';
+
 
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u;
 
@@ -83,3 +85,6 @@ export const formatPresence = (contact: Contact, now: Date) => {
   if (daysAgo(contact.lastSeen, now) <= 0) return `Last seen at ${formatTime(contact.lastSeen)}`;
   return `Last seen ${formatDay(contact.lastSeen, now).replace('Yesterday', 'yesterday')}`;
 };
+
+/** The apps are always used with a finger, even on a phone that says it also has a mouse. */
+export const isTouch = () => isApp || matchMedia('(pointer: coarse)').matches;

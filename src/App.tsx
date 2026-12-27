@@ -1,12 +1,13 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import WelcomePopup from './components/WelcomePopup';
 import SkeletonLoader from './components/ChatWindowSkeletonLoader';
+import { isApp } from './phone/is';
 import { checkSession, session } from './services/account';
 
 const ChatLayout = lazy(() => import('./components/ChatLayout'));
 
 const App: React.FC = () => {
-  const { user, loading, unreachable } = session.use((state) => state);
+  const { user, loading, unreachable, googleFailed } = session.use((state) => state);
   // Emailed links, notifications and failed Google sign-ins put their details after the #.
   const [link, setLink] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
   const resetToken = link.get('reset');
@@ -16,6 +17,10 @@ const App: React.FC = () => {
     // There is only one page, so tidy up any other address.
     if (window.location.hash || window.location.pathname !== '/') window.history.replaceState(window.history.state, '', '/');
   }, []);
+
+  useEffect(() => {
+    if (isApp && (!loading || unreachable)) import('./phone/start').then(({ hideSplash }) => hideSplash());
+  }, [loading, unreachable]);
 
   if (loading) {
     return (
@@ -40,7 +45,7 @@ const App: React.FC = () => {
   return (
     <WelcomePopup
       resetToken={resetToken}
-      googleFailed={link.has('error')}
+      googleFailed={googleFailed || link.has('error')}
       onResetDone={() => setLink(new URLSearchParams())}
     />
   );

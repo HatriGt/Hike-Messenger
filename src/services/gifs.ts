@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, mediaUrl } from './api';
 
 /** A GIF message's text is an address and a size, like "https://…/a.webp#320x240". */
 export interface Gif {
@@ -8,7 +8,7 @@ export interface Gif {
 }
 export function readGif(text: string): Gif | null {
   const parts = /^(.+)#(\d+)x(\d+)$/.exec(text);
-  return parts && { src: parts[1], width: Number(parts[2]), height: Number(parts[3]) };
+  return parts && { src: mediaUrl(parts[1]), width: Number(parts[2]), height: Number(parts[3]) };
 }
 
 /** Google's moving emoji. The name is part of the address. */

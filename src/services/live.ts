@@ -1,6 +1,10 @@
+import { isApp, SERVER } from '../phone/is';
+import { keys } from '../phone/keys';
+import { keepLive, readLive } from '../phone/saved';
 import type { Chat, Contact, Group, Message, MessageKind, Reply, SentFile } from '../types';
 import { checkSession } from './account';
 import { api, isOffline } from './api';
+import { resumeUpload } from './files';
 import { play } from './sounds';
 import { createStore } from './store';
 
@@ -70,6 +74,8 @@ let me = '';
 let socket: WebSocket | null = null;
 /** Goes up with every snapshot, so late answers to older questions can be ignored. */
 let snapshots = 0;
+/** What a phone remembers may be old. Only after the first snapshot is the difference news. */
+let synced = false;
 let retry: number | undefined;
 let retries = 0;
 let deadline: number | undefined;
@@ -228,7 +234,7 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; star
     const page = messages.map(toMessage);
     const known = newestSeq(old?.messages ?? []);
     // Keep older pages that were already loaded, unless there is now a gap between them and this one.
-    const joins = old && page.length > 0 && page[0].seq <= known;
+    const joins = synced && old && page.length > 0 && page[0].seq <= known;
     const kept = joins ? old.messages : (old?.messages.filter((m) => m.pending) ?? []);
     chats[contact] = {
       ...rest,
@@ -240,7 +246,7 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; star
     };
     if (rest.group) contacts[contact] = groupContact(contact, rest.group);
     const theirs = page.filter((m) => m.uid !== me);
-    if (before) fresh.push(...theirs.filter((m) => m.seq > known && m.seq > rest.myRead).map((m): [Message, string] => [m, contact]));
+    if (before && synced) fresh.push(...theirs.filter((m) => m.seq > known && m.seq > rest.myRead).map((m): [Message, string] => [m, contact]));
     const newest = newestSeq(theirs);
     if (newest > myDelivered) arrived.push([contact, newest]);
   });
@@ -254,6 +260,7 @@ function handleSnapshot(wire: { contacts: WireContact[]; chats: WireChat[]; star
     chats,
     starred: new Set(wire.starred),
   });
+  synced = true;
   arrived.forEach(([contact, seq]) => reportSeen(contact, seq, false));
   announce(fresh);
   sendOutbox();
@@ -340,9 +347,10 @@ function handle(event: LiveEvent) {
 
 function open() {
   clearTimeout(retry);
-  const address = new URL('/api/live', window.location.href);
+  const address = new URL('/api/live', SERVER || window.location.href);
   address.protocol = address.protocol.replace('http', 'ws');
-  const current = new WebSocket(address);
+  // Browsers don't let a page add headers here, so the apps send their token the only way there is.
+  const current = new WebSocket(address, isApp ? ['hike', keys.token] : []);
   socket = current;
   let ready = false;
   expectAnswer(15_000);
@@ -402,7 +410,18 @@ export const tellTyping = (to: string, typing: boolean) => tell({ type: 'typing'
 export function connect(uid: string) {
   me = uid;
   retries = 0;
-  open();
+  synced = false;
+  let left = false;
+  let stopKeeping = () => {};
+  if (isApp) {
+    recall()
+      .catch((error) => console.warn('Nothing was read from this phone:', error))
+      .then(() => {
+        if (left) return;
+        stopKeeping = keepLive(live);
+        open();
+      });
+  } else open();
   const pings = setInterval(ping, 25_000);
   const wake = () => {
     if (document.visibilityState !== 'visible') return;
@@ -413,6 +432,8 @@ export function connect(uid: string) {
   window.addEventListener('online', reconnect);
   window.addEventListener('offline', ping);
   return () => {
+    left = true;
+    stopKeeping();
     clearInterval(pings);
     document.removeEventListener('visibilitychange', wake);
     window.removeEventListener('online', reconnect);
@@ -425,6 +446,20 @@ export function connect(uid: string) {
     snapshots++;
     live.set(EMPTY);
   };
+}
+
+/** Shows the chats this phone remembers, and sends what was still waiting. */
+async function recall() {
+  const uid = me;
+  const saved = await readLive();
+  if (!saved || uid !== me || live.get().chats) return;
+  live.set(saved);
+  const waiting = Object.entries(saved.chats ?? {}).flatMap(([to, chat]) => chat.messages.filter((m) => m.pending).map((message) => ({ to, message })));
+  waiting.sort((a, b) => a.message.createdAt.getTime() - b.message.createdAt.getTime());
+  for (const { to, message } of waiting) {
+    const upload = message.file && (await resumeUpload(message.file.id));
+    dispatch(to, message, upload ?? undefined).catch((error) => console.warn('A message was not sent:', error));
+  }
 }
 
 /** Loads one more page of a chat's older messages. */
@@ -465,14 +500,18 @@ export function queueMessage(to: string, kind: MessageKind, text: string, reply:
   };
   changeChat(to, (chat) => ({ messages: [...chat.messages, message] }));
   play('sent');
+  return dispatch(to, message, attached?.upload);
+}
+
+function dispatch(to: string, message: Message, upload?: () => Promise<unknown>) {
   return new Promise<void>((done, failed) => {
     const send = () => {
       outbox.push({ to, message, done, failed });
       sendOutbox();
     };
-    if (!attached?.upload) return send();
+    if (!upload) return send();
     // Other messages may go ahead while this one's file is on its way.
-    attached.upload().then(send, (error) => {
+    upload().then(send, (error) => {
       forget(to, message.id);
       failed(error);
     });

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
+import { useDarkTop } from '../hooks/useDarkTop';
 import { GLIDE } from '../motion';
 import { motionOk } from '../utils';
+import Download from './Download';
 
 interface PhotoViewerProps {
   /** The small photo that was tapped. The big one grows out of it and goes back into it. */
@@ -72,6 +74,7 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, src, name, alt, onClose
     photo.animate([{ transform, clipPath: 'inset(0px 0px round 0px)' }, target], timing).finished.then(done, done);
   }, [from, onClose, small]);
   useBack(true, close);
+  useDarkTop();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -190,9 +193,9 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({ from, src, name, alt, onClose
         />
       </div>
       {src && name && (
-        <a href={src} download={name} aria-label="Save photo" title="Save photo" className="absolute right-16 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 transition duration-200 active:scale-90">
-          <ArrowDownToLine size={21} />
-        </a>
+        <Download src={src} name={name} aria-label="Save photo" title="Save photo" className="absolute right-16 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 transition duration-200 active:scale-90">
+          {(state) => state}
+        </Download>
       )}
       <button ref={closeRef} type="button" onClick={close} aria-label="Close photo" className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 transition duration-200 active:scale-90">
         <X size={22} />

@@ -1,5 +1,5 @@
 import type { Activity, Author, Comment, Post, StoryStyle } from '../types';
-import { api } from './api';
+import { api, mediaUrl } from './api';
 import { onTimelineChange } from './live';
 import { createStore } from './store';
 
@@ -125,7 +125,7 @@ export const loadActivity = async () =>
     (item): Activity => ({ ...item, at: new Date(item.at) })
   );
 
-export const photoOf = (post: Post) => `/api/posts/${post.id}/photo`;
+export const photoOf = (post: Post) => mediaUrl(`/api/posts/${post.id}/photo`);
 
 /** Shrinks a photo to a sensible size, and can cut out its middle square. Drawing it again also drops hidden details such as the location. */
 export async function readPhoto(file: File, most = 1440, square = false) {

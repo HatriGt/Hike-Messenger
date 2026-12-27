@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,10 +23,8 @@ export async function startPostgres(folder: string, port: number) {
   // pg_ctl gives up administrator rights first. Postgres itself refuses to start with them.
   const control = (...args: string[]) =>
     new Promise<void>((resolve, reject) => {
-      const child = execFile(pg_ctl, ['-D', folder, '-w', ...args]);
-      // The database keeps these pipes open, so wait for the exit and not for them to close.
-      child.stdout?.destroy();
-      child.stderr?.destroy();
+      // No pipes: the database would keep them open, and on Linux closing them early stops pg_ctl before it is done.
+      const child = spawn(pg_ctl, ['-D', folder, '-w', ...args], { stdio: 'ignore' });
       child.on('error', reject);
       child.on('exit', (code) => (code ? reject(new Error(`pg_ctl ${args.at(-1)} failed. See ${folder}.log`)) : resolve()));
     });

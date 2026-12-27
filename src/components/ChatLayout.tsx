@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBack } from '../hooks/useBack';
+import { useDarkTop } from '../hooks/useDarkTop';
+import { isApp } from '../phone/is';
 import { useConnection, useOnline } from '../hooks/useLive';
 import { useDarkMode, useMuted } from '../hooks/usePreferences';
 import type { User } from '../services/account';
@@ -25,8 +27,15 @@ function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen:
       const hidden = document.visibilityState !== 'visible';
       const chat = live.get().chats?.[contactId];
       if (muted || chat?.muted || chat?.archived) return;
+      // In the background the phone rings with its notification. Ringing here as well would double it.
+      const phoneRings = isApp && hidden && push.get().permission === 'granted';
       // A message in the chat you're looking at only needs a soft sound.
-      play(message.kind === 'nudge' ? 'nudge' : !hidden && contactId === openChat ? 'received' : 'alert');
+      if (!phoneRings) play(message.kind === 'nudge' ? 'nudge' : !hidden && contactId === openChat ? 'received' : 'alert');
+      if (isApp) {
+        const { name, body } = { name: contactIn(live.get(), contactId).displayName, body: `${chat?.group ? `${firstNameOf(message.uid)}: ` : ''}${previewText(message, uid)}` };
+        if (phoneRings && !push.get().on) import('../phone/notes').then(({ showNote }) => showNote(contactId, name, body)).catch((error) => console.warn('No notification:', error));
+        return;
+      }
       // The service worker shows one when it can.
       if (!hidden || push.get().on || !('Notification' in window) || Notification.permission !== 'granted') return;
       try {
@@ -65,6 +74,11 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
     setStart(messageId ? { id: messageId } : null);
     if (onPhone() && !selected.current) movePage('push', () => setSelectedId(id), id);
     else setSelectedId(id);
+  }, []);
+  /** From a notification the chat is simply there. The movement would wait for seconds while the notifications still cover the page. */
+  const showChat = useCallback((id: string) => {
+    setStart(null);
+    setSelectedId(id);
   }, []);
   const [dialog, setDialog] = useState<'people' | 'group' | null>(null);
   const [showProfile, setShowProfile] = useState(false);
@@ -105,16 +119,37 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
   useEffect(() => {
     const id = ready ? known(wanted.current) : null;
     if (ready) wanted.current = null;
-    if (id) openChat(id);
-  }, [ready, known, openChat]);
+    if (id) showChat(id);
+  }, [ready, known, showChat]);
   useEffect(() => {
     const listen = ({ data }: MessageEvent) => {
       const id = known(data?.openChat);
-      if (id) openChat(id);
+      if (id) showChat(id);
     };
     navigator.serviceWorker?.addEventListener('message', listen);
     return () => navigator.serviceWorker?.removeEventListener('message', listen);
-  }, [known, openChat]);
+  }, [known, showChat]);
+
+  useEffect(() => {
+    if (!isApp || !ready) return;
+    let stop = () => {};
+    let over = false;
+    import('../phone/notes').then(({ tapped }) => {
+      const open = () => {
+        const id = known(tapped.get().chat);
+        if (!id) return;
+        tapped.set({ chat: null });
+        showChat(id);
+      };
+      if (over) return;
+      stop = tapped.subscribe(open);
+      open();
+    });
+    return () => {
+      over = true;
+      stop();
+    };
+  }, [ready, known, showChat]);
 
   const closeChat = useCallback(() => {
     const id = selected.current;
@@ -122,6 +157,7 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
     else setSelectedId(null);
   }, []);
   useBack(!!selectedId, closeChat);
+  useDarkTop(!selectedId);
   // A group I'm no longer in closes.
   const here = live.use((state) => !!selectedId && !!state.chats?.[selectedId]);
   const wasHere = useRef<string | null>(null);

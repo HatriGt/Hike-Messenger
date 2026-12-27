@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { mediaUrl } from '../services/api';
 import { colorFor } from '../utils';
 
 interface AvatarProps {
@@ -27,7 +28,7 @@ const Avatar: React.FC<AvatarProps> = ({ name, photoURL, active, className = 'h-
     <span data-face className={`relative inline-block shrink-0 ${className}`}>
       {photoURL && !failed ? (
         <img
-          src={photoURL}
+          src={mediaUrl(photoURL)}
           alt=""
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
