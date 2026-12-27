@@ -1,51 +1,109 @@
-# Hike Messenger
-
-A messaging app where people chat through stickers, inspired by the original Hike. It runs in the browser, can be installed on a phone or computer, and uses its own server and database.
-
-<p>
-  <img src="docs/chat-light.webp" alt="A chat with the sticker panel open" width="260">
-  <img src="docs/chat-dark.webp" alt="The same chat in dark mode" width="260">
+<p align="center">
+  <img src="docs/hero.webp" alt="Hike Messenger: the chat list, a chat and a group in dark mode" width="100%">
 </p>
 
-- [Features](#features)
-- [Run it on your computer](#run-it-on-your-computer)
-- [Tests and checks](#tests-and-checks)
-- [Settings](#settings)
-- [Put it on a server](#put-it-on-a-server)
-- [How it works](#how-it-works)
-- [Where things are](#where-things-are)
-- [Stickers](#stickers)
-- [Moving from Firebase](#moving-from-firebase)
-- [Credits](#credits)
+<h1 align="center">Hike Messenger</h1>
+
+<p align="center">
+  A complete messenger built around stickers, inspired by the original Hike.<br>
+  It works in the browser, installs on phones and computers, and runs on your own server.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/React-18-0095e6" alt="React 18">
+  <img src="https://img.shields.io/badge/TypeScript-5-0095e6" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Node.js-24-0095e6" alt="Node.js 24">
+  <img src="https://img.shields.io/badge/Postgres-16-0095e6" alt="Postgres 16">
+  <img src="https://img.shields.io/badge/PWA-installable-0095e6" alt="Installable web app">
+</p>
+
+<p align="center">
+  <a href="#a-look-around">Screenshots</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#run-it-on-your-computer">Run it</a> ·
+  <a href="#put-it-on-a-server">Host it</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#stickers">Add stickers</a>
+</p>
+
+## A look around
+
+### Chat through stickers
+
+Type, and matching stickers appear above the message box. Get a sticker, and Hike offers ones that answer it.
+
+<img src="docs/chatting.webp" alt="A chat with stickers to answer with, stickers found while typing, and the sticker panel" width="100%">
+
+### More than 250 stickers in 19 packs
+
+<img src="docs/stickers.webp" alt="Stickers from many packs" width="100%">
+
+### Timeline, stories and the sticker shop
+
+<img src="docs/around.webp" alt="The timeline with stories and a post, an open story, and the sticker shop" width="100%">
+
+### Themes, contact pages and groups
+
+<img src="docs/details.webp" alt="Chat themes, a contact page and a group chat" width="100%">
+
+### Dark mode
+
+<img src="docs/dark.webp" alt="The chat list, a group and the sticker shop in dark mode" width="100%">
+
+### On a computer
+
+<img src="docs/desktop.webp" alt="Hike in a wide window, with the chat list beside an open chat" width="100%">
 
 ## Features
 
-**Stickers**
-- 19 packs: everyday replies, love, festivals, Bruno the dog, and film packs in Tamil, Telugu, Malayalam and Kannada
-- Stickers pop up while you type. They are found by words, by meaning, and when a word is misspelled
-- When someone sends a sticker, the app offers stickers that answer it
-- Swipe between packs, and add or remove packs in the Stickers tab
+### Stickers
 
-**Chats**
-- Text, stickers, emoji, GIFs, voice messages, photos, videos, documents (up to 100 MB each) and locations
-- Nudges, with their own sound
-- Sent, delivered and read ticks, typing, online and last seen
-- Replies (swipe a message), reactions, forwarding, stars and search in every chat
-- Change your own message for an hour, or take it back from everyone for two days
-- Pin, archive, mute, mark as unread, block and delete chats
-- 12 chat themes, and light and dark mode
-- Groups of up to 100 people, with admins, a name and a picture
+| | |
+| --- | --- |
+| **19 packs** | Greetings, quick replies, love, moods, festivals, cricket, Bruno the dog, Vadivelu comedy, and packs from five Indian film industries |
+| **While you type** | Stickers are found by words, by meaning, and when a word is misspelled. This happens on your device |
+| **Answers** | A sticker you receive brings up stickers that answer it |
+| **Sticker shop** | Picks for the time of day, a preview of each sticker, and packs you can add or remove |
+| **Panel** | Recent, emoji, GIFs and stickers in one place. Swipe between packs |
 
-**People and timeline**
-- Find someone by their exact username, phone number or email
-- Posts and stories with likes and comments, seen only by people you chat with
-- A page for each contact with everything you shared
-- Hide your last seen or your read ticks
+### Messages
 
-**Accounts**
-- Sign up with email, password and a username, or continue with Google
-- Notifications while the app is closed
-- Changing the password signs out other devices
+| | |
+| --- | --- |
+| **What you can send** | Text, stickers, emoji, GIFs, voice messages, photos, videos, documents and locations. Files can be up to 100 MB each |
+| **Nudges** | A tap that shakes the other person's chat, with its own sound |
+| **Voice messages** | Recorded in the chat, with a waveform and playback speed |
+| **Replies and reactions** | Swipe a message to answer it, or react with an emoji |
+| **Changing your mind** | Edit a message for an hour, or take it back from everyone for two days |
+| **Keeping track** | Star, forward or select several messages, and search one chat or all of them |
+| **Ticks and presence** | Sent, delivered and read ticks, typing, online and last seen |
+
+### Chats and groups
+
+| | |
+| --- | --- |
+| **Groups** | Up to 100 people, with admins, a name and a picture |
+| **Themes** | 12 drawn chat themes, from Goa Sunset to Monsoon, that both sides see |
+| **Tidy list** | Pin, archive, mute, mark as unread, block and delete |
+| **Contact pages** | Photos, videos, documents, links, places and voice messages you shared, in one place |
+
+### Timeline
+
+| | |
+| --- | --- |
+| **Posts** | Words and photos, with likes, comments and an activity list |
+| **Stories** | Photos or words on a colourful background. They last 24 hours and show you who has seen them |
+| **Audience** | Only people you chat with can see them |
+
+### Account and privacy
+
+| | |
+| --- | --- |
+| **Signing in** | Email and password with a username, or Google |
+| **Finding people** | By exact username, phone number or email. Phone numbers and emails are never shown to others |
+| **Privacy** | Hide your last seen or read ticks, and block people |
+| **Security** | A new password signs out other devices. You can delete your account in the app |
+| **Everywhere** | Notifications while the app is closed, opening without a connection, light and dark mode |
 
 ## Run it on your computer
 
