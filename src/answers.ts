@@ -96,6 +96,15 @@ const TALK: [said: StickerId[], answers: StickerId[]][] = [
   [['mckaasuilla'], ['mchaha', 'mcnaanirukken', 'mcsigh', 'kollywood-podadei']],
   [['mcnijamaava'], ['kwaamada', 'mchaha', 'mcillada', 'mcchecking']],
   [['mcnaanirukken'], ['mcthanks', 'lovenotes-hugme', 'kollywood-nandri', 'mcyourock']],
+  // Vadivelu
+  [['vvaahaan'], ['vvaahaan', 'vvend', 'mchaha', 'kwadengappa']],
+  [['vvvadapoche', 'vvavvv'], ['vvavvv', 'mchaha', 'mcrelax', 'vvmudiyala']],
+  [['vvrowdy', 'vvend'], ['vvbasement', 'vvaahaan', 'kwsemacomedy', 'vvchinnapulla']],
+  [['vvaaniye'], ['vvavvv', 'mcseridaa', 'mcsorryda', 'vvmudiyala']],
+  [['vvmudiyala', 'vvshabba'], ['mcrelax', 'vvshabba', 'mchaha', 'vvtea']],
+  [['vvbasement', 'vvchinnapulla'], ['vvavvv', 'vvrowdy', 'mchaha', 'kollywood-podadei']],
+  [['vvrusk'], ['vvaahaan', 'vvbasement', 'kwithuthaanmass', 'mcletsgo']],
+  [['vvtea'], ['mcontheway', 'kollywood-kaapi', 'mcsorryda', 'vvaaniye']],
   // Tollywood
   [['tollywood-namaskaram'], ['tollywood-namaskaram', 'tollywood-tinnava', 'howsyou', 'puphi']],
   [['tollywood-keka', 'tollywood-adirindi'], ['pupthanks', 'tollywood-keka', 'tollywood-adirindi', 'lovenotes-blushing']],
