@@ -145,7 +145,7 @@ const Floating: React.FC<{ label: string; start?: Corner; loose?: boolean; top: 
         [corner[0] === 't' ? 'top' : 'bottom']: corner[0] === 't' ? `calc(env(safe-area-inset-top) + ${top}px)` : `calc(env(safe-area-inset-bottom) + ${bottom}px)`,
         [corner[1] === 'l' ? 'left' : 'right']: loose ? '1rem' : '0.75rem',
       }}
-      className={`${loose ? 'fixed z-[70]' : 'absolute z-10'} cursor-grab touch-none select-none overflow-hidden rounded-2xl bg-black shadow-lift ring-1 ring-white/25 transition-[top,bottom] duration-300 ease-out-expo active:cursor-grabbing ${className}`}
+      className={`${loose ? 'fixed z-[70]' : 'absolute z-10'} cursor-grab touch-none select-none transition-[top,bottom] duration-300 ease-out-expo active:cursor-grabbing ${className}`}
     >
       {children}
     </button>
@@ -260,10 +260,10 @@ const Everyone: React.FC<{ seats: Seat[]; onPick: (id: string) => void }> = ({ s
   );
 };
 
-const Control: React.FC<{ label: string; hint: string; on?: boolean; warn?: boolean; onClick: () => void; children: React.ReactNode }> = ({ label, hint, on, warn, onClick, children }) => (
-  <button type="button" onClick={onClick} aria-pressed={on} title={hint} className={`flex w-[4.75rem] flex-col items-center gap-1 rounded-2xl py-1.5 text-xs font-medium transition duration-200 ease-out-expo hover:bg-white/10 active:scale-90 ${warn ? 'text-[#ff9a9f]' : on === false ? 'text-white/60' : 'text-white'}`}>
+/** A switch in the bar. Blue while it is on, a quiet crossed-out drawing while it is off. */
+const Control: React.FC<{ label: string; hint: string; on?: boolean; onClick: () => void; children: React.ReactNode }> = ({ label, hint, on, onClick, children }) => (
+  <button type="button" onClick={onClick} aria-label={label} aria-pressed={on} title={hint} className={`inline-flex h-[3.25rem] min-w-[3.625rem] items-center justify-center rounded-full transition duration-200 ease-out-expo active:scale-90 ${on ? 'call-on text-white' : on === false ? 'text-[#93a0b0] [@media(hover:hover)]:hover:bg-black/5' : 'text-[#1b2733] [@media(hover:hover)]:hover:bg-black/5'}`}>
     {children}
-    <span className="whitespace-nowrap">{label}</span>
   </button>
 );
 
@@ -408,7 +408,7 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
 
       {/* My own picture, in whichever corner it is least in the way. */}
       {pictures && peers.length === 1 && local && (
-        <Floating label={swapped ? 'Show them large' : 'Show yourself large'} top={bars ? 72 : 12} bottom={bars ? 112 : 16} onTap={() => setSwapped(!swapped)} className="h-40 w-28 sm:h-36 sm:w-48">
+        <Floating label={swapped ? 'Show them large' : 'Show yourself large'} top={bars ? 72 : 12} bottom={bars ? 112 : 16} onTap={() => setSwapped(!swapped)} className="h-40 w-28 overflow-hidden rounded-2xl bg-black shadow-lift ring-1 ring-white/25 sm:h-36 sm:w-48">
           <Tile seat={swapped ? seatOf(peers[0]) : me} size="small" />
         </Floating>
       )}
@@ -436,20 +436,22 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
             <MicOff size={16} className="text-[#e02d3c]" /> You’re muted. Tap to talk
           </button>
         )}
-        <div className="call-bar flex items-center gap-0.5 rounded-[1.75rem] px-2 py-1.5">
-          <Control label={call.mic ? 'Mute' : 'Muted'} hint={call.mic ? 'Mute (M)' : 'Unmute (M)'} on={call.mic} warn={!call.mic} onClick={toggleMic}>
-            {call.mic ? <Mic size={25} /> : <MicOff size={25} />}
-          </Control>
-          <Control label={call.camera ? 'Camera' : 'Camera off'} hint={call.camera ? 'Turn camera off (V)' : 'Turn camera on (V)'} on={call.camera} onClick={toggleCamera}>
-            {call.camera ? <Video size={25} /> : <VideoOff size={25} />}
-          </Control>
-          {call.camera && isTouch() && (
-            <Control label="Flip" hint="Other camera" onClick={flipCamera}>
-              <SwitchCamera size={25} />
+        <div className="flex items-stretch gap-2.5">
+          <div className="call-bar flex items-center gap-1 rounded-full p-[7px]">
+            <Control label={call.mic ? 'Mute' : 'Muted'} hint={call.mic ? 'Mute (M)' : 'Unmute (M)'} on={call.mic} onClick={toggleMic}>
+              {call.mic ? <Mic size={24} /> : <MicOff size={24} />}
             </Control>
-          )}
-          <button type="button" onClick={hangUp} title="End call" className="hang-up ml-1.5 inline-flex h-12 items-center gap-2 rounded-full px-5 font-semibold text-white transition duration-200 ease-spring active:scale-95">
-            <PhoneOff size={21} /> End
+            <Control label={call.camera ? 'Camera' : 'Camera off'} hint={call.camera ? 'Turn camera off (V)' : 'Turn camera on (V)'} on={call.camera} onClick={toggleCamera}>
+              {call.camera ? <Video size={24} /> : <VideoOff size={24} />}
+            </Control>
+            {call.camera && isTouch() && (
+              <Control label="Flip" hint="Other camera" onClick={flipCamera}>
+                <SwitchCamera size={24} />
+              </Control>
+            )}
+          </div>
+          <button type="button" onClick={hangUp} title="End call" className="hang-up inline-flex items-center gap-2 rounded-full px-6 font-semibold text-white transition duration-200 ease-spring active:scale-95">
+            <Phone size={20} className="rotate-[135deg]" /> End
           </button>
         </div>
       </footer>
@@ -501,20 +503,16 @@ const Small: React.FC<{ call: ActiveCall }> = ({ call }) => {
   // A picture stays in sight while chatting: whoever is talking, or my own while nobody else has a camera on.
   const shown = seen.find((peer) => loud[peer.id]) ?? seen[0];
   const seat = shown ? seatOf(shown) : call.camera && call.local ? mySeat(call) : null;
-  const label = `Back to the call with ${contact.displayName}`;
-  if (seat)
-    return (
-      <Floating loose start="br" label={label} top={72} bottom={104} onTap={() => showCall(false)} className="h-44 w-32 sm:h-40 sm:w-56">
-        <Tile seat={seat} size="small" />
-        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2 pb-1.5 pt-6 text-right text-xs font-semibold tabular-nums text-white">{time}</span>
-      </Floating>
-    );
+  const talking = call.peers.some((peer) => peer.mic && loud[peer.id]);
   return (
-    <button type="button" onClick={() => showCall(false)} aria-label={label} className="pick-up pop-in fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.4rem)] z-[70] inline-flex h-10 max-w-[80vw] -translate-x-1/2 items-center gap-2 rounded-full px-4 text-sm font-semibold text-white shadow-lift">
-      <Phone size={16} />
-      <span className="truncate">{contact.displayName}</span>
-      <span className="tabular-nums text-white/85">{time}</span>
-    </button>
+    <Floating loose start="br" label={`Back to the call with ${contact.displayName}`} top={72} bottom={matchMedia('(min-width: 640px)').matches ? 104 : 156} onTap={() => showCall(false)}>
+      <span className="pop-in flex flex-col items-center">
+        <span className={`call-bubble block h-[4.5rem] w-[4.5rem] overflow-hidden rounded-full bg-[#0b1622] ${talking ? 'call-bubble-loud' : ''}`}>
+          {seat?.stream ? <Picture stream={seat.stream} mirrored={seat.mirrored} className="h-full w-full object-cover" /> : <Avatar name={contact.displayName} photoURL={contact.photoURL} className="h-full w-full text-2xl" />}
+        </span>
+        <span className="pick-up relative -mt-2.5 rounded-full px-2.5 py-[3px] text-xs font-semibold tabular-nums text-white ring-2 ring-white">{time}</span>
+      </span>
+    </Floating>
   );
 };
 
