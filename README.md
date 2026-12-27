@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/hero.webp" alt="Hike Messenger: the chat list, a chat and a group in dark mode" width="100%">
+  <img src="docs/hero.webp" alt="Hike Messenger: the chat list and two chats full of stickers" width="100%">
 </p>
 
 <h1 align="center">Hike Messenger</h1>
@@ -34,7 +34,13 @@ Type, and matching stickers appear above the message box. Get a sticker, and Hik
 
 <img src="docs/chatting.webp" alt="A chat with stickers to answer with, stickers found while typing, and the sticker panel" width="100%">
 
-### More than 250 stickers in 19 packs
+### Every chat has its own look
+
+Pick a drawn theme for a chat, and the other person sees it too.
+
+<img src="docs/themes.webp" alt="A Sweetheart chat, a birthday chat in the Arcade theme, and a group in the Pine Forest theme" width="100%">
+
+### More than 450 stickers in 19 packs
 
 <img src="docs/stickers.webp" alt="Stickers from many packs" width="100%">
 
@@ -42,9 +48,9 @@ Type, and matching stickers appear above the message box. Get a sticker, and Hik
 
 <img src="docs/around.webp" alt="The timeline with stories and a post, an open story, and the sticker shop" width="100%">
 
-### Themes, contact pages and groups
+### Themes, contact pages and your profile
 
-<img src="docs/details.webp" alt="Chat themes, a contact page and a group chat" width="100%">
+<img src="docs/details.webp" alt="The list of chat themes, a contact page and the profile page" width="100%">
 
 ### Dark mode
 
