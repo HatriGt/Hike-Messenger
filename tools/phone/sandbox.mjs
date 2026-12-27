@@ -75,7 +75,7 @@ function build() {
     .filter(({ name }) => /^@(capacitor|capacitor-community|aparajita)$/.test(name))
     .flatMap(({ name: scope }) => readdirSync(`node_modules/${scope}`).map((name) => `node_modules/${scope}/${name}`))
     .flatMap((folder) => (folder.endsWith('/android') ? [`${folder}/capacitor`] : [`${folder}/android`]).filter((path) => existsSync(path)));
-  const files = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'android'], { encoding: 'utf8' }).stdout.trim().split('\n').filter((path) => existsSync(path));
+  const files = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'android', 'src/media/tones'], { encoding: 'utf8' }).stdout.trim().split('\n').filter((path) => existsSync(path));
   const copied = readdirSync(join(assets, '..')).filter((name) => name !== 'assets').map((name) => `android/app/src/main/assets/public/${name}`);
   send([
     ...native, ...files, ...copied,

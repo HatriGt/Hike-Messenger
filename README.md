@@ -110,7 +110,7 @@ Pick a drawn theme for a chat, and the other person sees it too.
 | **Finding people** | By exact username, phone number or email. Phone numbers and emails are never shown to others |
 | **Privacy** | Hide your last seen or read ticks, and block people |
 | **Security** | A new password signs out other devices. You can delete your account in the app |
-| **Everywhere** | Notifications while the app is closed, opening without a connection, light and dark mode |
+| **Everywhere** | Notifications while the app is closed, a choice of message sounds, opening without a connection, light and dark mode |
 
 ## Run it on your computer
 
@@ -191,6 +191,7 @@ The database changes in `server/migrations` run by themselves at every start. Me
 - They open at once with the chats the phone remembers, also without a connection.
 - What you send without a connection waits on the phone, and goes out later, even if the app was closed in between.
 - The sign-in is kept in the phone's Keychain or Keystore.
+- Notifications ring with the message sound picked in Settings, also on a locked phone. Android ties a sound to a notification channel, so each one in `src/media/tones/raw` has its own, and the server sends the matching name.
 - Notifications, vibration, the back button, saving photos to an album and opening documents are the phone's own.
 
 ```bash

@@ -27,11 +27,13 @@ function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen:
       const hidden = document.visibilityState !== 'visible';
       const chat = live.get().chats?.[contactId];
       if (muted || chat?.muted || chat?.archived) return;
+      // In the background the phone rings with its notification. Ringing here as well would double it.
+      const phoneRings = isApp && hidden && push.get().permission === 'granted';
       // A message in the chat you're looking at only needs a soft sound.
-      play(message.kind === 'nudge' ? 'nudge' : !hidden && contactId === openChat ? 'received' : 'alert');
+      if (!phoneRings) play(message.kind === 'nudge' ? 'nudge' : !hidden && contactId === openChat ? 'received' : 'alert');
       if (isApp) {
         const { name, body } = { name: contactIn(live.get(), contactId).displayName, body: `${chat?.group ? `${firstNameOf(message.uid)}: ` : ''}${previewText(message, uid)}` };
-        if (hidden && !push.get().on && push.get().permission === 'granted') import('../phone/notes').then(({ showNote }) => showNote(contactId, name, body)).catch((error) => console.warn('No notification:', error));
+        if (phoneRings && !push.get().on) import('../phone/notes').then(({ showNote }) => showNote(contactId, name, body)).catch((error) => console.warn('No notification:', error));
         return;
       }
       // The service worker shows one when it can.

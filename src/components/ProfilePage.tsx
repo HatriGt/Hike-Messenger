@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ArrowLeft, Ban, Bell, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Star, UserX } from 'lucide-react';
+import { ArrowLeft, Ban, Bell, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Music2, Star, UserX } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { useDarkTop } from '../hooks/useDarkTop';
 import { isApp } from '../phone/is';
@@ -7,10 +7,12 @@ import { authErrorMessage, removePicture, saveProfile, setPicture, signOut, type
 import { totalBlocked } from '../services/chat';
 import { live } from '../services/live';
 import { askForPush, push } from '../services/push';
+import { chooseTone, TONES, tone, type Tone } from '../services/sounds';
 import { photoData, readPhoto } from '../services/timeline';
 import { install, installApp, needsHomeScreen } from '../install';
 import { BlockedDialog, DeleteAccountDialog, PasswordDialog } from './AccountDialogs';
 import Avatar from './Avatar';
+import Dialog from './Dialog';
 import { StarredDialog } from './MessageDialogs';
 import PhotoInput from './PhotoInput';
 import Switch from './Switch';
@@ -88,17 +90,37 @@ const Row: React.FC<{ label: string; icon: React.ReactNode; value?: string | num
   </button>
 );
 
+const SoundDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const chosen = tone.use((state) => state.name);
+  return (
+    <Dialog title="Message sound" onClose={onClose}>
+      <p className="-mt-1 text-muted">Tap one to hear it.</p>
+      <fieldset className="mt-2 divide-y divide-line">
+        <legend className="sr-only">Message sound</legend>
+        {(Object.keys(TONES) as Tone[]).map((name) => (
+          <label key={name} className="flex min-h-14 cursor-pointer items-center gap-3">
+            {/* A click, because the chosen one can be heard again too. */}
+            <input type="radio" name="tone" className="h-5 w-5 accent-[var(--link)]" checked={chosen === name} onChange={() => undefined} onClick={() => chooseTone(name)} />
+            <span className={chosen === name ? 'font-semibold' : ''}>{TONES[name]}</span>
+          </label>
+        ))}
+      </fieldset>
+    </Dialog>
+  );
+};
+
 /** Takes the place of the home screen, so on a computer the open chat stays next to it. */
 const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark, onToggleMuted, onClose, onOpenChat }) => {
   const [name, setName] = useState(me.displayName);
   const [username, setUsername] = useState(me.username);
   const [phone, setPhone] = useState(me.phone);
   const [about, setAbout] = useState(me.about);
-  const [dialog, setDialog] = useState<'starred' | 'blocked' | 'password' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'starred' | 'blocked' | 'sound' | 'password' | 'delete' | null>(null);
   const [note, setNote] = useState('');
   const closeDialog = useCallback(() => setDialog(null), []);
   const starred = live.use((state) => state.starred.size);
   const blocked = live.use((state) => totalBlocked(state.chats));
+  const ringsWith = tone.use((state) => state.name);
   const permission = push.use((state) => state.permission);
   const offer = install.use((state) => state.offer);
   const [busy, setBusy] = useState(false);
@@ -191,6 +213,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
           <div className="mt-1 divide-y divide-line">
             <Switch label="Dark mode" icon={<Moon size={20} />} on={dark} onToggle={onToggleDark} />
             <Switch label="Notifications and sound" icon={<Bell size={20} />} on={!muted} onToggle={onToggleMuted} />
+            {!muted && <Row label="Message sound" icon={<Music2 size={20} />} value={TONES[ringsWith]} onClick={() => setDialog('sound')} />}
             {!muted && permission === 'default' && <Row label="Get messages while Hike is closed" icon={<Bell size={20} />} onClick={() => askForPush().catch(() => undefined)} />}
             {!muted && permission === 'denied' && <p className="py-3 text-sm text-muted">{isApp ? 'Your phone blocks notifications from Hike. You can allow them in its settings.' : 'Your browser blocks notifications from Hike. You can allow them in its settings for this site.'}</p>}
             {offer && <Row label="Install Hike on this device" icon={<Download size={20} />} onClick={() => installApp()} />}
@@ -250,6 +273,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
         />
       )}
       {dialog === 'blocked' && <BlockedDialog onClose={closeDialog} />}
+      {dialog === 'sound' && <SoundDialog onClose={closeDialog} />}
       {dialog === 'delete' && <DeleteAccountDialog hasPassword={me.hasPassword} onClose={closeDialog} />}
       {dialog === 'password' && (
         <PasswordDialog

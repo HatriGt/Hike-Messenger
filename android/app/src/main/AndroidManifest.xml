@@ -46,7 +46,7 @@
         <!-- Notifications that arrive while Hike is closed look like the ones it shows itself. -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_note" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/colorPrimary" />
-        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages-hike" />
     </application>
 
     <!-- Android hides the camera from apps that don't say they open it. -->

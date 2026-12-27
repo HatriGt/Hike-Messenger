@@ -1358,6 +1358,7 @@ test('phone app: notifications go to phones that asked, until they sign out', as
   assert.equal((await phone.call('GET', '/api/push')).data.phones, true);
   const token = `phone:${randomUUID()}`;
   assert.equal((await phone.call('PUT', '/api/push/phone', { token: 'no spaces allowed in here' })).status, 400);
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token, sound: '../bell' })).status, 400);
   assert.equal((await phone.call('PUT', '/api/push/phone', { token })).status, 204);
   assert.equal((await phone.call('PUT', '/api/push/phone', { token: `${token}gone` })).status, 204);
   const got = () => phoneNotes.filter((note) => note.token.startsWith(token));
@@ -1368,9 +1369,12 @@ test('phone app: notifications go to phones that asked, until they sign out', as
   await send(ann, bob.id, 'ring ring');
   await until(2);
   assert.deepEqual([got()[0].chat, got()[0].title, got()[0].body], [ann.id, 'Ann', 'ring ring']);
+  assert.equal(got()[0].sound, null);
   await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal((await phone.call('PUT', '/api/push/phone', { token, sound: 'bell' })).status, 204);
   await send(ann, bob.id, 'one phone left');
   await until(3);
+  assert.equal(got()[2].sound, 'bell');
   await phone.call('POST', '/api/auth/signout');
   await send(ann, bob.id, 'nobody home');
   await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1393,8 +1397,8 @@ test('phone notifications are signed for Google, and phones without the app are 
     const address = `http://127.0.0.1:${(google.address() as AddressInfo).port}`;
     const account = { project_id: 'p1', client_email: 'a@b.c', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
     const sendNote = createFcm(account, 60, `${address}/token`, address);
-    const note = { chat: 'c1', title: 'Ann', body: 'hi' };
-    assert.equal(await sendNote('new-phone', note), true);
+    const note = { chat: 'c1', title: 'Ann', body: 'hi', sound: null };
+    assert.equal(await sendNote('new-phone', { ...note, sound: 'bell' }), true);
     assert.equal(await sendNote('old-phone', note), false);
     assert.deepEqual(seenRequests.map(({ url }) => url), ['/token', '/v1/projects/p1/messages:send', '/v1/projects/p1/messages:send']);
     const [head, claims, signature] = new URLSearchParams(seenRequests[0].body).get('assertion')!.split('.');
@@ -1402,6 +1406,7 @@ test('phone notifications are signed for Google, and phones without the app are 
     assert.equal(seenRequests[1].auth, 'Bearer access');
     const { message } = JSON.parse(seenRequests[1].body);
     assert.deepEqual([message.token, message.notification, message.data, message.android.notification.tag], ['new-phone', { title: 'Ann', body: 'hi' }, { chat: 'c1' }, 'c1']);
+    assert.deepEqual(seenRequests.slice(1).map(({ body }) => JSON.parse(body).message.android.notification.channel_id), ['messages-bell', 'messages']);
   } finally {
     google.close();
   }

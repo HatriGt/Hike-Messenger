@@ -11,6 +11,8 @@ export interface PhoneNote {
   chat: string;
   title: string;
   body: string;
+  /** The sound picked on that phone. Apps from before there was a choice don't have one. */
+  sound: string | null;
 }
 /** Answers false when the phone no longer has the app. */
 export type SendToPhone = (token: string, note: PhoneNote) => Promise<boolean>;
@@ -44,7 +46,7 @@ export function createFcm(account: ServiceAccount, keepFor: number, tokenUrl = T
     return access.token;
   }
 
-  return async (token, { chat, title, body }) => {
+  return async (token, { chat, title, body, sound }) => {
     const response = await fetch(`${sendUrl}/v1/projects/${account.project_id}/messages:send`, {
       method: 'POST',
       headers: { authorization: `Bearer ${await getAccess()}`, 'content-type': 'application/json' },
@@ -53,8 +55,9 @@ export function createFcm(account: ServiceAccount, keepFor: number, tokenUrl = T
           token,
           notification: { title, body },
           data: { chat },
+          // On Android the sound belongs to the channel, which the app makes under the same name.
           // One notification for each chat. A newer message takes its place.
-          android: { priority: 'HIGH', ttl: `${keepFor}s`, notification: { channel_id: 'messages', tag: chat } },
+          android: { priority: 'HIGH', ttl: `${keepFor}s`, notification: { channel_id: sound ? `messages-${sound}` : 'messages', tag: chat } },
         },
       }),
       signal: AbortSignal.timeout(10_000),
