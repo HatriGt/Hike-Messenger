@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isApp } from './phone/is';
 
 /** Bars in a voice message. */
 const BARS = 44;
@@ -65,7 +66,7 @@ export function useRecorder(onError: (message: string) => void) {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (error) {
-      if (mine === turn.current) onError((error as Error).name === 'NotAllowedError' ? 'Allow the microphone for this site in your browser to send voice messages.' : 'No microphone was found.');
+      if (mine === turn.current) onError((error as Error).name === 'NotAllowedError' ? `Allow the microphone ${isApp ? 'for Hike in your phone’s settings' : 'for this site in your browser'} to send voice messages.` : 'No microphone was found.');
       return;
     }
     if (mine !== turn.current) return stream.getTracks().forEach((track) => track.stop());

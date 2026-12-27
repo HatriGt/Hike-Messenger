@@ -88,7 +88,8 @@ const Menu: React.FC<MenuProps> = ({ at, side, items, label, header, onClose }) 
       onWheel={onClose}
       onContextMenu={(e) => {
         e.preventDefault();
-        if (e.target === e.currentTarget) onClose();
+        // Android sends this for the very finger that opened the menu, a moment after it did.
+        if (armed.current && e.target === e.currentTarget) onClose();
       }}
     >
       {header && (

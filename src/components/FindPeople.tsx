@@ -5,7 +5,7 @@ import { useNow } from '../hooks/useNow';
 import { findPerson } from '../services/account';
 import { ApiError } from '../services/api';
 import type { Contact } from '../types';
-import { formatPresence, isActive } from '../utils';
+import { formatPresence, isActive, isTouch } from '../utils';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
 
@@ -22,7 +22,7 @@ const FindPeople: React.FC<FindPeopleProps> = ({ myUsername, onClose, onSelect, 
   const inputRef = useRef<HTMLInputElement>(null);
   // On a phone the keyboard would cover the list of chats.
   useEffect(() => {
-    if (matchMedia('(pointer: fine)').matches) inputRef.current?.focus();
+    if (!isTouch()) inputRef.current?.focus();
   }, []);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Contact | null>(null);

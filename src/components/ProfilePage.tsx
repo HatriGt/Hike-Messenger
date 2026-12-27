@@ -1,6 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import { ArrowLeft, Ban, Bell, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Star, UserX } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
+import { useDarkTop } from '../hooks/useDarkTop';
+import { isApp } from '../phone/is';
 import { authErrorMessage, removePicture, saveProfile, setPicture, signOut, type User } from '../services/account';
 import { totalBlocked } from '../services/chat';
 import { live } from '../services/live';
@@ -105,6 +107,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
   const [error, setError] = useState('');
   const changed = name.trim() !== me.displayName || username.trim() !== me.username || phone.trim() !== me.phone || about.trim() !== me.about;
   useBack(true, onClose);
+  useDarkTop();
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,7 +192,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
             <Switch label="Dark mode" icon={<Moon size={20} />} on={dark} onToggle={onToggleDark} />
             <Switch label="Notifications and sound" icon={<Bell size={20} />} on={!muted} onToggle={onToggleMuted} />
             {!muted && permission === 'default' && <Row label="Get messages while Hike is closed" icon={<Bell size={20} />} onClick={() => askForPush().catch(() => undefined)} />}
-            {!muted && permission === 'denied' && <p className="py-3 text-sm text-muted">Your browser blocks notifications from Hike. You can allow them in its settings for this site.</p>}
+            {!muted && permission === 'denied' && <p className="py-3 text-sm text-muted">{isApp ? 'Your phone blocks notifications from Hike. You can allow them in its settings.' : 'Your browser blocks notifications from Hike. You can allow them in its settings for this site.'}</p>}
             {offer && <Row label="Install Hike on this device" icon={<Download size={20} />} onClick={() => installApp()} />}
             {needsHomeScreen() && <p className="py-3 text-sm text-muted">To get messages while Hike is closed, tap Share in Safari, then Add to Home Screen, and open Hike from there.</p>}
           </div>

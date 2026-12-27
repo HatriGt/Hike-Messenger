@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { isApp } from '../phone/is';
 import type { Place } from '../place';
 import Dialog from './Dialog';
 import MapView from './MapView';
@@ -14,8 +15,14 @@ const SendLocation: React.FC<SendLocationProps> = ({ name, onSend, onClose }) =>
   const [found, setFound] = useState<(Place & { accuracy: number }) | null>(null);
   const [problem, setProblem] = useState('');
 
-  const look = useCallback(() => {
+  const look = useCallback(async () => {
     setProblem('');
+    if (isApp) {
+      const answer = await (await import('../phone/device')).whereAmI();
+      if ('lat' in answer) setFound(answer);
+      else setProblem(answer.denied ? 'Hike isn’t allowed to see your location. Allow it in your phone’s settings, then try again.' : 'Your location wasn’t found. Check that location is on, then try again.');
+      return;
+    }
     if (!navigator.geolocation) return setProblem('This browser can’t tell where you are.');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => setFound({ lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy }),
@@ -23,7 +30,9 @@ const SendLocation: React.FC<SendLocationProps> = ({ name, onSend, onClose }) =>
       { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 }
     );
   }, []);
-  useEffect(look, [look]);
+  useEffect(() => {
+    look();
+  }, [look]);
 
   return (
     <Dialog title="Send location" onClose={onClose}>

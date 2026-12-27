@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBack } from '../hooks/useBack';
+import { useDarkTop } from '../hooks/useDarkTop';
+import { isApp } from '../phone/is';
 import { useConnection, useOnline } from '../hooks/useLive';
 import { useDarkMode, useMuted } from '../hooks/usePreferences';
 import type { User } from '../services/account';
@@ -27,6 +29,11 @@ function useAlerts(uid: string, muted: boolean, openChat: string | null, onOpen:
       if (muted || chat?.muted || chat?.archived) return;
       // A message in the chat you're looking at only needs a soft sound.
       play(message.kind === 'nudge' ? 'nudge' : !hidden && contactId === openChat ? 'received' : 'alert');
+      if (isApp) {
+        const { name, body } = { name: contactIn(live.get(), contactId).displayName, body: `${chat?.group ? `${firstNameOf(message.uid)}: ` : ''}${previewText(message, uid)}` };
+        if (hidden && !push.get().on && push.get().permission === 'granted') import('../phone/notes').then(({ showNote }) => showNote(contactId, name, body)).catch((error) => console.warn('No notification:', error));
+        return;
+      }
       // The service worker shows one when it can.
       if (!hidden || push.get().on || !('Notification' in window) || Notification.permission !== 'granted') return;
       try {
@@ -116,12 +123,34 @@ const ChatLayout: React.FC<ChatLayoutProps> = ({ user, startWith }) => {
     return () => navigator.serviceWorker?.removeEventListener('message', listen);
   }, [known, openChat]);
 
+  useEffect(() => {
+    if (!isApp || !ready) return;
+    let stop = () => {};
+    let over = false;
+    import('../phone/notes').then(({ tapped }) => {
+      const open = () => {
+        const id = known(tapped.get().chat);
+        if (!id) return;
+        tapped.set({ chat: null });
+        openChat(id);
+      };
+      if (over) return;
+      stop = tapped.subscribe(open);
+      open();
+    });
+    return () => {
+      over = true;
+      stop();
+    };
+  }, [ready, known, openChat]);
+
   const closeChat = useCallback(() => {
     const id = selected.current;
     if (onPhone() && id) movePage('pop', () => setSelectedId(null), id);
     else setSelectedId(null);
   }, []);
   useBack(!!selectedId, closeChat);
+  useDarkTop(!selectedId);
   // A group I'm no longer in closes.
   const here = live.use((state) => !!selectedId && !!state.chats?.[selectedId]);
   const wasHere = useRef<string | null>(null);

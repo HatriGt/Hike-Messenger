@@ -12,6 +12,7 @@ export function createStore<T extends object>(initial: T) {
   };
   return {
     get: () => state,
+    subscribe,
     set(change: Partial<T>) {
       state = { ...state, ...change };
       listeners.forEach((listener) => listener());

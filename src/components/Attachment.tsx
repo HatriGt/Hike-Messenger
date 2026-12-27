@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { ArrowDownToLine, Play, X } from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import { cancelUpload, endingOf, filePreview, fileSrc, formatLength, formatSize, uploads } from '../services/files';
 import { mapLink, readPlace } from '../place';
 import type { SentFile } from '../types';
+import Download from './Download';
 import FullScreen, { type Screen } from './FullScreen';
 import MapView from './MapView';
 import PhotoViewer from './PhotoViewer';
@@ -121,10 +122,14 @@ export const Document: React.FC<{ file: SentFile }> = ({ file }) => {
     );
   }
   return (
-    <a href={fileSrc(file.id)} download={file.name} aria-label={`Download ${file.name}, ${formatSize(file.size)}`} className={row}>
-      {about}
-      <ArrowDownToLine size={21} aria-hidden className="shrink-0 opacity-80" />
-    </a>
+    <Download id={file.id} src={fileSrc(file.id)} name={file.name} aria-label={`Download ${file.name}, ${formatSize(file.size)}`} className={row}>
+      {(state) => (
+        <>
+          {about}
+          {state}
+        </>
+      )}
+    </Download>
   );
 };
 

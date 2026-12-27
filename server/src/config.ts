@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { ServiceAccount } from './fcm.ts';
 import type { FirebaseHashParams } from './passwords.ts';
 
 export interface Config {
@@ -19,6 +20,8 @@ export interface Config {
   firebaseHash: FirebaseHashParams | null;
   /** For GIF search. Empty hides it. */
   giphyKey: string;
+  /** For notifications on Android phones while the app is closed. */
+  fcm: ServiceAccount | null;
 }
 
 export function readConfig(env = process.env): Config {
@@ -45,6 +48,7 @@ export function readConfig(env = process.env): Config {
         }
       : null,
     giphyKey: env.GIPHY_KEY ?? '',
+    fcm: env.FCM_SERVICE_ACCOUNT ? (JSON.parse(env.FCM_SERVICE_ACCOUNT) as ServiceAccount) : null,
   };
   if (!config.databaseUrl) throw new Error('Set DATABASE_URL');
   if (env.NODE_ENV === 'production') {

@@ -55,7 +55,7 @@ export async function mediaRoutes(app: FastifyInstance, { db, hub, config, requi
   });
 
   // The keys can't be guessed, so only people who were shown a picture or GIF can open it.
-  app.get<{ Params: { key: string } }>('/api/photos/:key', async (request, reply) => {
+  app.get<{ Params: { key: string } }>('/api/photos/:key', { config: { media: true } }, async (request, reply) => {
     const { rows } = await db.query<{ jpeg: Buffer }>(
       'select jpeg from user_photos where key = $1 union all select jpeg from chat_photos where key = $1',
       [request.params.key]
@@ -64,7 +64,7 @@ export async function mediaRoutes(app: FastifyInstance, { db, hub, config, requi
     return reply.headers({ 'content-type': 'image/jpeg', 'cache-control': FOREVER }).send(rows[0].jpeg);
   });
 
-  app.get<{ Params: { id: string } }>('/api/gifs/:id', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/gifs/:id', { config: { media: true } }, async (request, reply) => {
     const { rows } = await db.query<{ gif: Buffer }>('select gif from gifs where id = $1', [request.params.id]);
     if (!rows[0]) return fail(reply, 404, 'not-found');
     return reply.headers({ 'content-type': 'image/gif', 'cache-control': FOREVER }).send(rows[0].gif);

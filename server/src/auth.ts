@@ -1,6 +1,6 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { fail, type Context } from './app.ts';
+import { fail, isPhoneApp, type Context } from './app.ts';
 import { inTransaction } from './db.ts';
 import type { GoogleProfile } from './google.ts';
 import { leaveGroup } from './groups.ts';
@@ -9,6 +9,8 @@ import { createSession, endOthers, endSession, extendSession, hashToken, newToke
 import { announce, cleanPhone, cleanUsername, toMe, withUsername, type UserRow } from './users.ts';
 
 const GOOGLE_COOKIE = 'hike_google';
+/** Opens the phone app from its browser window. */
+const APP_ADDRESS = 'com.hatrigt.hike://signed-in';
 const EMAIL = { type: 'string', maxLength: 254, pattern: '^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$' };
 const NAME = { type: 'string', maxLength: 50, pattern: '\\S' };
 const NEW_PASSWORD = { type: 'string', minLength: 8, maxLength: 200 };
@@ -26,7 +28,7 @@ const takenCode = (error: unknown) => {
 const perVisitor = (max: number) => ({ rateLimit: { max, timeWindow: '5 minutes' } });
 
 export async function authRoutes(app: FastifyInstance, context: Context) {
-  const { db, hub, config, mail, google, cookieName, requireUser } = context;
+  const { db, hub, config, mail, google, cookieName, tokenOf, requireUser } = context;
   const secure = config.publicUrl.startsWith('https://');
   const cookie = { path: '/', httpOnly: true, secure, sameSite: 'lax' } as const;
 
@@ -41,14 +43,17 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
     reply.setCookie(cookieName, token, { ...cookie, maxAge: SESSION_DAYS * 86_400 });
 
   async function leave(request: FastifyRequest) {
-    const token = request.cookies[cookieName];
+    const token = tokenOf(request);
     const userId = token && (await endSession(db, token));
     if (token && userId) hub.signOut(userId, sessionId(token));
   }
 
   async function enter(request: FastifyRequest, reply: FastifyReply, userId: string) {
     await leave(request);
-    setSession(reply, await createSession(db, userId));
+    const { token, mediaKey } = await createSession(db, userId);
+    // The phone apps keep these in the phone's own safe.
+    if (isPhoneApp(request)) reply.header('hike-session', `${token} ${mediaKey}`);
+    else setSession(reply, token);
     const { rows } = await db.query<UserRow>('update users set last_seen = now() where id = $1 returning *', [userId]);
     return announce(db, hub, await withUsername(db, rows[0]));
   }
@@ -116,7 +121,7 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
 
   app.get('/api/me', { preHandler: requireUser }, async (request, reply) => {
     await extendSession(db, request.token);
-    setSession(reply, request.token);
+    if (!isPhoneApp(request)) setSession(reply, request.token);
     return toMe(await withUsername(db, request.user));
   });
 
@@ -275,10 +280,29 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
 
   if (!google) return;
 
-  app.get('/api/auth/google', { config: perVisitor(30) }, async (_request, reply) => {
+  /**
+   * Google doesn't allow its sign-in page inside apps, so the phone apps open a browser window and get a code back.
+   * Another app could catch that code, so it only works together with the secret whose hash came in `app`.
+   */
+  const handovers = new Map<string, { userId: string; challenge: string; until: number }>();
+
+  app.post<{ Body: { code: string; secret: string } }>(
+    '/api/auth/app',
+    { schema: body({ code: { type: 'string', maxLength: 100 }, secret: { type: 'string', maxLength: 100 } }), config: perVisitor(30) },
+    async (request, reply) => {
+      const { code, secret } = request.body;
+      const found = handovers.get(code);
+      handovers.delete(code);
+      if (!found || found.until < Date.now() || hashToken(secret).toString('hex') !== found.challenge) return fail(reply, 400, 'google');
+      return enter(request, reply, found.userId);
+    }
+  );
+
+  app.get<{ Querystring: { app?: string } }>('/api/auth/google', { config: perVisitor(30) }, async (request, reply) => {
     const state = newToken();
     const verifier = newToken();
-    reply.setCookie(GOOGLE_COOKIE, `${state}.${verifier}`, { ...cookie, path: '/api/auth/google', maxAge: 600 });
+    const challenge = /^[0-9a-f]{64}$/.exec(String(request.query.app ?? ''))?.[0] ?? '';
+    reply.setCookie(GOOGLE_COOKIE, `${state}.${verifier}.${challenge}`, { ...cookie, path: '/api/auth/google', maxAge: 600 });
     return reply.redirect(google.startUrl(state, verifier));
   });
 
@@ -286,20 +310,29 @@ export async function authRoutes(app: FastifyInstance, context: Context) {
     '/api/auth/google/callback',
     { config: perVisitor(30) },
     async (request, reply) => {
-      const [state = '', verifier = ''] = (request.cookies[GOOGLE_COOKIE] ?? '').split('.');
+      const [state = '', verifier = '', challenge = ''] = (request.cookies[GOOGLE_COOKIE] ?? '').split('.');
       reply.clearCookie(GOOGLE_COOKIE, { ...cookie, path: '/api/auth/google' });
       const { code } = request.query;
       const ours =
         !!state && timingSafeEqual(hashToken(state), hashToken(String(request.query.state ?? '')));
-      if (!ours || !code) return reply.redirect('/#error=google');
+      const failed = challenge ? `${APP_ADDRESS}?error=google` : '/#error=google';
+      if (!ours || !code) return reply.redirect(failed);
       try {
         const profile = await google.finish(code, verifier);
-        if (!profile) return reply.redirect('/#error=google');
-        await enter(request, reply, await googleUser(profile));
+        if (!profile) return reply.redirect(failed);
+        const userId = await googleUser(profile);
+        if (challenge) {
+          const now = Date.now();
+          handovers.forEach(({ until }, old) => until < now && handovers.delete(old));
+          const handover = newToken();
+          handovers.set(handover, { userId, challenge, until: now + 120_000 });
+          return reply.redirect(`${APP_ADDRESS}?code=${handover}`);
+        }
+        await enter(request, reply, userId);
         return reply.redirect('/');
       } catch (error) {
         request.log.error(error);
-        return reply.redirect('/#error=google');
+        return reply.redirect(failed);
       }
     }
   );

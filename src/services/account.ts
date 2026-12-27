@@ -1,7 +1,11 @@
+import { isApp, SERVER } from '../phone/is';
+import { loadKeys, setKeys } from '../phone/keys';
+import { forgetAll, readUser, saveUser } from '../phone/saved';
 import type { Contact } from '../types';
 import { api, ApiError, isOffline } from './api';
 import { clearDrafts } from './drafts';
 import { createStore } from './store';
+import { read, write } from '../storage';
 
 /** The signed-in person. Only they see their own email and phone number. */
 export type User = Omit<Contact, 'lastSeen'> & {
@@ -15,21 +19,35 @@ export type User = Omit<Contact, 'lastSeen'> & {
   hasPassword: boolean;
 };
 
-export const session = createStore<{ user: User | null; loading: boolean; unreachable: boolean }>({
+export const session = createStore<{ user: User | null; loading: boolean; unreachable: boolean; googleFailed: boolean }>({
   user: null,
   loading: true,
   unreachable: false,
+  googleFailed: false,
 });
 
-const enter = (user: User) => session.set({ user, loading: false, unreachable: false });
+const enter = (user: User) => {
+  session.set({ user, loading: false, unreachable: false, googleFailed: false });
+  if (isApp) saveUser(user).catch((error) => console.warn('Not saved on this phone:', error));
+};
 /** Drops what this device remembers about the person. */
 const leave = () => {
   clearDrafts();
   session.set({ user: null, loading: false, unreachable: false });
+  if (isApp) {
+    setKeys('');
+    forgetAll().catch((error) => console.warn('Something was left on this phone:', error));
+  }
 };
 
 /** Asks the server who is signed in. Keeps the current answer if it can't be reached. */
 export async function checkSession() {
+  if (isApp && session.get().loading && !session.get().unreachable) {
+    if (!(await loadKeys())) return session.set({ loading: false });
+    // Straight to the chats. Whether the sign-in still counts is found out meanwhile.
+    const user = await readUser().catch(() => null);
+    if (user) session.set({ user, loading: false });
+  }
   try {
     enter(await api<User>('GET', '/me'));
   } catch (error) {
@@ -52,7 +70,29 @@ export async function signOut() {
   leave();
 }
 
-export const signInWithGoogle = () => window.location.assign('/api/auth/google');
+const GOOGLE_SECRET = 'hike-google-secret';
+
+/** Google refuses to sign people in inside an app, so there it happens in a browser window that comes back with a code. */
+export async function signInWithGoogle() {
+  if (!isApp) return window.location.assign('/api/auth/google');
+  session.set({ googleFailed: false });
+  const secret = crypto.randomUUID() + crypto.randomUUID();
+  // Android may close the app while the window is open.
+  write(GOOGLE_SECRET, secret);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
+  const { Browser } = await import('@capacitor/browser');
+  await Browser.open({ url: `${SERVER}/api/auth/google?app=${[...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('')}` });
+}
+
+export async function finishGoogle(code: string | null) {
+  try {
+    if (!code) throw new ApiError('google');
+    enter(await api<User>('POST', '/auth/app', { code, secret: read(GOOGLE_SECRET) ?? '' }));
+  } catch {
+    session.set({ googleFailed: true });
+  }
+  write(GOOGLE_SECRET, '');
+}
 
 export const sendResetLink = (email: string) => api('POST', '/auth/forgot', { email });
 

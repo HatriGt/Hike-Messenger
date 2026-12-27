@@ -1,11 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
 import './index.css';
 import './themes.css';
 import { startsDark } from './hooks/usePreferences';
 import { keepFresh } from './fresh';
 import { listenForInstall } from './install';
+import { isApp } from './phone/is';
 import { listenForTouch } from './services/sounds';
 import { followViewport } from './viewport';
 
@@ -14,7 +19,8 @@ followViewport();
 listenForTouch();
 listenForInstall();
 
-if ('serviceWorker' in navigator) {
+if (isApp) import('./phone/start').then(({ startPhone }) => startPhone());
+else if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
     keepFresh();
     window.addEventListener('load', () => {

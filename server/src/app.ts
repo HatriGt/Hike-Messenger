@@ -14,8 +14,9 @@ import { Hub } from './hub.ts';
 import { liveRoutes } from './live.ts';
 import { createMailer, type SendMail } from './mail.ts';
 import { mediaRoutes } from './media.ts';
+import type { SendToPhone } from './fcm.ts';
 import { createPush, pushRoutes, type SendPush } from './push.ts';
-import { findSession } from './sessions.ts';
+import { findByMediaKey, findSession } from './sessions.ts';
 import { timelineRoutes } from './timeline.ts';
 import type { UserRow } from './users.ts';
 
@@ -23,6 +24,10 @@ declare module 'fastify' {
   interface FastifyRequest {
     user: UserRow;
     token: string;
+  }
+  interface FastifyContextConfig {
+    /** Also opens with a media key in the address, because the phone apps can't add headers to a picture. */
+    media?: boolean;
   }
 }
 
@@ -33,12 +38,18 @@ export interface Context {
   mail: SendMail | null;
   push: Awaited<ReturnType<typeof createPush>>;
   google: GoogleLogin | null;
+  /** Who is asking: a phone app sends a token, a browser its cookie. */
+  tokenOf: (request: FastifyRequest) => string;
   cookieName: string;
   requireUser: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 }
 
 /** An error the app has a message for. */
 export const fail = (reply: FastifyReply, status: number, code: string) => reply.code(status).send({ code });
+
+/** Pages inside the phone apps. Any page can claim to be on localhost, so cookies never count for these. */
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+export const isPhoneApp = (request: FastifyRequest) => APP_ORIGINS.includes(request.headers.origin ?? '');
 
 const CSP = [
   "default-src 'self'",
@@ -56,6 +67,7 @@ const CSP = [
 export interface Extras {
   mail?: SendMail;
   push?: SendPush;
+  phonePush?: SendToPhone;
   google?: GoogleLogin;
   logger?: boolean;
 }
@@ -68,20 +80,36 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
   };
   const app = Fastify(options);
   const secure = config.publicUrl.startsWith('https://');
+  const cookieName = secure ? '__Host-hike_session' : 'hike_session';
+  const tokenOf = (request: FastifyRequest) => {
+    const bearer = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1];
+    if (bearer) return bearer;
+    // A live connection can't have headers either, but it can name protocols: "hike", then the token.
+    if (isPhoneApp(request)) return /^hike, ?(\S+)$/.exec(request.headers['sec-websocket-protocol'] ?? '')?.[1] ?? '';
+    return request.cookies[cookieName] ?? '';
+  };
   const context: Context = {
     db,
     hub: new Hub(),
     config,
     mail: extras.mail ?? createMailer(config),
-    push: await createPush(db, config, extras.push),
+    push: await createPush(db, config, extras.push, extras.phonePush),
     google:
       extras.google ??
       (config.google && createGoogle(config.google, `${config.publicUrl}/api/auth/google/callback`)),
-    cookieName: secure ? '__Host-hike_session' : 'hike_session',
+    tokenOf,
+    cookieName,
     requireUser: async (request, reply) => {
-      const token = request.cookies[context.cookieName];
+      const { key } = request.query as { key?: unknown };
+      if (request.routeOptions.config.media && typeof key === 'string') {
+        const owner = await findByMediaKey(db, key);
+        if (!owner) return fail(reply, 401, 'signed-out');
+        request.user = owner;
+        return;
+      }
+      const token = tokenOf(request);
       const user = token ? await findSession(db, token) : null;
-      if (!token || !user) return fail(reply, 401, 'signed-out');
+      if (!user) return fail(reply, 401, 'signed-out');
       request.user = user;
       request.token = token;
     },
@@ -102,6 +130,18 @@ export async function buildApp(db: Db, config: Config, extras: Extras = {}) {
       ...(secure && { 'strict-transport-security': 'max-age=31536000' }),
     });
     if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+    if (isPhoneApp(request)) {
+      reply.headers({ 'access-control-allow-origin': request.headers.origin, 'access-control-expose-headers': 'hike-session', vary: 'origin' });
+      if (request.method === 'OPTIONS') {
+        reply.headers({
+          'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE',
+          'access-control-allow-headers': 'authorization, content-type',
+          'access-control-max-age': '7200',
+        });
+        return reply.code(204).send();
+      }
+      return;
+    }
     if ((request.method === 'GET' || request.method === 'HEAD') && !request.headers.upgrade) return;
     const origin = request.headers.origin ?? '';
     const own = config.publicUrl

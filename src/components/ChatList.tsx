@@ -7,10 +7,11 @@ import { GLIDE } from '../motion';
 import { changeSettings, contactIn, deleteChat, firstNameOf, searchEverywhere, statusOf, unreadIn, type FoundMessage } from '../services/chat';
 import { drafts } from '../services/drafts';
 import { live, reportSeen } from '../services/live';
+import { tap } from '../haptics';
 import { askForPush, push } from '../services/push';
 import { read, write } from '../storage';
 import type { Chat, ChatSettings, Contact } from '../types';
-import { formatListTime, isActive, motionOk } from '../utils';
+import { formatListTime, isActive, isTouch, motionOk } from '../utils';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
 import Menu, { type MenuItem } from './Menu';
@@ -75,7 +76,7 @@ const Row = memo<RowProps>(({ contact, chat, myUid, selected, onSelect, onMenu }
           letGo();
           const timer = window.setTimeout(() => {
             held.current = true;
-            navigator.vibrate?.(12);
+            tap();
             openMenu();
           }, HOLD);
           hold.current = { timer, x: e.clientX, y: e.clientY };
@@ -85,7 +86,7 @@ const Row = memo<RowProps>(({ contact, chat, myUid, selected, onSelect, onMenu }
         onPointerCancel={letGo}
         onContextMenu={(e) => {
           e.preventDefault();
-          if (matchMedia('(pointer: fine)').matches) openMenu();
+          if (!isTouch()) openMenu();
         }}
         aria-current={selected || undefined}
         className={`flex w-full select-none items-center gap-3.5 rounded-2xl px-3 py-2.5 text-left transition duration-200 ease-out-expo [-webkit-touch-callout:none] active:scale-[0.985] ${

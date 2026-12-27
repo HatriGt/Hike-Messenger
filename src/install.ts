@@ -1,3 +1,4 @@
+import { isApp } from './phone/is';
 import { createStore } from './services/store';
 
 interface InstallEvent extends Event {
@@ -24,4 +25,4 @@ export async function installApp() {
 
 /** iPhones and iPads only allow notifications from the home screen, and don't offer to put Hike there themselves. */
 export const needsHomeScreen = () =>
-  /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !(navigator as Navigator & { standalone?: boolean }).standalone;
+  !isApp && /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !(navigator as Navigator & { standalone?: boolean }).standalone;

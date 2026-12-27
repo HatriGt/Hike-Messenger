@@ -2,9 +2,10 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Ban, Check, CornerUpRight, MoreHorizontal, Reply as ReplyArrow, Star } from 'lucide-react';
 import { burstFrom, emojisIn, STICKER_BITS } from '../burst';
 import { isSticker } from '../stickers';
+import { tap } from '../haptics';
 import { isMovingEmoji, readGif } from '../services/gifs';
 import type { Contact, Message, Status } from '../types';
-import { colorFor, formatTime, isOnlyEmojis, LINK, previewText } from '../utils';
+import { colorFor, formatTime, isOnlyEmojis, isTouch, LINK, previewText } from '../utils';
 import Avatar from './Avatar';
 import MessageStatus from './MessageStatus';
 import Nudge from './Nudge';
@@ -181,7 +182,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
       const far = Math.max(0, e.clientX - now.x);
       // Gets heavier once it is far enough.
       const by = far < PULL ? far : PULL + (far - PULL) * 0.2;
-      if (by >= PULL && now.by < PULL) navigator.vibrate?.(12);
+      if (by >= PULL && now.by < PULL) tap();
       now.by = by;
       setPull(by / PULL);
     },
@@ -207,7 +208,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
       held.current = false;
       const timer = window.setTimeout(() => {
         held.current = true;
-        navigator.vibrate?.(12);
+        tap();
         openMenu();
       }, HOLD);
       hold.current = { timer, x: e.clientX, y: e.clientY };
@@ -218,7 +219,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
     onPointerUp: letGo,
     onPointerCancel: letGo,
     onContextMenu: (e: React.MouseEvent) => {
-      if (matchMedia('(pointer: coarse)').matches) return e.preventDefault();
+      if (isTouch()) return e.preventDefault();
       // The browser's own menu is still there for links and for words that are selected.
       if ((e.target as HTMLElement).closest('a') || getSelection()?.toString()) return;
       e.preventDefault();

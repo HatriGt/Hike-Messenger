@@ -117,7 +117,7 @@ export async function timelineRoutes(app: FastifyInstance, { db, hub, requireUse
     }
   );
 
-  app.get<{ Params: { id: string } }>('/api/posts/:id/photo', async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/api/posts/:id/photo', { config: { media: true } }, async (request, reply) => {
     const { rows } = await db.query<{ jpeg: Buffer }>(
       `select jpeg from posts p join post_photos on post_id = p.id where p.id = $2 and ${VISIBLE}`,
       [request.user.id, request.params.id]

@@ -383,6 +383,12 @@ button:active > * > .nudge-icon .nudge-finger {
   animation: wave-out 420ms ease-out 2;
 }
 
+/* In the apps a resting finger opens menus, and never selects words or shows the web view's own menu. */
+.in-app :not(input, textarea) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 /* Holding a message opens its reactions, so it mustn't also select text or open the browser's menu. */
 @media (pointer: coarse) {
   [data-message] {

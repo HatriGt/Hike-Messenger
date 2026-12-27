@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isApp } from '../phone/is';
 import { Check, Keyboard, Mic, Paperclip, Smile, Trash2, WifiOff, X } from 'lucide-react';
 import { answersTo } from '../answers';
 import { useBack } from '../hooks/useBack';
 import { useNow } from '../hooks/useNow';
 import { useStickersFor } from '../hooks/useStickersFor';
 import { GLIDE } from '../motion';
-import { motionOk } from '../utils';
+import { isTouch, motionOk } from '../utils';
 import { remember } from '../hooks/useRecents';
 import { ApiError } from '../services/api';
 import { editMessage, isBlockedError, sendGif, sendLocation, sendSticker, sendText, setTyping } from '../services/chat';
@@ -51,10 +52,11 @@ const MOST_FILES = 20;
 
 type Side = 'recent' | 'attach' | 'stickers';
 
-const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The message box. Its round button nudges while the box is empty, and sends once there is something to send. */
 const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, online, dark, error, onError, onNudge, replying, onReplying, editing, onEditing, last }) => {
+  // The apps keep what is sent without a connection, and send it later. A change to a sent message can't wait.
+  const canSend = online || (isApp && !editing);
   const [text, setText] = useState(() => drafts.get()[contactId] ?? '');
   const [panel, setPanel] = useState<PanelTab | 'attach' | null>(null);
   const [picked, setPicked] = useState<{ files: File[]; asDocuments: boolean } | null>(null);
@@ -190,7 +192,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
 
   const handleSend = async () => {
     const body = text.trim();
-    if (!body || !online) return;
+    if (!body || !canSend) return;
     onError('');
     sentAt.current = Date.now();
     if (editing) return saveEdit(editing, body);
@@ -209,7 +211,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   };
 
   const handleSticker = (id: StickerId) => {
-    if (!online) return;
+    if (!canSend) return;
     onError('');
     remember('stickers', id);
     onReplying(null);
@@ -217,7 +219,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   };
 
   const handleGif = (gif: string) => {
-    if (!online) return;
+    if (!canSend) return;
     onError('');
     remember('gifs', gif);
     onReplying(null);
@@ -275,7 +277,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
     if (!chat) return;
     const over = (e: DragEvent) => e.dataTransfer?.types.includes('Files') && e.preventDefault();
     const take = (e: Event, files?: FileList) => {
-      if (!files?.length || !online) return;
+      if (!files?.length || !canSend) return;
       e.preventDefault();
       choose([...files]);
     };
@@ -292,7 +294,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       chat.removeEventListener('drop', drop);
       chat.removeEventListener('paste', paste);
     };
-  }, [choose, online]);
+  }, [choose, canSend]);
 
   const addEmoji = (emoji: string) => {
     remember('emoji', emoji);
@@ -332,7 +334,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   // Their sticker can be answered with a sticker, without typing anything.
   const asked = replying ?? (last && now.getTime() - last.createdAt.getTime() < ANSWER_WITHIN ? last : null);
   const answering = !text && asked?.kind === 'sticker' && asked.uid !== myUid && asked.id !== unanswered;
-  const suggested = editing || recording || panel || !online ? [] : answering ? answersTo(asked.text) : text === dismissed ? [] : matching;
+  const suggested = editing || recording || panel || !canSend ? [] : answering ? answersTo(asked.text) : text === dismissed ? [] : matching;
   // They get a row of their own, so the last message stays readable. The chat glides out of the way.
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const suggestionsHeight = useRef(0);
@@ -447,7 +449,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             <button
               type="button"
               className="icon-button w-10"
-              disabled={!online}
+              disabled={!canSend}
               onClick={() => {
                 closePanel();
                 onError('');
@@ -476,7 +478,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
             onNudge();
           }}
           className="my-bubble send-button flex h-[3.125rem] w-[3.125rem] shrink-0 items-center justify-center rounded-full text-white transition duration-300 ease-spring hover:brightness-110 active:scale-[0.9] disabled:opacity-60"
-          disabled={!online || unchanged}
+          disabled={!(ready || recording ? canSend : online) || unchanged}
           aria-label={mainLabel}
           title={mainLabel}
         >
@@ -486,7 +488,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       {panel === 'attach' && (
         <AttachPanel
           camera={isTouch()}
-          disabled={!online}
+          disabled={!canSend}
           onFiles={choose}
           onLocation={() => {
             closePanel();
@@ -496,7 +498,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
       )}
       {picked && <SendFiles {...picked} name={contactName} onSend={handleFiles} onClose={() => setPicked(null)} />}
       {locating && <SendLocation name={contactName} onSend={handleLocation} onClose={() => setLocating(false)} />}
-      {panel && panel !== 'attach' && <ExpressionPanel tab={panel} dark={dark} online={online} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={showPanel} />}
+      {panel && panel !== 'attach' && <ExpressionPanel tab={panel} dark={dark} online={canSend} onEmoji={addEmoji} onSticker={handleSticker} onGif={handleGif} onError={onError} onTab={showPanel} />}
     </footer>
   );
 };

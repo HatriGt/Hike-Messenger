@@ -1,10 +1,11 @@
+import { isApp } from '../phone/is';
 import { api } from './api';
 import { createStore } from './store';
 
 /** Whether messages reach this device while Hike is closed. */
 export const push = createStore<{ on: boolean; permission: NotificationPermission | 'none' }>({
   on: false,
-  permission: 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window ? Notification.permission : 'none',
+  permission: !isApp && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window ? Notification.permission : 'none',
 });
 
 const encode = (key: ArrayBuffer | null) =>
@@ -20,10 +21,26 @@ async function subscribe(worker: ServiceWorkerRegistration, key: string) {
 }
 
 let wanted = false;
+/** The apps ask the phone, not the browser. */
+const notes = () => import('../phone/notes');
+if (isApp) notes().then(async ({ askedBefore }) => push.set({ permission: await askedBefore() })).then(() => syncPush(wanted)).catch(() => undefined);
+
 /** Signs this device up for messages, or stops them. Without permission nothing happens. */
 export async function syncPush(want: boolean) {
   wanted = want;
   if (push.get().permission !== 'granted') return;
+  if (isApp) {
+    try {
+      if (want) push.set({ on: await (await notes()).startPush() });
+      else if (push.get().on) {
+        await api('DELETE', '/push');
+        push.set({ on: false });
+      }
+    } catch (error) {
+      console.warn('No messages while Hike is closed:', error);
+    }
+    return;
+  }
   try {
     // There is no worker while developing.
     const worker = await navigator.serviceWorker.getRegistration();
@@ -46,7 +63,7 @@ export async function syncPush(want: boolean) {
 
 /** Has to be called from a tap. */
 export async function askForPush() {
-  const permission = await Notification.requestPermission();
+  const permission = isApp ? await (await notes()).askNow() : await Notification.requestPermission();
   push.set({ permission });
   await syncPush(true);
   return permission === 'granted';

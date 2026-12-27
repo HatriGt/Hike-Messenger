@@ -40,8 +40,11 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ resetToken, googleFailed, o
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(googleFailed ? authErrorMessage(new ApiError('google')) : '');
+  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (googleFailed) setError(authErrorMessage(new ApiError('google')));
+  }, [googleFailed]);
 
   useEffect(() => {
     // Without an answer the extra buttons stay hidden. Email and password always work.
