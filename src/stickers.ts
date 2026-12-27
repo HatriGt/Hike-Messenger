@@ -707,7 +707,7 @@ const WORDS: Partial<Record<NewStickerId, string>> = {
   mckaasuilla: 'kaasu illa, kasu illa, panam illa, no money, im broke, broke, 💸',
   mcbore: 'bore adikkudhu, bore adikuthu, bore, bored, im bored, boring, 🥱',
   mcnijamaava: 'nijamaava, nijamava, nijama, unmaiyaava, unmaiya, really, seriously, 😳',
-  mcnaanirukken: 'naan irukken, nan iruken, naan iruken da, kavalai padadha, im here for you, i am with you, 🤗',
+  mcnaanirukken: 'naan irukken, nan iruken, naan iruken da, kavalai padadha, im here for you, always here for you, here for you, i am with you, 🤗',
   'allday-studytime': 'study time, study, studying, padhai, exam, homework, 📚, 📖',
 };
 
