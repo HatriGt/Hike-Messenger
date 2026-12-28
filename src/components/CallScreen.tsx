@@ -26,19 +26,51 @@ function useLasted(since: number | null) {
   return since ? clock(Math.max(0, Math.floor((now - since) / 1000))) : '';
 }
 
+/** A picture of nothing at all. */
+const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+/** What a video shows right now, small and out of focus. */
+function stillOf(video: HTMLVideoElement) {
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = 320 / Math.max(video.videoWidth, video.videoHeight);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const paint = canvas.getContext('2d');
+    if (!paint) return '';
+    paint.filter = 'blur(5px)';
+    // A little over the edges, so the blur has no dark rim.
+    paint.drawImage(video, -10, -10, canvas.width + 20, canvas.height + 20);
+    return canvas.toDataURL('image/jpeg', 0.7);
+  } catch {
+    return '';
+  }
+}
+
 /** What someone sends, without its sound. That plays elsewhere, also while this screen is put away. */
 const Picture: React.FC<{ stream: MediaStream; mirrored?: boolean; className?: string }> = ({ stream, mirrored, className = '' }) => {
   const ref = useRef<HTMLVideoElement>(null);
   // Comes in softly with its first picture, instead of a black box that flashes.
   const [seen, setSeen] = useState(false);
+  // Which way round it shows changes together with the picture, not before it.
+  const [turned, setTurned] = useState(!!mirrored);
+  const wanted = useRef(!!mirrored);
+  wanted.current = !!mirrored;
   useEffect(() => {
     const video = ref.current;
-    if (!video) return;
-    setSeen(video.srcObject === stream && video.videoWidth > 0);
+    if (!video || video.srcObject === stream) return;
+    // The last picture stays, out of focus, until the next one is there. Without it a phone shows its own grey play sign.
+    const held = video.srcObject && video.videoWidth > 0 ? stillOf(video) : '';
+    video.poster = held || NOTHING;
+    setSeen(!!held);
     video.srcObject = stream;
     video.play().catch(() => undefined);
   }, [stream]);
-  return <video ref={ref} autoPlay playsInline muted onLoadedData={() => setSeen(true)} onPlaying={() => setSeen(true)} className={`${className} transition-opacity duration-500 ${seen ? '' : '!opacity-0'} ${mirrored ? '-scale-x-100' : ''}`} />;
+  const shown = () => {
+    setSeen(true);
+    setTurned(wanted.current);
+  };
+  return <video ref={ref} autoPlay playsInline muted poster={NOTHING} onLoadedData={shown} onPlaying={shown} className={`${className} transition-opacity duration-500 ${seen ? '' : '!opacity-0'} ${turned ? '-scale-x-100' : ''}`} />;
 };
 
 const Voice: React.FC<{ stream: MediaStream }> = ({ stream }) => {
@@ -444,10 +476,13 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
             <Control label={call.camera ? 'Camera' : 'Camera off'} hint={call.camera ? 'Turn camera off (V)' : 'Turn camera on (V)'} on={call.camera} onClick={toggleCamera}>
               {call.camera ? <Video size={24} /> : <VideoOff size={24} />}
             </Control>
-            {call.camera && isTouch() && (
-              <Control label="Flip" hint="Other camera" onClick={flipCamera}>
-                <SwitchCamera size={24} />
-              </Control>
+            {isTouch() && (
+              // Slides open beside the camera, so the bar grows instead of jumping.
+              <span className={`flex justify-end overflow-hidden transition-[width,opacity,visibility] duration-300 ease-out-expo ${call.camera ? 'w-[3.625rem] opacity-100' : 'invisible -ml-1 w-0 opacity-0'}`}>
+                <Control label="Flip" hint="Other camera" onClick={flipCamera}>
+                  <SwitchCamera size={24} className="transition-transform duration-500 ease-out-expo" style={{ transform: `rotate(${call.front ? 0 : 180}deg)` }} />
+                </Control>
+              </span>
             )}
           </div>
           <button type="button" onClick={hangUp} title="End call" className="hang-up inline-flex items-center gap-2 rounded-full px-6 font-semibold text-white transition duration-200 ease-spring active:scale-95">

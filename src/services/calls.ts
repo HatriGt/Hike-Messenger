@@ -31,6 +31,8 @@ export interface ActiveCall {
   front: boolean;
   /** My own picture. A new object whenever the camera changes. */
   local: MediaStream | null;
+  /** The camera is being opened, or the other one is. */
+  turning: boolean;
   peers: Peer[];
   /** Out of the way, so the rest of Hike can be used while talking. */
   small: boolean;
@@ -48,11 +50,11 @@ interface CallState {
 
 export const calls = createStore<CallState>({ known: {}, active: null, incoming: null, said: '' });
 
-/** Small enough for a phone to send to several people at once. */
-const camera = (front: boolean): MediaTrackConstraints => ({ facingMode: front ? 'user' : 'environment', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } });
+/** A sharp picture from the camera. What is sent of it depends on how many people it goes to. */
+const camera = (front: boolean): MediaTrackConstraints => ({ facingMode: front ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } });
 const MICROPHONE: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-/** Bits per second of picture for each person, by how many others there are. */
-const pictureRate = (others: number) => (others <= 1 ? 1_200_000 : others <= 3 ? 500_000 : 250_000);
+/** The picture each person gets, by how many others there are: all of it for one, smaller for a room full. */
+const pictureFor = (others: number) => (others <= 1 ? { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 } : others <= 3 ? { maxBitrate: 900_000, scaleResolutionDownBy: 1.5 } : { maxBitrate: 450_000, scaleResolutionDownBy: 2 });
 
 interface Link {
   id: string;
@@ -214,12 +216,12 @@ const tellState = (to?: string) => {
 };
 
 function limitPicture() {
-  const maxBitrate = pictureRate(links.size);
+  const wanted = pictureFor(links.size);
   for (const { video } of links.values()) {
     if (!video) continue;
     const settings = video.getParameters();
     if (!settings.encodings?.length) continue;
-    settings.encodings[0].maxBitrate = maxBitrate;
+    Object.assign(settings.encodings[0], wanted, { maxFramerate: 30 });
     video.setParameters(settings).catch(() => undefined);
   }
 }
@@ -437,7 +439,7 @@ async function openDevices(video: boolean) {
 
 async function begin(call: Pick<ActiveCall, 'id' | 'chat' | 'video'>, state: ActiveCall['state'], first: () => boolean) {
   if (calls.get().active) return;
-  calls.set({ active: { ...call, state: 'starting', liveAt: null, mic: true, camera: false, front: true, local: null, peers: [], small: false }, said: '' });
+  calls.set({ active: { ...call, state: 'starting', liveAt: null, mic: true, camera: false, front: true, local: null, turning: false, peers: [], small: false }, said: '' });
   setKnown(calls.get().known);
   let stream: MediaStream;
   try {
@@ -502,24 +504,29 @@ async function openCamera(front: boolean) {
   old?.stop();
   const [track] = (await navigator.mediaDevices.getUserMedia({ video: camera(front) })).getVideoTracks();
   if (!calls.get().active) return track.stop();
+  // Faces move: better a soft picture that flows than a sharp one that stutters.
+  track.contentHint = 'motion';
   picture = track;
   await Promise.all([...links.values()].map(({ video }) => video?.replaceTrack(track)));
-  change({ camera: true, front, local: new MediaStream([track]) });
+  change({ camera: true, front, local: new MediaStream([track]), turning: false });
   limitPicture();
 }
 
 export async function toggleCamera() {
   const { active } = calls.get();
-  if (!active || active.state === 'starting') return;
+  if (!active || active.state === 'starting' || active.turning) return;
   if (active.camera) {
     picture?.stop();
     picture = null;
     change({ camera: false, local: null });
     await Promise.all([...links.values()].map(({ video }) => video?.replaceTrack(null)));
   } else {
+    // The button answers at once. The picture follows when the camera is open.
+    change({ camera: true, turning: true });
     try {
       await openCamera(active.front);
     } catch {
+      change({ camera: false, turning: false });
       return say('Hike can’t use your camera. Allow it in your settings, then try again.');
     }
     phone(true, true);
@@ -530,7 +537,8 @@ export async function toggleCamera() {
 /** Front to back, and back again. */
 export async function flipCamera() {
   const { active } = calls.get();
-  if (!active?.camera) return;
+  if (!active?.camera || active.turning) return;
+  change({ turning: true });
   try {
     await openCamera(!active.front);
   } catch {
@@ -538,6 +546,7 @@ export async function flipCamera() {
     await openCamera(active.front).catch(() => change({ camera: false, local: null }));
     tellState();
   }
+  change({ turning: false });
 }
 
 // Closing the page ends my part at once, instead of when the server notices.
