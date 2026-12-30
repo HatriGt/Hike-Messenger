@@ -17,6 +17,7 @@ export interface UserRow {
   about: string;
   hide_seen: boolean;
   hide_read: boolean;
+  created_at: Date;
 }
 
 /** What people you chat with may see. Emails and phone numbers stay private. */
@@ -38,6 +39,7 @@ export const toMe = (user: UserRow) => ({
   hideSeen: user.hide_seen,
   hideRead: user.hide_read,
   hasPassword: !!user.password_hash,
+  joined: user.created_at,
 });
 
 /** Everyone this person has exchanged messages with, except where one has blocked the other. */

@@ -11,6 +11,7 @@ import { findUser, toContact, type UserRow } from './users.ts';
 
 export const THEMES = [
   'sky', 'mint', 'sunset', 'grape', 'midnight', 'ocean', 'monsoon', 'love', 'arcade', 'forest', 'festive', 'snow',
+  'chai', 'kites', 'campfire', 'holi', 'train', 'space', 'desert', 'blossom', 'aurora',
 ];
 const YES_OR_NO = { type: 'boolean' };
 const ID = { type: 'string', minLength: 1, maxLength: 128 };

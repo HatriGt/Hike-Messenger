@@ -1629,3 +1629,8 @@ input.group-name:not([type='file']) {
   max-width: none;
   border-radius: 0;
 }
+
+/* The pass on your profile is two pieces, so the shadow has to follow their outline. */
+.hike-pass {
+  filter: drop-shadow(0 10px 20px rgb(0 40 110 / 0.2));
+}

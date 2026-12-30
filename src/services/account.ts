@@ -17,6 +17,8 @@ export type User = Omit<Contact, 'lastSeen'> & {
   hideRead: boolean;
   /** False for someone who only signs in with Google. */
   hasPassword: boolean;
+  /** When they made their account. Older saved copies don't have it. */
+  joined?: string;
 };
 
 export const session = createStore<{ user: User | null; loading: boolean; unreachable: boolean; googleFailed: boolean }>({

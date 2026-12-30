@@ -15,7 +15,6 @@ import { MediaTile } from './Attachment';
 import Avatar from './Avatar';
 import Dialog from './Dialog';
 import { AddMembers, EditGroup } from './GroupDialogs';
-import { NudgeIcon } from './Nudge';
 import Menu, { type MenuItem } from './Menu';
 import type { Place } from './MessageBubble';
 import PhotoViewer from './PhotoViewer';
@@ -31,7 +30,6 @@ interface ContactPageProps {
   onClose: () => void;
   onSearch: () => void;
   onTheme: () => void;
-  onNudge: () => void;
   /** Goes to a message in the chat. */
   onShow: (messageId: string) => void;
   onOpenChat: (id: string) => void;
@@ -129,7 +127,7 @@ const isShared: Record<SharedKind, (message: Message) => boolean> = {
 };
 
 /** Everything about one person and the chat with them. Next to the chat on a wide screen, over it on others. */
-const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online, onClose, onSearch, onTheme, onNudge, onShow, onOpenChat, onDeleted }) => {
+const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online, onClose, onSearch, onTheme, onShow, onOpenChat, onDeleted }) => {
   const now = useNow();
   const inCall = calls.use((state) => !!state.active);
   const { id, displayName, username, photoURL, about } = contact;
@@ -201,6 +199,7 @@ const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online,
 
   const total = counts.media + counts.files + counts.links + counts.places;
   const presence = group ? `Group of ${group.members.length}` : chat.blocked ? 'Blocked' : formatPresence(contact, now);
+  const here = !group && !chat.blocked && isActive(contact, now);
   const back = (
     <button type="button" onClick={onClose} className={`icon-button ${scrolled ? '' : 'bg-surface/85 text-ink shadow-card backdrop-blur'}`} aria-label="Back to the chat">
       <ArrowLeft size={23} />
@@ -219,42 +218,45 @@ const ContactPage: React.FC<ContactPageProps> = ({ myUid, contact, chat, online,
         )}
       </header>
 
-      <div className="no-scrollbar h-full overflow-y-auto overscroll-contain" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 190)}>
+      <div className="no-scrollbar h-full overflow-y-auto overscroll-contain" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 170)}>
         {/* The chat's own background, so every person's page looks like their chat. */}
-        <div data-theme={chat.theme} aria-hidden className="chat-theme chat-canvas relative h-44 overflow-hidden">
+        <div data-theme={chat.theme} aria-hidden className="chat-theme chat-canvas relative h-40 overflow-hidden">
           <ThemeScene key={chat.theme} theme={chat.theme} />
         </div>
-        <div className="relative -mt-6 rounded-t-3xl bg-surface px-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
-          <div className="-mt-1 flex flex-col items-center text-center">
+        <div className="relative -mt-6 rounded-t-3xl bg-surface px-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-end justify-between gap-3">
             <button
               ref={faceRef}
               type="button"
               disabled={!photoURL}
               onClick={() => setViewing(faceRef.current?.querySelector('img') ?? null)}
               aria-label={photoURL ? `Open ${first}’s picture` : undefined}
-              className="contact-face -mt-16 flex rounded-full ring-4 ring-surface transition duration-200 ease-out-expo enabled:active:scale-95"
+              className="contact-face -mt-11 flex shrink-0 rounded-full ring-4 ring-surface transition duration-200 ease-out-expo enabled:active:scale-95"
             >
-              <Avatar name={displayName} photoURL={photoURL} className="h-32 w-32 rounded-full text-5xl" />
+              <Avatar name={displayName} photoURL={photoURL} className="h-[5.5rem] w-[5.5rem] rounded-full text-3xl" />
             </button>
-            <h2 className="mt-3 max-w-full text-2xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">{displayName}</h2>
-            <p className="mt-1 text-muted">{[username && `@${username}`, presence].filter(Boolean).join('  ·  ')}</p>
-            {about && <p className="mt-2 max-w-sm [overflow-wrap:anywhere]">{about}</p>}
-            {isAdmin(chat) && (
-              <button type="button" onClick={() => setEditing(true)} className="mt-1 flex min-h-11 items-center gap-2 px-4 text-sm font-medium text-link">
-                <Pencil size={16} aria-hidden /> Edit name and picture
-              </button>
-            )}
+            <p className={`mb-1 flex min-w-0 items-center gap-1.5 text-sm font-medium ${here ? 'text-[#0b7a43] dark:text-[#5fd699]' : 'text-muted'}`}>
+              {here && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-current" />}
+              <span className="truncate">{presence}</span>
+            </p>
           </div>
+          <h2 className="mt-3 text-[1.625rem] font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">{displayName}</h2>
+          {username && <p className="mt-0.5 text-muted">@{username}</p>}
+          {about && <p className="mt-2 [overflow-wrap:anywhere]">{about}</p>}
+          {isAdmin(chat) && (
+            <button type="button" onClick={() => setEditing(true)} className="-ml-1 mt-1 flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-link">
+              <Pencil size={16} aria-hidden /> Edit name and picture
+            </button>
+          )}
 
-          <div className="mt-5 grid grid-cols-5 gap-1">
+          <div className="-mx-1.5 mt-4 grid grid-cols-4 gap-0.5 rounded-[1.25rem] border border-line p-1">
             <Action label="Call" icon={<Phone size={24} />} disabled={chat.blocked || !online || inCall} onClick={() => startCall(id, false)} />
             <Action label="Video" icon={<Video size={28} />} disabled={chat.blocked || !online || inCall} onClick={() => startCall(id, true)} />
             <Action label="Search" icon={<Search size={26} />} onClick={onSearch} />
             <Action label="Theme" icon={<Palette size={26} />} disabled={chat.blocked} onClick={onTheme} />
-            <Action label="Nudge" icon={<NudgeIcon size={38} />} disabled={chat.blocked || !online} onClick={onNudge} />
           </div>
           {error && (
-            <p role="alert" className="mt-4 text-center text-sm font-medium text-danger">
+            <p role="alert" className="mt-4 text-sm font-medium text-danger">
               {error}
             </p>
           )}

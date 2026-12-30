@@ -1,4 +1,5 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
+import { leanScene, stirScene, touchScene } from '../sceneLife';
 import type { ThemeName } from '../themes';
 
 type Motion = 'fall' | 'rise' | 'drift' | 'twinkle' | 'rain';
@@ -13,13 +14,15 @@ interface ParticlesProps {
   size: [number, number];
   children: React.ReactNode;
   viewBox?: string;
+  /** Moves the whole set along, so two sets in one scene don't sit on top of each other. */
+  from?: number;
 }
 
 /** Small moving pieces. Spread out by their number, so a scene always looks the same when it opens. */
-const Particles: React.FC<ParticlesProps> = ({ count, motion, time, band = [0, 100], size, children, viewBox = '-10 -10 20 20' }) => (
+const Particles: React.FC<ParticlesProps> = ({ count, motion, time, band = [0, 100], size, children, viewBox = '-10 -10 20 20', from = 0 }) => (
   <>
     {Array.from({ length: count }, (_, i) => {
-      const spread = (step: number) => ((i * step + 17) % 100) / 100;
+      const spread = (step: number) => (((i + from) * step + 17) % 100) / 100;
       const duration = time * (0.75 + spread(29) * 0.5);
       const side = size[0] + spread(47) * (size[1] - size[0]);
       return (
@@ -63,6 +66,33 @@ const LEAF = 'M-7 6C-8-3-1-8 7-7 8 1 3 8-7 6ZM-7 6 2-2';
 const HEART = 'M0 7C-10 0-8-8-3-8-0-8 0-5 0-5S0-8 3-8C8-8 10 0 0 7Z';
 const pine = (x: number, y: number, s: number) =>
   `M${x} ${y - 60 * s}l${15 * s} ${24 * s}h${-7 * s}l${12 * s} ${19 * s}h${-8 * s}l${13 * s} ${20 * s}h${-50 * s}l${13 * s} ${-20 * s}h${-8 * s}l${12 * s} ${-19 * s}h${-7 * s}Z`;
+
+const KITE = 'M0-10 8-1 0 10-8-1Z';
+const KITES = ['#ff9aa2', '#ffcf86', '#86d6c6', '#c3a6f2'];
+const HOLI = ['var(--a1)', 'var(--a2)', 'var(--a3)', 'var(--a4)'];
+
+const camel = (x: number, y: number, s: number) => (
+  <g key={x} transform={`translate(${x} ${y}) scale(${s})`} fill="var(--a4)" stroke="var(--a4)" strokeLinecap="round">
+    <path d="M-10-14V0M-6-14V0M7-14V0M11-14V0M-14-19q-4 4-3 10" strokeWidth="2.2" fill="none" />
+    <path d="M-14-13c-1-7 3-11 8-11 3-9 13-9 16 0 5 1 8 4 8 11ZM14-18c6 0 6-8 7-16l5-3 6 2-1 4-6 0c0 8-2 18-9 20Z" stroke="none" />
+  </g>
+);
+const flower = (x: number, y: number, s = 1) => (
+  <g key={`${x} ${y}`} transform={`translate(${x} ${y}) scale(${s})`}>
+    {[0, 72, 144, 216, 288].map((turn) => (
+      <circle key={turn} cy="-4.2" r="3.7" fill="var(--a3)" transform={`rotate(${turn})`} />
+    ))}
+    <circle r="2" fill="#ffd772" />
+  </g>
+);
+const glass = (x: number) => (
+  <g key={x}>
+    <path d={`M${x - 1} 140h28l-5 48h-18Z`} fill="#fff" opacity=".4" />
+    <path d={`M${x} 150h26l-4 38h-18Z`} fill="var(--a4)" />
+    <path d={`M${x} 150h26l-.7 6h-24.6Z`} fill="#fff" opacity=".6" />
+    <path d={`M${x + 13} 134c-6-7 6-11 0-19`} fill="none" stroke="var(--a1)" strokeWidth="3" strokeLinecap="round" className="scene-shimmer" />
+  </g>
+);
 
 const SCENES: Record<ThemeName, React.ReactNode> = {
   sky: (
@@ -272,13 +302,312 @@ const SCENES: Record<ThemeName, React.ReactNode> = {
       </Ground>
     </>
   ),
+  chai: (
+    <>
+      <Particles count={8} motion="rise" time={17} size={[18, 34]}>
+        <path d="M-3 9c-6-6 8-8 2-15M4 6c-4-4 4-6 1-10" fill="none" stroke="var(--a1)" strokeWidth="2.200" strokeLinecap="round" />
+      </Particles>
+      <Ground>
+        <path d="M-20 240c0-70 60-96 110-60 40-44 120-34 140 14 50-40 130-30 190 46Z" fill="var(--a1)" opacity=".7" />
+        <path d="M0 188h400v52H0Z" fill="var(--a2)" />
+        <path d="M0 188h400v7H0Z" fill="var(--a3)" opacity=".6" />
+        <path d="M126 136c-4-36 52-36 48 0" fill="none" stroke="var(--a3)" strokeWidth="6" strokeLinecap="round" />
+        <path d="M108 188c-10-30 4-54 30-54h24c26 0 40 24 30 54ZM186 168c16-6 22-20 24-36l9 3c-3 22-13 38-31 46Z" fill="var(--a3)" />
+        <circle cx="150" cy="128" r="5" fill="var(--a3)" />
+        <path d="M121 178c-6-14-2-28 10-36" fill="none" stroke="#fff" strokeOpacity=".4" strokeWidth="4" strokeLinecap="round" />
+        <path d="M224 122c-7-8 7-12 0-22" fill="none" stroke="var(--a1)" strokeWidth="3" strokeLinecap="round" className="scene-shimmer" />
+        {[236, 274].map(glass)}
+      </Ground>
+    </>
+  ),
+  kites: (
+    <>
+      {KITES.map((colour, i) => (
+        <Particles key={colour} from={i * 3} count={2} motion="drift" time={44 + i * 13} band={[5 + i * 8, 22 + i * 9]} size={[30, 48]}>
+          <path d={KITE} fill={colour} />
+          <path d="M0-10v20M-8-1H8" stroke="#fff" strokeOpacity=".55" strokeWidth=".8" />
+          <path d="M0 10q-4 4 0 8t0 8" fill="none" stroke={colour} strokeWidth="1.2" strokeLinecap="round" />
+        </Particles>
+      ))}
+      <Ground>
+        <path d="M0 240v-74h40v-14h36v22h30v-30h44v18h26v-10h40v26h34v-20h46v14h30v-24h40v20h34v72Z" fill="var(--a1)" />
+        <path d="M0 240v-44h96v-12h8v12h70v-20h90v20h60v-14h76v58Z" fill="var(--a2)" />
+        <path d="M174 176h90v6h-90ZM0 196h96v5H0ZM264 196h60v5h-60ZM324 182h76v5h-76Z" fill="var(--a3)" />
+        <path d="M30 196v-18h22v18M34 178v-8h14v8" fill="var(--a3)" />
+        <path d="M223 140Q262 122 282 78" fill="none" stroke="var(--a4)" strokeWidth=".9" opacity=".7" />
+        <path d="M286 22l21 27-21 33-21-33Z" fill="#ff9aa2" />
+        <path d="M286 22l21 27h-42Z" fill="#ffb3b8" />
+        <path d="M286 22v60M265 49h42" stroke="#fff" strokeOpacity=".6" strokeWidth="1.4" />
+        <path d="M286 82q-9 8 0 16t0 16" fill="none" stroke="#ffcf86" strokeWidth="2.4" strokeLinecap="round" />
+        <g stroke="var(--a4)" strokeWidth="3.4" strokeLinecap="round" fill="var(--a4)">
+          <path d="M204 176v-12M211 176v-12M212 153l11-13M203 154l-7 8" fill="none" />
+          <path d="M201 165h13l-1-15h-11Z" stroke="none" />
+          <circle cx="207.500" cy="143" r="5.500" stroke="none" />
+        </g>
+      </Ground>
+    </>
+  ),
+  campfire: (
+    <>
+      <Particles count={16} motion="twinkle" time={5} band={[2, 52]} size={[3, 8]}>
+        <circle r="7" fill="#fff" />
+      </Particles>
+      <Particles count={9} motion="rise" time={9} size={[3, 7]}>
+        <circle r="7" fill="#ffb347" />
+      </Particles>
+      <Corner>
+        <mask id="campfire-moon">
+          <rect width="120" height="120" fill="#fff" />
+          <circle cx="78" cy="42" r="21" />
+        </mask>
+        <circle cx="66" cy="50" r="24" fill="#fdf3c8" mask="url(#campfire-moon)" />
+      </Corner>
+      <Ground>
+        <path d={[pine(20, 196, 1.3), pine(70, 192, 1), pine(330, 192, 1.1), pine(384, 196, 1.4), pine(280, 190, 0.8), 'M0 184h400v56H0Z'].join('')} fill="var(--a1)" />
+        <path d="M0 240v-44q200-16 400 0v44Z" fill="var(--a2)" />
+        <path d="M100 198l42-56 42 56Z" fill="var(--a4)" />
+        <path d="M100 198l42-56v56Z" fill="var(--a3)" />
+        <path d="M142 142l-13 56h26Z" fill="var(--a2)" />
+        <path d="M142 142l-3-6M142 142l3-6" stroke="var(--a3)" strokeWidth="2" strokeLinecap="round" />
+        <radialGradient id="campfire-glow">
+          <stop offset="0" stopColor="#ffb347" stopOpacity=".34" />
+          <stop offset="1" stopColor="#ffb347" stopOpacity="0" />
+        </radialGradient>
+        <circle cx="232" cy="182" r="64" fill="url(#campfire-glow)" className="scene-bulb" />
+        <path d="M213 200l38-9M213 191l38 9" stroke="var(--a3)" strokeWidth="6.500" strokeLinecap="round" />
+        <path d="M232 152c13 15 15 32 0 41-15-9-13-26 0-41Z" fill="#ff9d4d" className="scene-flame" />
+        <path d="M232 171c6 8 6 18 0 22-6-4-6-14 0-22Z" fill="#ffe08a" />
+        <path d="M268 196h44" stroke="var(--a3)" strokeWidth="8" strokeLinecap="round" />
+        <g fill="var(--a4)">
+          <circle cx="280" cy="170" r="6" />
+          <path d="M272 192c0-11 3-15 8-15s8 4 8 15Z" />
+          <circle cx="300" cy="172" r="5.500" />
+          <path d="M293 192c0-10 3-14 7-14s7 4 7 14Z" />
+        </g>
+      </Ground>
+    </>
+  ),
+  holi: (
+    <>
+      {HOLI.map((colour, i) => (
+        <Particles key={colour} from={i * 5} count={4} motion="rise" time={12 + i * 3} size={[7, 20]}>
+          <circle r="8" fill={colour} />
+        </Particles>
+      ))}
+      <Ground>
+        {HOLI.map((colour, i) => (
+          <path key={colour} transform={`translate(${i % 2 ? 40 : 0} ${150 + i * 23})`} d="M-100 0q40-24 80 0t80 0 80 0 80 0 80 0 80 0 80 0v100h-560Z" fill={colour} opacity={0.75 + i * 0.08} />
+        ))}
+      </Ground>
+    </>
+  ),
+  train: (
+    <>
+      <Particles count={3} motion="drift" time={85} band={[6, 34]} size={[80, 140]}>
+        <path d={CLOUD} fill="var(--a4)" />
+      </Particles>
+      <Ground>
+        <path d="M0 240v-88c40-30 90-30 130 0 40-40 110-40 150 4 40-26 80-22 120 6v78Z" fill="var(--a1)" />
+        <path
+          fillRule="evenodd"
+          d={`M0 170h400v70H0Z${[14, 86, 158, 230, 302, 374].map((x) => `M${x} 240v-34a29 24 0 0 1 58 0v34Z`).join('')}`}
+          fill="var(--a3)"
+        />
+        <path d="M0 168h400v5H0Z" fill="var(--a3)" />
+        <g fill="#fff" opacity=".85" className="scene-shimmer">
+          <circle cx="256" cy="130" r="6" />
+          <circle cx="243" cy="120" r="8" />
+          <circle cx="226" cy="111" r="10" />
+        </g>
+        {[98, 160].map((x) => (
+          <g key={x}>
+            <rect x={x} y="146" width="56" height="20" rx="3" fill="#4aa39a" />
+            <path d={`M${x - 1} 147q29-7 58 0`} fill="none" stroke="#2f857c" strokeWidth="3" strokeLinecap="round" />
+            <path d={`M${x + 5} 151h10v7h-10ZM${x + 19} 151h10v7h-10ZM${x + 33} 151h10v7h-10Z`} fill="#f4fbf2" />
+            <rect x={x} y="160" width="56" height="2" fill="#ffe2a0" />
+            <circle cx={x + 12} cy="167" r="4" fill="#2f5d58" />
+            <circle cx={x + 44} cy="167" r="4" fill="#2f5d58" />
+            <path d={`M${x + 56} 163h6`} stroke="#2f5d58" strokeWidth="2" />
+          </g>
+        ))}
+        <path d="M222 166v-24h24v8h26c3 0 5 2 5 5v11Z" fill="#4aa39a" />
+        <path d="M220 142h28" stroke="#2f857c" strokeWidth="3.500" strokeLinecap="round" />
+        <path d="M227 147h12v8h-12Z" fill="#f4fbf2" />
+        <path d="M254 150v-10h8v10M277 166l8 0-8-9Z" fill="#2f857c" />
+        <rect x="222" y="160" width="55" height="2" fill="#ffe2a0" />
+        <circle cx="232" cy="167" r="5" fill="#2f5d58" />
+        <circle cx="250" cy="167" r="4" fill="#2f5d58" />
+        <circle cx="266" cy="167" r="4" fill="#2f5d58" />
+        <path d="M0 240v-26c70-20 130-14 200-2s130 4 200-12v40Z" fill="var(--a2)" />
+        <path d="M0 226c70-18 130-12 200-1s130 4 200-11M0 236c70-14 130-10 200-3s130 3 200-8" fill="none" stroke="var(--a1)" strokeWidth="2" strokeDasharray="1 7" strokeLinecap="round" />
+      </Ground>
+    </>
+  ),
+  space: (
+    <>
+      <Particles count={26} motion="twinkle" time={4} band={[2, 76]} size={[3, 8]}>
+        <circle r="7" fill="#fff" />
+      </Particles>
+      <Corner>
+        <g transform="rotate(-18 64 52)">
+          <ellipse cx="64" cy="52" rx="42" ry="9" fill="none" stroke="var(--a4)" strokeWidth="3.500" />
+          <circle cx="64" cy="52" r="24" fill="var(--a3)" />
+          <path d="M42 44q22 8 44 0M41 56q23 9 46 0" fill="none" stroke="var(--a2)" strokeWidth="4" strokeLinecap="round" />
+          <path d="M22 52a42 9 0 0 0 84 0" fill="none" stroke="var(--a4)" strokeWidth="3.500" />
+        </g>
+      </Corner>
+      <Ground>
+        <circle cx="140" cy="150" r="42" fill="var(--a3)" opacity=".22" />
+        <circle cx="140" cy="150" r="32" fill="var(--a3)" />
+        <path d="M124 132c9-5 18 0 16 9s-14 9-18 2 0-9 2-11ZM148 156c7-3 14 2 12 9s-12 5-12-9ZM118 158c5-1 8 3 6 8s-9 1-6-8Z" fill="var(--a4)" />
+        <path d="M116 138a32 32 0 0 1 22-20" fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="3" strokeLinecap="round" />
+        <path d="M0 240v-44q200-46 400 0v44Z" fill="var(--a1)" />
+        <g fill="var(--a2)">
+          <ellipse cx="118" cy="196" rx="22" ry="5" />
+          <ellipse cx="290" cy="200" rx="26" ry="6" />
+          <ellipse cx="196" cy="210" rx="12" ry="3" />
+        </g>
+        <path d="M238 182v-40" stroke="var(--a4)" strokeWidth="2.400" strokeLinecap="round" />
+        <path d="M238 142h24l-6 7.500 6 7.500h-24Z" fill="#ff9db5" />
+        <path d="M252 186l8-3 3 6M232 190l-7-2-3 5" fill="none" stroke="var(--a2)" strokeWidth="2.500" strokeLinecap="round" />
+      </Ground>
+    </>
+  ),
+  desert: (
+    <>
+      <Particles count={3} motion="drift" time={70} band={[8, 30]} size={[22, 34]}>
+        <path d="M-9 1q4-6 9 0 5-6 9 0" fill="none" stroke="var(--a4)" strokeWidth="1.600" strokeLinecap="round" />
+      </Particles>
+      <Ground>
+        <circle cx="290" cy="128" r="74" fill="var(--a1)" opacity=".35" />
+        <circle cx="290" cy="128" r="52" fill="var(--a1)" />
+        <path d="M0 240v-70q100-30 200-12t200-18v100Z" fill="var(--a2)" />
+        {camel(128, 151, 0.62)}
+        {camel(166, 155, 0.78)}
+        {camel(212, 160, 0.95)}
+        <path d="M0 240v-36c60-28 130-24 190 2 70-30 140-28 210-2v36Z" fill="var(--a3)" />
+        <path d="M0 204c60-28 130-24 190 2-40-8-70 6-100 34H0Z" fill="var(--a4)" opacity=".16" />
+        <path d="M190 206c70-30 140-28 210-2v36h-60c-30-26-90-40-150-34Z" fill="var(--a4)" opacity=".1" />
+      </Ground>
+    </>
+  ),
+  blossom: (
+    <>
+      <Particles count={14} motion="fall" time={16} size={[9, 17]}>
+        <path d="M0-8C6-4 6 4 0 8-6 4-6-4 0-8Z" fill="var(--a3)" />
+      </Particles>
+      <Corner>
+        <path d="M124 6C92 12 70 30 36 36M86 25c-8 12-18 18-32 22M104 13c-6-9-14-12-24-12" fill="none" stroke="#7a5645" strokeWidth="4" strokeLinecap="round" />
+        {[[40, 36, 1.2], [58, 46, 1], [70, 28, 1.3], [84, 10, 1], [96, 22, 1.2], [78, 40, 0.9], [106, 8, 0.9], [52, 28, 0.8]].map(([x, y, s]) => flower(x, y, s))}
+      </Corner>
+      <Ground>
+        <path d="M64 240c62-48 104-120 136-140 32 20 74 92 136 140Z" fill="var(--a1)" />
+        <path d="M200 100c-11 8-21 21-30 35l11-7 9 9 10-10 10 10 9-9 11 7c-9-14-19-27-30-35Z" fill="var(--a4)" />
+        <g fill="var(--a2)">
+          <circle cx="8" cy="200" r="32" />
+          <circle cx="54" cy="208" r="25" />
+          <circle cx="98" cy="214" r="20" />
+          <circle cx="306" cy="214" r="20" />
+          <circle cx="348" cy="206" r="26" />
+          <circle cx="394" cy="198" r="32" />
+          <path d="M0 240v-28q200-14 400 0v28Z" />
+        </g>
+        <g fill="var(--a3)" opacity=".7">
+          <circle cx="30" cy="214" r="16" />
+          <circle cx="372" cy="216" r="18" />
+          <circle cx="74" cy="196" r="9" />
+          <circle cx="328" cy="194" r="9" />
+        </g>
+        <g stroke="#d8433f" strokeLinecap="round" fill="#d8433f">
+          <path d="M226 208v-36M250 208v-36" strokeWidth="4.500" />
+          <path d="M224 181h28" strokeWidth="3.500" />
+          <path d="M216 170q22-6 44 0l-1 5q-21-5-42 0Z" strokeWidth="2" strokeLinejoin="round" />
+        </g>
+      </Ground>
+    </>
+  ),
+  aurora: (
+    <>
+      <svg className="scene-lights" viewBox="0 0 400 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="aurora-green" x2="0" y2="1">
+            <stop stopColor="#5dffb1" stopOpacity="0" />
+            <stop offset=".4" stopColor="#5dffb1" stopOpacity=".9" />
+            <stop offset="1" stopColor="#3fd0ff" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="aurora-violet" x2="0" y2="1">
+            <stop stopColor="#b98bff" stopOpacity="0" />
+            <stop offset=".45" stopColor="#b98bff" stopOpacity=".75" />
+            <stop offset="1" stopColor="#5dffb1" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M-20 70c80-70 140 10 220-30s150-20 220-50v130c-80 30-150 0-220 40S60 150-20 210Z" fill="url(#aurora-green)" />
+      </svg>
+      <svg className="scene-lights" viewBox="0 0 400 300" preserveAspectRatio="none" style={{ animationDelay: '-6s', animationDuration: '15s' }}>
+        <path d="M-20 150c70-30 130-70 210-50s140-50 230-40v110c-90-10-150 50-230 40S50 230-20 270Z" fill="url(#aurora-violet)" />
+      </svg>
+      <Particles count={20} motion="twinkle" time={5} band={[2, 60]} size={[3, 8]}>
+        <circle r="7" fill="#fff" />
+      </Particles>
+      <Ground>
+        <path d="M0 240v-62c60-30 120-26 180-6s150 10 220-18v86Z" fill="var(--a1)" />
+        <path d={[pine(40, 196, 1.2), pine(84, 198, 0.9), pine(296, 190, 1), pine(336, 192, 1.3), pine(380, 190, 1)].join('')} fill="var(--a2)" />
+        <path d="M0 240v-40c80-16 150-10 220-2s120 2 180-10v52Z" fill="var(--a3)" />
+        <path d="M168 194v-20l20-14 20 14v20Z" fill="#234652" />
+        <path d="M163 176l25-18 25 18-4 4-21-15-21 15Z" fill="#e8f4ff" />
+        <path d="M183 178h10v10h-10Z" fill="#ffd772" className="scene-shimmer" />
+        <path d="M200 160v-10h6v14Z" fill="#234652" />
+      </Ground>
+    </>
+  ),
 };
 
-/** The picture behind a chat. `still` shows it without movement, for previews. */
-const ThemeScene: React.FC<{ theme: ThemeName; still?: boolean }> = ({ theme, still }) => (
-  <div aria-hidden className={`scene ${still ? 'scene-still' : ''}`}>
-    {SCENES[theme] ?? SCENES.sky}
-  </div>
-);
+interface ThemeSceneProps {
+  theme: ThemeName;
+  /** Shows it without movement, for previews. */
+  still?: boolean;
+  /** In a chat, the scene answers taps and leans with the phone. */
+  alive?: boolean;
+  /** The newest message, so the scene can answer it. */
+  last?: { id: string; mine: boolean } | null;
+}
 
-export default memo(ThemeScene);
+/** The picture behind a chat. */
+const ThemeScene: React.FC<ThemeSceneProps> = ({ theme, still, alive, last }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const seen = useRef(last?.id);
+  const since = useRef(Date.now());
+
+  useEffect(() => {
+    const root = ref.current;
+    const within = root?.parentElement;
+    if (!alive || !root || !within) return;
+    const tapped = (e: MouseEvent) => {
+      // Only the open background: messages, buttons and the message box keep their own taps.
+      if ((e.target as Element).closest('.my-bubble, .their-bubble, button, a, img, input, textarea, form, footer, dialog, video, audio')) return;
+      const box = root.getBoundingClientRect();
+      touchScene(root, theme, e.clientX - box.left, e.clientY - box.top);
+    };
+    within.addEventListener('click', tapped);
+    const stop = leanScene(root, within);
+    return () => {
+      within.removeEventListener('click', tapped);
+      stop();
+    };
+  }, [alive, theme]);
+
+  useEffect(() => {
+    if (!alive || !last || last.id === seen.current) return;
+    seen.current = last.id;
+    // Messages that only finish loading as a chat opens are not new ones.
+    if (ref.current && Date.now() - since.current > 1500) stirScene(ref.current, theme, last.mine);
+  }, [alive, last, theme]);
+
+  return (
+    <div ref={ref} aria-hidden className={`scene ${still ? 'scene-still' : ''} ${alive ? 'scene-alive' : ''}`}>
+      {SCENES[theme] ?? SCENES.sky}
+    </div>
+  );
+};
+
+export default memo(ThemeScene, (a, b) => a.theme === b.theme && a.still === b.still && a.alive === b.alive && a.last?.id === b.last?.id);

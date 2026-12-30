@@ -355,7 +355,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
       )}
 
       <div className="chat-canvas relative flex min-h-0 flex-1 flex-col">
-        <ThemeScene key={chat.theme} theme={chat.theme} />
+        <ThemeScene key={chat.theme} theme={chat.theme} alive last={last ? { id: last.id, mine: last.uid === myUid } : null} />
         <MessageList
           myUid={myUid}
           contact={contact}
@@ -410,7 +410,6 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ myUid, contact, online, dark, s
           onClose={leaveContact}
           onSearch={() => backToChat(() => setSearching(true))}
           onTheme={() => setShowThemes(true)}
-          onNudge={() => backToChat(handleNudge)}
           onShow={(id) =>
             backToChat(() => {
               closeSearch();

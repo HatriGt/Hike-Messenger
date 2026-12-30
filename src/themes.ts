@@ -12,6 +12,15 @@ export const THEMES = [
   { name: 'snow', label: 'First Snow', mood: 'Bundle up' },
   { name: 'mint', label: 'Mint Garden', mood: 'Fresh and leafy' },
   { name: 'grape', label: 'Grape Soda', mood: 'Fizzy fun' },
+  { name: 'chai', label: 'Chai Tapri', mood: 'One more cutting' },
+  { name: 'kites', label: 'Kite Day', mood: 'Kai po che!' },
+  { name: 'campfire', label: 'Campfire', mood: 'Stories till late', night: true },
+  { name: 'holi', label: 'Holi', mood: 'Bura na mano' },
+  { name: 'train', label: 'Hill Train', mood: 'Window seat' },
+  { name: 'space', label: 'Outer Space', mood: 'Over the moon', night: true },
+  { name: 'desert', label: 'Desert Dunes', mood: 'Golden hour' },
+  { name: 'blossom', label: 'Cherry Blossom', mood: 'Spring is here' },
+  { name: 'aurora', label: 'Northern Lights', mood: 'Look up', night: true },
 ] as const satisfies readonly { name: string; label: string; mood: string; night?: boolean }[];
 
 export type ThemeName = (typeof THEMES)[number]['name'];

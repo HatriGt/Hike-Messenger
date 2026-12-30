@@ -166,8 +166,116 @@
   --a4: #8a55d6;
 }
 
+.chat-theme[data-theme='chai'] {
+  --bubble: #8b4a22;
+  --bubble-end: #6f2f1f;
+  --sky: linear-gradient(#fdefd9, #fff6ea 55%, #fbe2c2);
+  --a1: #f6d9b4;
+  --a2: #efc496;
+  --a3: #e3ad76;
+  --a4: #d6975a;
+}
+.dark .chat-theme[data-theme='chai'] {
+  --their: #3a2a20;
+  --sky: linear-gradient(#1c120c, #2a1a10 60%, #33200f);
+  --a1: #3c2718;
+  --a2: #4a2f1c;
+  --a3: #6b4528;
+  --a4: #7d5330;
+}
+
+.chat-theme[data-theme='kites'] {
+  --bubble: #3f51c9;
+  --bubble-end: #2c3ba8;
+  --sky: linear-gradient(#bfe6ff, #e1f3ff 55%, #fff3da);
+  --a1: #d3e0f4;
+  --a2: #b9cbea;
+  --a3: #9fb4de;
+  --a4: #7f96cf;
+}
+.dark .chat-theme[data-theme='kites'] {
+  --their: #262c4a;
+  --sky: linear-gradient(#141a33, #262a55 55%, #55375a);
+  --a1: #232a4d;
+  --a2: #1a2040;
+  --a3: #141933;
+  --a4: #3a4580;
+}
+
+.chat-theme[data-theme='holi'] {
+  --bubble: #c2255c;
+  --bubble-end: #7b2cbf;
+  --sky: linear-gradient(#fff3ea, #fffaf5 55%, #ffeef4);
+  --a1: #ffc2d8;
+  --a2: #ffe6a3;
+  --a3: #b5e8f2;
+  --a4: #c6efc0;
+}
+.dark .chat-theme[data-theme='holi'] {
+  --their: #33233b;
+  --sky: linear-gradient(#1c1222, #2a1830);
+  --a1: #7a3556;
+  --a2: #7a6126;
+  --a3: #245f70;
+  --a4: #356b3a;
+}
+
+.chat-theme[data-theme='train'] {
+  --bubble: #0f766e;
+  --bubble-end: #0e5a7a;
+  --sky: linear-gradient(#d2eff2, #e8f7ee 60%, #f6f7e0);
+  --a1: #c3e4d0;
+  --a2: #9fd2b3;
+  --a3: #b3d6c4;
+  --a4: #ffffff;
+}
+.dark .chat-theme[data-theme='train'] {
+  --their: #203432;
+  --sky: linear-gradient(#0c1b20, #122927);
+  --a1: #1a3a33;
+  --a2: #14302a;
+  --a3: #28463e;
+  --a4: #2a454a;
+}
+
+.chat-theme[data-theme='desert'] {
+  --bubble: #b45309;
+  --bubble-end: #9a3412;
+  --sky: linear-gradient(#ffe6bf, #ffd3a3 50%, #f7b488);
+  --a1: #fff0b8;
+  --a2: #eeb777;
+  --a3: #e0995a;
+  --a4: #7a4426;
+}
+.dark .chat-theme[data-theme='desert'] {
+  --their: #3a2a26;
+  --sky: linear-gradient(#1a1330, #3b2244 55%, #7d4040);
+  --a1: #f0b070;
+  --a2: #4a2a36;
+  --a3: #33202b;
+  --a4: #140c14;
+}
+
+.chat-theme[data-theme='blossom'] {
+  --bubble: #9b2f6a;
+  --bubble-end: #6e2c7a;
+  --sky: linear-gradient(#d9eefc, #f8ecf3 55%, #ffdbe8);
+  --a1: #b9c9e6;
+  --a2: #f7b6cd;
+  --a3: #ff94b8;
+  --a4: #ffffff;
+}
+.dark .chat-theme[data-theme='blossom'] {
+  --their: #33243a;
+  --sky: linear-gradient(#141a2e, #2a1c33 60%, #3a1f33);
+  --a1: #2a3350;
+  --a2: #6a2f4c;
+  --a3: #c0577f;
+  --a4: #c9d3ea;
+}
+
 /* Night scenes look the same in both modes. */
-.chat-theme:is([data-theme='midnight'], [data-theme='festive'], [data-theme='arcade']) {
+.chat-theme:is([data-theme='midnight'], [data-theme='festive'], [data-theme='arcade'], [data-theme='campfire'], [data-theme='space'], [data-theme='aurora']) {
   color-scheme: dark;
   color: var(--ink);
   --ink: #f3f2fb;
@@ -213,6 +321,50 @@
   --a1: #150833;
   --a2: #e23cff;
   --a3: #6fe6ff;
+}
+.chat-theme[data-theme='campfire'] {
+  --bubble: #b9480f;
+  --bubble-end: #8f2a12;
+  --their: #22332c;
+  --surface: #111a17;
+  --soft: #1c2a25;
+  --line: #27382f;
+  --muted: #a9c0b3;
+  --link: #ffc46b;
+  --sky: linear-gradient(#070d14, #0f1d1c 60%, #1c2a20);
+  --a1: #14291f;
+  --a2: #0a1410;
+  --a3: #2d4a40;
+  --a4: #40655a;
+}
+.chat-theme[data-theme='space'] {
+  --bubble: #5b3fd6;
+  --bubble-end: #2b6cd9;
+  --their: #1f2547;
+  --surface: #0d1022;
+  --soft: #1a1f3d;
+  --line: #262c52;
+  --muted: #a6aedb;
+  --link: #7fe3ff;
+  --sky: radial-gradient(120% 70% at 20% 0%, #2a1a55, transparent 60%), linear-gradient(#070818, #0e1230 60%, #151a3d);
+  --a1: #3a3f86;
+  --a2: #2c3070;
+  --a3: #5560c4;
+  --a4: #8a94e6;
+}
+.chat-theme[data-theme='aurora'] {
+  --bubble: #0c7a66;
+  --bubble-end: #1c5fa8;
+  --their: #143540;
+  --surface: #0b1a24;
+  --soft: #12303a;
+  --line: #1b3d49;
+  --muted: #9cc3c9;
+  --link: #7df0c0;
+  --sky: linear-gradient(#040d17, #0a2233 55%, #123a44);
+  --a1: #17333f;
+  --a2: #081820;
+  --a3: #2b5560;
 }
 /* Buttons follow the bubbles. White words need a dark enough base, which every bubble colour is. */
 .chat-theme .primary-button {
@@ -265,6 +417,24 @@
   height: min(9rem, 46cqw);
 }
 /* In a chat, the top bar covers the first part of the scene. */
+.scene-lights {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 64%;
+  filter: blur(7px);
+  animation: scene-lights 11s ease-in-out infinite alternate;
+}
+@keyframes scene-lights {
+  from {
+    opacity: 0.6;
+    transform: translate3d(-3%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(3%, 2%, 0);
+  }
+}
 .chat-canvas > .scene > .scene-top,
 .chat-canvas > .scene > .scene-corner {
   top: var(--head);
@@ -387,6 +557,42 @@
     transform: rotate(-28deg) translateX(-60cqw);
     opacity: 0;
   }
+}
+/* Loose pieces thrown by a tap or a message. Their place is all in the transform. */
+.scene-bit,
+.scene-ring,
+.scene-cloud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+}
+.scene-bit > svg {
+  display: block;
+  overflow: visible;
+}
+.scene-ring {
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--bubble) 55%, #fff);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--bubble) 22%, transparent), transparent);
+}
+.scene-cloud {
+  border-radius: 50%;
+}
+.scene-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+/* The drawing leans with the phone: the ground most, what hangs in the sky the other way. */
+.scene-alive > .scene-ground {
+  transform-origin: 50% 100%;
+  transform: translate3d(calc(var(--lean-x, 0) * -12px), calc(var(--lean-y, 0) * -5px), 0) scale(1.07);
+  transition: transform 260ms ease-out;
+}
+.scene-alive > :is(.scene-corner, .scene-top, .scene-lights) {
+  translate: calc(var(--lean-x, 0) * 7px) calc(var(--lean-y, 0) * 4px);
+  transition: translate 260ms ease-out;
 }
 .scene-still * {
   animation-play-state: paused !important;
