@@ -1063,6 +1063,19 @@ button.dock-tab {
 .voice-button {
   background: color-mix(in srgb, currentColor 16%, transparent);
 }
+/* The microphone at the corner of a face, cut out of the bubble behind it. */
+.voice-mic {
+  fill: currentColor;
+  filter: drop-shadow(0 0 1px var(--surface)) drop-shadow(0 0 1px var(--surface)) drop-shadow(0 0 1.5px var(--surface));
+}
+/* Not listened to yet: the bars wait in blue. */
+.voice-new {
+  opacity: 0.5;
+}
+.voice-rest {
+  color: var(--ink);
+  opacity: 0.28;
+}
 @keyframes recording {
   50% {
     opacity: 0.25;
@@ -1070,6 +1083,128 @@ button.dock-tab {
 }
 .recording {
   animation: recording 1.3s ease-in-out infinite;
+}
+/* Holding the microphone: it grows under the finger, and the voice rings around it. */
+@keyframes voice-held {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+}
+.voice-held {
+  animation: voice-held 320ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+.voice-ring {
+  background: color-mix(in srgb, var(--link) 26%, transparent);
+  transition: transform 110ms ease-out;
+}
+/* Let go, and it flies off towards the chat. */
+@keyframes voice-sent {
+  to {
+    opacity: 0;
+    transform: translate(1.5rem, -5rem) scale(0.3);
+  }
+}
+.voice-sent {
+  animation: voice-sent 320ms cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
+}
+/* "Slide to cancel" glints from right to left, the way the finger should go. */
+@keyframes voice-slide {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.voice-slide {
+  color: transparent;
+  background: linear-gradient(90deg, var(--muted) 35%, var(--ink) 50%, var(--muted) 65%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: voice-slide 1.9s linear infinite;
+}
+@keyframes voice-slide-arrow {
+  50% {
+    transform: translateX(-5px);
+  }
+}
+.voice-slide-arrow {
+  color: var(--muted);
+  animation: voice-slide-arrow 1.2s ease-in-out infinite;
+}
+/* The lock waits above, and its arrow shows the way up. */
+@keyframes voice-rail {
+  from {
+    opacity: 0;
+    transform: translateY(2rem) scale(0.6);
+  }
+}
+.voice-rail {
+  animation: voice-rail 380ms cubic-bezier(0.2, 0.9, 0.3, 1.15) 120ms backwards;
+  transition: opacity 150ms;
+}
+@keyframes voice-rail-arrow {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.voice-rail-arrow {
+  animation: voice-rail-arrow 1.1s ease-in-out infinite;
+}
+/* Thrown away: the bin jumps, shakes it down and settles. */
+@keyframes voice-binned {
+  0% {
+    transform: translateX(7rem) scale(0.4);
+    opacity: 0;
+  }
+  30% {
+    transform: translateX(0) scale(1.35) rotate(0);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.35) rotate(-14deg);
+  }
+  60% {
+    transform: scale(1.35) rotate(12deg);
+  }
+  75% {
+    transform: scale(1.2) rotate(-6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+.voice-binned {
+  display: inline-flex;
+  animation: voice-binned 900ms ease-out forwards;
+}
+/* Locked: the bar for hands-free recording rises into place. */
+@keyframes voice-locked {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+.voice-locked {
+  animation: voice-locked 260ms var(--glide, ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-held,
+  .voice-sent,
+  .voice-slide,
+  .voice-slide-arrow,
+  .voice-rail,
+  .voice-rail-arrow,
+  .voice-binned,
+  .voice-locked {
+    animation: none;
+  }
+  .voice-binned {
+    opacity: 0;
+  }
 }
 
 /* An answered message looks out from behind its answer. */
@@ -1280,14 +1415,112 @@ input.group-name:not([type='file']) {
 .call-stage {
   background: #06121e;
 }
-/* The switches of a call sit in a white bar, like the tabs of the app. What is on is blue. */
+/* The switches of a call sit on smoked glass: small white drawings with their names. */
 .call-bar {
-  background: #fff;
-  box-shadow: 0 14px 30px -12px rgb(0 20 60 / 0.55);
+  background: rgb(10 30 60 / 0.38);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 16px 32px -14px rgb(0 10 40 / 0.6);
 }
-.call-on {
-  background: linear-gradient(115deg, #19b5ff, #0091ea);
-  box-shadow: 0 8px 16px -8px rgb(0 145 234 / 0.8);
+/* Lighter glass, for turning a call down. */
+.call-frost {
+  background: rgb(255 255 255 / 0.24);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+}
+/* A drawing is bright and filled in while its switch is on, and faint with a red line through it while it is off. */
+.call-drawn * {
+  transition:
+    stroke 220ms ease,
+    fill 220ms ease,
+    opacity 220ms ease;
+}
+.call-strike {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.call-struck .call-strike {
+  stroke-dashoffset: 0;
+}
+/* What a voice call looks out on: the mountains, at this hour. Clouds drift, stars blink, the sun breathes. */
+@keyframes wall-drift {
+  from {
+    transform: translateX(-26px);
+  }
+  to {
+    transform: translateX(34px);
+  }
+}
+@keyframes wall-star {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes wall-glow {
+  50% {
+    opacity: 0.7;
+    transform: scale(1.08);
+  }
+}
+@keyframes wall-lights {
+  from {
+    opacity: 0.45;
+    transform: translateX(-14px) skewX(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(14px) skewX(4deg);
+  }
+}
+@keyframes wall-shooting {
+  0%,
+  86% {
+    opacity: 0;
+    transform: translate(120px, 90px);
+  }
+  88% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(330px, 0);
+  }
+}
+.wall-drift {
+  animation: wall-drift 46s ease-in-out infinite alternate;
+}
+.wall-drift-slow {
+  animation: wall-drift 70s ease-in-out infinite alternate-reverse;
+}
+.wall-star {
+  animation: wall-star 4.6s ease-in-out infinite;
+}
+.wall-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wall-glow 7s ease-in-out infinite;
+}
+.wall-lights {
+  animation: wall-lights 11s ease-in-out infinite alternate;
+}
+.wall-shooting {
+  opacity: 0;
+  animation: wall-shooting 13s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall-drift,
+  .wall-drift-slow,
+  .wall-star,
+  .wall-glow,
+  .wall-lights,
+  .wall-shooting {
+    animation: none;
+  }
 }
 /* More people for a call: a sheet from below on a phone, a panel from the side on a desk. */
 @keyframes call-sheet-in {
@@ -1348,16 +1581,30 @@ input.group-name:not([type='file']) {
     0 14px 24px -10px rgb(0 30 80 / 0.6);
 }
 .hang-up {
-  background: linear-gradient(#f2545b, #e02d3c);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.25),
-    0 8px 18px -8px rgb(224 45 60 / 0.8);
+  background: #e5343f;
+  box-shadow: 0 16px 28px -14px rgb(70 0 12 / 0.7);
 }
 .pick-up {
-  background: linear-gradient(#2fce7e, #12a95f);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.25),
-    0 8px 18px -8px rgb(18 169 95 / 0.8);
+  background: #10b765;
+  box-shadow: 0 16px 28px -14px rgb(0 60 30 / 0.7);
+}
+@media (hover: hover) {
+  .hang-up:hover {
+    background: #d62833;
+  }
+  .pick-up:hover {
+    background: #0ea65b;
+  }
+}
+/* The receiver on the answer button shakes like a phone that rings. */
+.call-answer svg {
+  transform-origin: 50% 60%;
+  animation: call-pal 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-answer svg {
+    animation: none;
+  }
 }
 /* Whoever is talking: a light around their picture, or around their face while the camera is off. */
 .call-loud {

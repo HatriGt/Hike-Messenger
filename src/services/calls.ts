@@ -36,6 +36,8 @@ export interface ActiveCall {
   peers: Peer[];
   /** Out of the way, so the rest of Hike can be used while talking. */
   small: boolean;
+  /** On a phone: out loud, instead of held to the ear. */
+  loud: boolean;
 }
 
 interface CallState {
@@ -55,6 +57,63 @@ const camera = (front: boolean): MediaTrackConstraints => ({ facingMode: front ?
 const MICROPHONE: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 /** The picture each person gets, by how many others there are: all of it for one, smaller and a little less often for a room full, which a phone has to send to each of them. */
 const pictureFor = (others: number) => (others <= 1 ? { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 } : others <= 3 ? { maxBitrate: 900_000, scaleResolutionDownBy: 1.5, maxFramerate: 30 } : { maxBitrate: 450_000, scaleResolutionDownBy: 2, maxFramerate: 20 });
+
+/** Ways to pack a picture, the thriftiest first. The newer ones are as sharp with far less data, so they get less of it. */
+const PACKING: [type: string, data: number][] = [
+  ['video/av1', 0.55],
+  ['video/vp9', 0.7],
+  ['video/h264', 1],
+  ['video/vp8', 1],
+];
+const packing = (type = '') => PACKING.findIndex(([known]) => known === type.toLowerCase());
+/** The thriftiest packing is hard work, which only a quick device can do thirty times a second. */
+const quick = (navigator.hardwareConcurrency ?? 4) >= 8 && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8;
+/** A device that can't keep up sends fewer pictures, so that each one stays sharp. */
+const PACES = [30, 20, 15];
+let pace = 0;
+let slowFor = 0;
+
+/** Asks for the best packing that this device can both send and show. Two devices settle on the best one they share. */
+function choosePacking(line: RTCRtpTransceiver) {
+  try {
+    const sends = new Set(RTCRtpSender.getCapabilities('video')?.codecs.map((codec) => `${codec.mimeType} ${codec.sdpFmtpLine}`.toLowerCase()));
+    const wanted = (RTCRtpReceiver.getCapabilities('video')?.codecs ?? [])
+      // What isn't a packing mends lost pieces, and stays.
+      .filter((codec) => packing(codec.mimeType) < 0 || (sends.has(`${codec.mimeType} ${codec.sdpFmtpLine}`.toLowerCase()) && (packing(codec.mimeType) > 0 || (quick && links.size < 3))))
+      .map((codec, at) => ({ codec, at, rank: packing(codec.mimeType) < 0 ? PACKING.length : packing(codec.mimeType) }))
+      .sort((a, b) => a.rank - b.rank || a.at - b.at)
+      .map(({ codec }) => codec);
+    if (wanted.some((codec) => packing(codec.mimeType) >= 0)) line.setCodecPreferences(wanted);
+  } catch {
+    // An older browser picks for itself.
+  }
+}
+
+/**
+ * A call starts careful: a small blurry picture that takes twenty seconds to become sharp, even on a fast line.
+ * Told to start higher, it is sharp from the first second, and still backs off at once on a slow line.
+ */
+function startSharp(sdp: string) {
+  const lines = sdp.split('\r\n');
+  const kinds = new Map<string, boolean>();
+  let video = false;
+  for (const line of lines) {
+    if (line.startsWith('m=')) video = line.startsWith('m=video');
+    const kind = video && /^a=rtpmap:(\d+) (?:AV1|VP9|H264|VP8)\//i.exec(line);
+    if (kind) kinds.set(kind[1], false);
+    const more = video && /^a=fmtp:(\d+) /.exec(line);
+    if (more && kinds.has(more[1])) kinds.set(more[1], true);
+  }
+  const START = 'x-google-start-bitrate=1000';
+  return lines
+    .flatMap((line) => {
+      const kind = /^a=rtpmap:(\d+) /.exec(line);
+      if (kind && kinds.get(kind[1]) === false) return [line, `a=fmtp:${kind[1]} ${START}`];
+      const more = /^a=fmtp:(\d+) /.exec(line);
+      return more && kinds.get(more[1]) ? [`${line};${START}`] : [line];
+    })
+    .join('\r\n');
+}
 
 interface Link {
   id: string;
@@ -99,6 +158,7 @@ const sameKeys = (a: Record<string, boolean>, b: Record<string, boolean>) => Obj
 /** Looks at each connection now and then: a long way round or many lost pieces make a call choppy. */
 async function measure() {
   const weak: Record<string, boolean> = {};
+  let busy = false;
   await Promise.all(
     [...links.values()].map(async (link) => {
       if (link.state !== 'live') return;
@@ -106,6 +166,7 @@ async function measure() {
       let got = 0;
       let delay = 0;
       (await link.pc.getStats()).forEach((report) => {
+        if (report.type === 'outbound-rtp' && report.kind === 'video' && report.qualityLimitationReason === 'cpu') busy = true;
         if (report.type === 'inbound-rtp') {
           lost += report.packetsLost ?? 0;
           got += report.packetsReceived ?? 0;
@@ -118,6 +179,13 @@ async function measure() {
     })
   ).catch(() => undefined);
   if (calls.get().active && !sameKeys(weak, voices.get().weak)) voices.set({ weak });
+  // Too much work for this device, three looks in a row.
+  slowFor = busy ? slowFor + 1 : 0;
+  if (slowFor >= 3 && pace < PACES.length - 1) {
+    pace++;
+    slowFor = 0;
+    limitPicture();
+  }
 }
 
 function listenOnce() {
@@ -184,7 +252,17 @@ function say(words: string) {
 
 /** The app keeps the phone awake and the microphone open while the call lasts. */
 const phone = (begin: boolean, video = false) => {
-  if (isApp) import('../phone/calling').then(({ beginCall, endCall }) => (begin ? beginCall(video) : endCall())).catch(() => undefined);
+  if (isApp) import('../phone/calling').then(({ beginCall, endCall }) => (begin ? beginCall(video, !!calls.get().active?.loud) : endCall())).catch(() => undefined);
+};
+
+/** Out loud, or held to the ear. Headphones win until the button is pressed. */
+function speak(loud: boolean, pressed = false) {
+  change({ loud });
+  if (isApp) import('../phone/calling').then(({ useSpeaker }) => useSpeaker(loud, pressed)).catch(() => undefined);
+}
+export const toggleSpeaker = () => {
+  const { active } = calls.get();
+  if (active) speak(!active.loud, true);
 };
 
 /** Keeps the list of calls, and what follows from it, in step. */
@@ -223,7 +301,10 @@ function limitPicture() {
     if (!video) continue;
     const settings = video.getParameters();
     if (!settings.encodings?.length) continue;
-    Object.assign(settings.encodings[0], wanted);
+    const [, data = 1] = PACKING[packing(settings.codecs?.[0]?.mimeType)] ?? [];
+    Object.assign(settings.encodings[0], wanted, { maxBitrate: Math.round(wanted.maxBitrate * data), maxFramerate: Math.min(wanted.maxFramerate, PACES[pace]) });
+    // When the line gets worse, a little of both goes: sharpness and flow.
+    settings.degradationPreference = 'balanced';
     video.setParameters(settings).catch(() => undefined);
   }
 }
@@ -267,7 +348,9 @@ function connectTo(id: string, asked: boolean) {
   if (asked) {
     // Both lines are always there, so the camera can come on later without asking again.
     link.audio = pc.addTransceiver(microphone ?? 'audio', { direction: 'sendrecv' }).sender;
-    link.video = pc.addTransceiver(picture ?? 'video', { direction: 'sendrecv' }).sender;
+    const line = pc.addTransceiver(picture ?? 'video', { direction: 'sendrecv' });
+    link.video = line.sender;
+    choosePacking(line);
   }
   show();
   return link;
@@ -290,6 +373,9 @@ function mend(link: Link) {
   else signal(link.id, { mend: true });
 }
 
+/** Only between two: a room full shares the line, and each picture is small anyway. */
+const sharp = (sdp: string) => (links.size < 2 ? startSharp(sdp) : sdp);
+
 async function flush(link: Link) {
   link.ready = true;
   for (const candidate of link.waiting.splice(0)) await link.pc.addIceCandidate(candidate).catch(() => undefined);
@@ -300,14 +386,17 @@ function hear(from: string, data: Record<string, unknown>) {
     const sdp = data.offer;
     const link = data.fresh || !links.has(from) ? connectTo(from, false) : links.get(from)!;
     queue(link, async () => {
-      await link.pc.setRemoteDescription({ type: 'offer', sdp });
+      await link.pc.setRemoteDescription({ type: 'offer', sdp: sharp(sdp) });
       if (!link.audio) {
         for (const line of link.pc.getTransceivers()) {
           const sound = line.receiver.track.kind === 'audio';
           line.direction = 'sendrecv';
           await line.sender.replaceTrack(sound ? microphone : picture);
           if (sound) link.audio = line.sender;
-          else link.video = line.sender;
+          else {
+            link.video = line.sender;
+            choosePacking(line);
+          }
         }
       }
       await link.pc.setLocalDescription(await link.pc.createAnswer());
@@ -321,7 +410,7 @@ function hear(from: string, data: Record<string, unknown>) {
   if (typeof data.answer === 'string') {
     const sdp = data.answer;
     queue(link, async () => {
-      await link.pc.setRemoteDescription({ type: 'answer', sdp });
+      await link.pc.setRemoteDescription({ type: 'answer', sdp: sharp(sdp) });
       await flush(link);
     });
   } else if (data.candidate && typeof data.candidate === 'object') {
@@ -450,7 +539,8 @@ async function openDevices(video: boolean) {
 
 async function begin(call: Pick<ActiveCall, 'id' | 'chat' | 'video'>, state: ActiveCall['state'], first: () => boolean) {
   if (calls.get().active) return;
-  calls.set({ active: { ...call, state: 'starting', liveAt: null, mic: true, camera: false, front: true, local: null, turning: false, peers: [], small: false }, said: '' });
+  calls.set({ active: { ...call, state: 'starting', liveAt: null, mic: true, camera: false, front: true, local: null, turning: false, peers: [], small: false, loud: call.video }, said: '' });
+  pace = slowFor = 0;
   setKnown(calls.get().known);
   let stream: MediaStream;
   try {
@@ -524,8 +614,6 @@ async function openCamera(front: boolean) {
   old?.stop();
   const [track] = (await navigator.mediaDevices.getUserMedia({ video: camera(front) })).getVideoTracks();
   if (!calls.get().active) return track.stop();
-  // Faces move: better a soft picture that flows than a sharp one that stutters.
-  track.contentHint = 'motion';
   picture = track;
   await Promise.all([...links.values()].map(({ video }) => video?.replaceTrack(track)));
   change({ camera: true, front, local: new MediaStream([track]), turning: false });
@@ -550,6 +638,8 @@ export async function toggleCamera() {
       return say('Hike can’t use your camera. Allow it in your settings, then try again.');
     }
     phone(true, true);
+    // A phone that shows a picture is held in front of the face.
+    if (!calls.get().active?.loud) speak(true);
   }
   tellState();
 }

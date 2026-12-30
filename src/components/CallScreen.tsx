@@ -1,16 +1,18 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronDown, Maximize2, Mic, MicOff, Minimize2, Phone, PhoneOff, SignalLow, SwitchCamera, UserPlus, Video, VideoOff, X } from 'lucide-react';
+import { ChevronDown, Maximize2, MicOff, Minimize2, Phone, SignalLow, UserPlus, Video, X } from 'lucide-react';
 import { shake } from '../haptics';
 import { useBack } from '../hooks/useBack';
 import { useDarkTop } from '../hooks/useDarkTop';
 import { useFriends } from '../hooks/useFriends';
+import { isApp } from '../phone/is';
 import { session } from '../services/account';
-import { addToCall, calls, declineCall, flipCamera, hangUp, joinCall, MOST_IN_CALL, showCall, toggleCamera, toggleMic, voices, type ActiveCall, type Peer } from '../services/calls';
+import { addToCall, calls, declineCall, flipCamera, hangUp, joinCall, MOST_IN_CALL, showCall, toggleCamera, toggleMic, toggleSpeaker, voices, type ActiveCall, type Peer } from '../services/calls';
 import { contactIn, firstNameOf } from '../services/chat';
 import { live, type CallInfo } from '../services/live';
 import { colorFor, isTouch, motionOk } from '../utils';
 import Avatar from './Avatar';
+import CallWall from './CallWall';
 import PickPeople from './PickPeople';
 import { PalPicture } from './StickerPal';
 
@@ -121,7 +123,7 @@ const Stage: React.FC<{ label: string; wide?: boolean; onBack?: () => void; chil
 const RingingFace: React.FC<{ name: string; photoURL: string; still?: boolean }> = ({ name, photoURL, still }) => (
   <span className="relative flex h-36 w-36 items-center justify-center">
     {!still && [0, 1, 2].map((ring) => <span key={ring} aria-hidden className="call-ring absolute inset-0 rounded-full border-2 border-white/60" style={{ animationDelay: `${ring * 0.7}s` }} />)}
-    <Avatar name={name} photoURL={photoURL} className="h-32 w-32 text-5xl shadow-lift" />
+    <Avatar name={name} photoURL={photoURL} className="h-32 w-32 rounded-full text-5xl shadow-lift ring-4 ring-white/85" />
   </span>
 );
 
@@ -298,10 +300,55 @@ const Everyone: React.FC<{ seats: Seat[]; onPick: (id: string) => void }> = ({ s
   );
 };
 
-/** A switch in the bar. Blue while it is on, a quiet crossed-out drawing while it is off. */
-const Control: React.FC<{ label: string; hint: string; on?: boolean; onClick: () => void; children: React.ReactNode }> = ({ label, hint, on, onClick, children }) => (
-  <button type="button" onClick={onClick} aria-label={label} aria-pressed={on} title={hint} className={`inline-flex h-[3.25rem] min-w-[3.625rem] items-center justify-center rounded-full transition duration-200 ease-out-expo active:scale-90 ${on ? 'call-on text-white' : on === false ? 'text-[#93a0b0] [@media(hover:hover)]:hover:bg-black/5' : 'text-[#1b2733] [@media(hover:hover)]:hover:bg-black/5'}`}>
-    {children}
+const BRIGHT = '#fff';
+const FAINT = 'rgb(255 255 255 / 0.55)';
+const FILLED = 'rgb(255 255 255 / 0.3)';
+
+/** The drawings on the switches. Bright and filled in while on, faint and struck through while off. */
+const Drawn: React.FC<{ of: 'mic' | 'camera' | 'flip' | 'speaker'; on: boolean; turned?: boolean }> = ({ of, on, turned }) => {
+  const line = on ? BRIGHT : FAINT;
+  const fill = on ? FILLED : 'transparent';
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" width="26" height="26" fill="none" stroke={line} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`call-drawn ${on ? '' : 'call-struck'}`}>
+      {of === 'mic' && (
+        <>
+          <rect x="8.75" y="2.5" width="6.5" height="12" rx="3.25" fill={fill} />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.25M8.75 21.25h6.5" />
+        </>
+      )}
+      {of === 'camera' && (
+        <>
+          <rect x="2.25" y="6" width="13.5" height="12" rx="3.25" fill={fill} />
+          <path d="m15.75 10.75 4.6-2.9a.9.9 0 0 1 1.4.76v6.78a.9.9 0 0 1-1.4.76l-4.6-2.9z" fill={fill} />
+        </>
+      )}
+      {of === 'flip' && (
+        <g className="origin-center transition-transform duration-500 ease-out-expo" style={{ transform: `rotate(${turned ? 180 : 0}deg)` }}>
+          <path d="M8.1 5.5 9 4.1a1.6 1.6 0 0 1 1.35-.75h3.3A1.6 1.6 0 0 1 15 4.1l.9 1.4h2.85a2.5 2.5 0 0 1 2.5 2.5v9.25a2.5 2.5 0 0 1-2.5 2.5H5.25a2.5 2.5 0 0 1-2.5-2.5V8a2.5 2.5 0 0 1 2.5-2.5z" fill={fill} />
+          <path d="M9 11.6a3.2 3.2 0 0 1 5.6-1.1M15 13.6a3.2 3.2 0 0 1-5.6 1.1M14.9 8.6v2h-2M9.1 16.6v-2h2" />
+        </g>
+      )}
+      {of === 'speaker' && (
+        <>
+          <path d="M3 9.75h3.1l4.5-3.7a.85.85 0 0 1 1.4.66v10.58a.85.85 0 0 1-1.4.66l-4.5-3.7H3a.75.75 0 0 1-.75-.75v-3A.75.75 0 0 1 3 9.75z" fill={fill} />
+          <path d="M15.6 9.2a4 4 0 0 1 0 5.6" />
+          <path d="M18.4 6.6a7.6 7.6 0 0 1 0 10.8" opacity={on ? 1 : 0} />
+        </>
+      )}
+      {(of === 'mic' || of === 'camera') && (
+<path className="call-strike" pathLength={1} d="M4 3.5 20 20.5" stroke="#ff5964" strokeWidth="2.2" />
+      )}
+    </svg>
+  );
+};
+
+/** A switch in the bar: a small drawing with its name under it. */
+const Control: React.FC<{ of: 'mic' | 'camera' | 'flip' | 'speaker'; name: string; label: string; hint: string; on?: boolean; turned?: boolean; onClick: () => void }> = ({ of, name, label, hint, on, turned, onClick }) => (
+  <button type="button" onClick={onClick} aria-label={label} aria-pressed={on} title={hint} className="group inline-flex h-[3.75rem] w-14 flex-col items-center justify-center gap-[3px] rounded-[1.25rem] transition duration-200 ease-out-expo active:scale-90 [@media(hover:hover)]:hover:bg-white/10">
+    <span className="transition-transform duration-300 ease-spring group-active:-rotate-6">
+      <Drawn of={of} on={on !== false} turned={turned} />
+    </span>
+    <span className={`text-[0.6875rem] font-semibold leading-none tracking-[0.01em] transition-colors duration-200 ${on === false ? 'text-white/60' : 'text-white'}`}>{name}</span>
   </button>
 );
 
@@ -480,7 +527,7 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
 
   return (
     <div
-      className={`relative flex h-full flex-col ${pictures ? 'bg-black' : 'brand-sky'} ${bars ? '' : 'cursor-none'}`}
+      className={`relative flex h-full flex-col ${pictures ? 'bg-black' : 'text-white'} ${bars ? '' : 'cursor-none'}`}
       onPointerMove={(e) => e.pointerType === 'mouse' && wake()}
       onFocus={wake}
       onClick={(e) => {
@@ -496,6 +543,7 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
         else if (e.key === 'v' || e.key === 'V') toggleCamera();
       }}
     >
+      {!pictures && <CallWall />}
       {peers.length === 0 ? (
         <>
           {/* My own picture fills the screen until someone answers, then moves to a corner. */}
@@ -570,25 +618,21 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
             <MicOff size={16} className="text-[#e02d3c]" /> You’re muted. Tap to talk
           </button>
         )}
-        <div className="flex items-stretch gap-2.5">
-          <div className="call-bar flex items-center gap-1 rounded-full p-[7px]">
-            <Control label={call.mic ? 'Mute' : 'Muted'} hint={call.mic ? 'Mute (M)' : 'Unmute (M)'} on={call.mic} onClick={toggleMic}>
-              {call.mic ? <Mic size={24} /> : <MicOff size={24} />}
-            </Control>
-            <Control label={call.camera ? 'Camera' : 'Camera off'} hint={call.camera ? 'Turn camera off (V)' : 'Turn camera on (V)'} on={call.camera} onClick={toggleCamera}>
-              {call.camera ? <Video size={24} /> : <VideoOff size={24} />}
-            </Control>
+        <div className="flex items-center gap-2.5">
+          <div className="call-bar flex items-center gap-0.5 rounded-[1.75rem] p-1.5">
+            <Control of="mic" name={call.mic ? 'Mic' : 'Muted'} label={call.mic ? 'Mute' : 'Muted'} hint={call.mic ? 'Mute (M)' : 'Unmute (M)'} on={call.mic} onClick={toggleMic} />
+            <Control of="camera" name="Camera" label={call.camera ? 'Camera' : 'Camera off'} hint={call.camera ? 'Turn camera off (V)' : 'Turn camera on (V)'} on={call.camera} onClick={toggleCamera} />
             {isTouch() && (
               // Slides open beside the camera, so the bar grows instead of jumping.
-              <span className={`flex justify-end overflow-hidden transition-[width,opacity,visibility] duration-300 ease-out-expo ${call.camera ? 'w-[3.625rem] opacity-100' : 'invisible -ml-1 w-0 opacity-0'}`}>
-                <Control label="Flip" hint="Other camera" onClick={flipCamera}>
-                  <SwitchCamera size={24} className="transition-transform duration-500 ease-out-expo" style={{ transform: `rotate(${call.front ? 0 : 180}deg)` }} />
-                </Control>
+              <span className={`flex justify-end overflow-hidden transition-[width,opacity,visibility] duration-300 ease-out-expo ${call.camera ? 'w-14 opacity-100' : 'invisible -ml-0.5 w-0 opacity-0'}`}>
+                <Control of="flip" name="Flip" label="Flip" hint="Other camera" turned={!call.front} onClick={flipCamera} />
               </span>
             )}
+            {isApp && <Control of="speaker" name="Speaker" label={call.loud ? 'Speaker' : 'Speaker off'} hint={call.loud ? 'Hold to your ear' : 'Out loud'} on={call.loud} onClick={toggleSpeaker} />}
           </div>
-          <button type="button" onClick={hangUp} title="End call" className="hang-up inline-flex items-center gap-2 rounded-full px-6 font-semibold text-white transition duration-200 ease-spring active:scale-95">
-            <Phone size={20} className="rotate-[135deg]" /> End
+          <button type="button" onClick={hangUp} title="End call" className="hang-up group inline-flex h-[4.5rem] w-[4.5rem] flex-col items-center justify-center gap-[3px] rounded-[1.75rem] text-white transition duration-200 ease-spring active:scale-90">
+            <Phone size={25} strokeWidth={1.8} fill="rgb(255 255 255 / 0.28)" className="rotate-[135deg] transition-transform duration-300 ease-spring group-active:rotate-[150deg]" />
+            <span className="text-[0.6875rem] font-semibold leading-none tracking-[0.01em]">End</span>
           </button>
         </div>
       </footer>
@@ -598,7 +642,7 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
   );
 };
 
-/** Someone is calling. The pal holds up the phone. */
+/** Someone is calling. */
 const Incoming: React.FC<{ call: CallInfo }> = ({ call }) => {
   const from = live.use((state) => contactIn(state, call.from));
   const chat = live.use((state) => contactIn(state, call.chat));
@@ -614,7 +658,8 @@ const Incoming: React.FC<{ call: CallInfo }> = ({ call }) => {
     return () => clearInterval(timer);
   }, []);
   return (
-    <div className="brand-sky relative flex h-full flex-col items-center px-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+3rem)] text-center">
+    <div className="relative flex h-full flex-col items-center px-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+3rem)] text-center text-white [&>:not(svg)]:relative">
+      <CallWall />
       <p className="text-sm font-semibold uppercase tracking-[0.14em] text-white/85">Hike {call.video ? 'video' : 'voice'} call</p>
       <div className="mt-8">
         <RingingFace name={caller.displayName} photoURL={caller.photoURL} />
@@ -623,13 +668,18 @@ const Incoming: React.FC<{ call: CallInfo }> = ({ call }) => {
         {caller.displayName}
       </h2>
       <p className="mt-1 max-w-full truncate text-lg text-white/90">{asks}</p>
-      <PalPicture className="call-pal mt-auto h-40 min-h-0 shrink" />
-      <div className="mt-4 flex w-full max-w-[22rem] gap-3">
-        <button type="button" onClick={() => declineCall(call.id)} className="hang-up inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-lg font-semibold text-white transition duration-200 ease-spring active:scale-95">
-          <PhoneOff size={22} /> Decline
+      <div className="mt-auto flex w-full max-w-[17rem] justify-between pb-2">
+        <button type="button" onClick={() => declineCall(call.id)} className="group flex flex-col items-center gap-2.5 text-[0.9375rem] font-medium text-white">
+          <span className="call-frost flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full transition duration-200 ease-spring group-active:scale-90">
+            <Phone size={29} strokeWidth={1.8} className="rotate-[135deg]" />
+          </span>
+          Decline
         </button>
-        <button type="button" onClick={() => joinCall(call.id)} className="pick-up inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-lg font-semibold text-white transition duration-200 ease-spring active:scale-95">
-          {call.video ? <Video size={23} /> : <Phone size={21} />} Answer
+        <button type="button" onClick={() => joinCall(call.id)} className="call-answer group flex flex-col items-center gap-2.5 text-[0.9375rem] font-medium text-white">
+          <span className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full bg-white text-[#10b765] shadow-[0_16px_28px_-12px_rgb(0_20_60/0.6)] transition duration-200 ease-spring group-active:scale-90">
+            {call.video ? <Video size={29} strokeWidth={1.8} fill="rgb(16 183 101 / 0.2)" /> : <Phone size={28} strokeWidth={1.8} fill="rgb(16 183 101 / 0.2)" />}
+          </span>
+          Answer
         </button>
       </div>
     </div>
