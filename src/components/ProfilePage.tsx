@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ArrowLeft, Ban, Bell, CheckCheck, ChevronRight, Download, Eye, KeyRound, LogOut, Mail, Moon, Music2, Star, UserX } from 'lucide-react';
+import { ArrowLeft, Ban, Bell, CheckCheck, ChevronRight, Download, Eye, Gauge, KeyRound, LogOut, Mail, Moon, Music2, Star, UserX } from 'lucide-react';
 import { useBack } from '../hooks/useBack';
 import { useDarkTop } from '../hooks/useDarkTop';
 import { isApp } from '../phone/is';
@@ -16,6 +16,7 @@ import Dialog from './Dialog';
 import { StarredDialog } from './MessageDialogs';
 import PhotoInput from './PhotoInput';
 import Switch from './Switch';
+import { callSaver, setCallSaver, type Saver } from '../services/calls';
 import UsernameField from './UsernameField';
 
 interface ProfilePageProps {
@@ -81,6 +82,10 @@ const Picture: React.FC<{ me: User }> = ({ me }) => {
   );
 };
 
+/** Each tap goes to the next one. */
+const SAVERS: Record<Saver, string> = { auto: 'On mobile data', on: 'Always', off: 'Never' };
+const NEXT_SAVER: Record<Saver, Saver> = { auto: 'on', on: 'off', off: 'auto' };
+
 const Row: React.FC<{ label: string; icon: React.ReactNode; value?: string | number; danger?: boolean; onClick: () => void }> = ({ label, icon, value, danger, onClick }) => (
   <button type="button" onClick={onClick} className={`flex min-h-14 w-full items-center gap-3 text-left ${danger ? 'text-danger' : ''}`}>
     <span className={danger ? '' : 'text-muted'}>{icon}</span>
@@ -121,6 +126,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
   const starred = live.use((state) => state.starred.size);
   const blocked = live.use((state) => totalBlocked(state.chats));
   const ringsWith = tone.use((state) => state.name);
+  const saver = callSaver.use((state) => state.when);
   const permission = push.use((state) => state.permission);
   const offer = install.use((state) => state.offer);
   const [busy, setBusy] = useState(false);
@@ -214,6 +220,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ me, dark, muted, onToggleDark
             <Switch label="Dark mode" icon={<Moon size={20} />} on={dark} onToggle={onToggleDark} />
             <Switch label="Notifications and sound" icon={<Bell size={20} />} on={!muted} onToggle={onToggleMuted} />
             {!muted && <Row label="Message sound" icon={<Music2 size={20} />} value={TONES[ringsWith]} onClick={() => setDialog('sound')} />}
+            <Row label="Calls use less data" icon={<Gauge size={20} />} value={SAVERS[saver]} onClick={() => setCallSaver(NEXT_SAVER[saver])} />
             {!muted && permission === 'default' && <Row label="Get messages while Hike is closed" icon={<Bell size={20} />} onClick={() => askForPush().catch(() => undefined)} />}
             {!muted && permission === 'denied' && <p className="py-3 text-sm text-muted">{isApp ? 'Your phone blocks notifications from Hike. You can allow them in its settings.' : 'Your browser blocks notifications from Hike. You can allow them in its settings for this site.'}</p>}
             {offer && <Row label="Install Hike on this device" icon={<Download size={20} />} onClick={() => installApp()} />}

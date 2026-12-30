@@ -7,7 +7,7 @@ import { useDarkTop } from '../hooks/useDarkTop';
 import { useFriends } from '../hooks/useFriends';
 import { isApp } from '../phone/is';
 import { session } from '../services/account';
-import { addToCall, calls, declineCall, flipCamera, hangUp, joinCall, MOST_IN_CALL, showCall, toggleCamera, toggleMic, toggleSpeaker, voices, type ActiveCall, type Peer } from '../services/calls';
+import { addToCall, callDetails, calls, declineCall, flipCamera, hangUp, joinCall, MOST_IN_CALL, showCall, showCallDetails, toggleCamera, toggleMic, toggleSpeaker, voices, type ActiveCall, type Peer } from '../services/calls';
 import { contactIn, firstNameOf } from '../services/chat';
 import { live, type CallInfo } from '../services/live';
 import { colorFor, isTouch, motionOk } from '../utils';
@@ -460,6 +460,7 @@ const AddPeople: React.FC<{ taken: string[]; room: number; onClose: () => void }
 const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
   const group = live.use((state) => state.chats?.[call.chat]?.group ?? null);
   const lasted = useLasted(call.liveAt);
+  const details = callDetails.use((state) => state.rows);
   const { peers, local } = call;
   const ringing = useRinging(call);
   const contact = useFace(call, ringing);
@@ -590,6 +591,17 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
         </Floating>
       )}
 
+      {details && (
+        <dl className="call-bar pop-in absolute left-1/2 top-[calc(env(safe-area-inset-top)+4.25rem)] z-20 grid w-[min(21rem,calc(100%-1.5rem))] -translate-x-1/2 grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-3xl px-5 py-4 text-[0.8125rem] text-white" onClick={() => showCallDetails(false)}>
+          {details.map(([what, how]) => (
+            <React.Fragment key={what}>
+              <dt className="text-white/60">{what}</dt>
+              <dd className="text-right tabular-nums">{how}</dd>
+            </React.Fragment>
+          ))}
+          {!details.length && <dd className="col-span-2 text-center text-white/60">Measuring…</dd>}
+        </dl>
+      )}
       <header className={`absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pb-10 pt-[calc(env(safe-area-inset-top)+0.5rem)] transition duration-300 ease-out-expo ${pictures ? 'bg-gradient-to-b from-black/65 to-transparent' : ''} ${bars ? '' : 'pointer-events-none -translate-y-3 opacity-0'}`}>
         <button type="button" data-first onClick={() => showCall(true)} className="brand-button" aria-label="Back to Hike" title="Back to Hike">
           <ChevronDown size={26} />
@@ -597,6 +609,8 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
         <p className="min-w-0 flex-1 pt-1 text-center" role="status">
           {(peers.length > 0 || waiting) && <span className={`block truncate font-semibold ${peers.length && pictures ? 'text-lg' : 'sr-only'}`}>{many && !group ? 'Group call' : contact.displayName}</span>}
           <span className="block truncate text-sm tabular-nums text-white/85">{many || (group && !waiting) ? `${status} · ${who}` : status}</span>
+          {/* For the curious: a tap on the time shows what the call sends and gets. */}
+          {call.state === 'live' && <button type="button" onClick={() => showCallDetails(!details)} aria-label="Call details" aria-expanded={!!details} className="absolute left-1/2 top-[env(safe-area-inset-top)] h-14 w-40 -translate-x-1/2" />}
         </p>
         {call.state !== 'starting' ? (
           <button type="button" onClick={() => setAdding(true)} className="brand-button" aria-label="Add people" title={room > 0 ? 'Add people' : 'This call is full'}>

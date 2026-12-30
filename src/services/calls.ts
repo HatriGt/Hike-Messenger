@@ -5,6 +5,7 @@ import { live, onCallEvent, tellCall, type CallEvent, type CallInfo, type CallOv
 import { push } from './push';
 import { play, setRinging } from './sounds';
 import { createStore } from './store';
+import { read, write } from '../storage';
 
 /** Someone else in the call, as the screen needs them. */
 export interface Peer {
@@ -57,6 +58,18 @@ const camera = (front: boolean): MediaTrackConstraints => ({ facingMode: front ?
 const MICROPHONE: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 /** The picture each person gets, by how many others there are: all of it for one, smaller and a little less often for a room full, which a phone has to send to each of them. */
 const pictureFor = (others: number) => (others <= 1 ? { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 } : others <= 3 ? { maxBitrate: 900_000, scaleResolutionDownBy: 1.5, maxFramerate: 30 } : { maxBitrate: 450_000, scaleResolutionDownBy: 2, maxFramerate: 20 });
+/** The same for someone who pays for every megabyte: a size down, which is hard to tell apart on a phone. */
+const smallPictureFor = (others: number) => (others <= 1 ? { maxBitrate: 850_000, scaleResolutionDownBy: 4 / 3, maxFramerate: 24 } : others <= 3 ? { maxBitrate: 450_000, scaleResolutionDownBy: 2, maxFramerate: 20 } : { maxBitrate: 250_000, scaleResolutionDownBy: 8 / 3, maxFramerate: 15 });
+
+/** When calls use less data: always, never, or only on mobile data. */
+export type Saver = 'auto' | 'on' | 'off';
+export const callSaver = createStore<{ when: Saver }>({ when: (['on', 'off'] as Saver[]).find((when) => when === read('hike-call-saver')) ?? 'auto' });
+const net = (navigator as { connection?: EventTarget & { type?: string; saveData?: boolean } }).connection;
+/** Whether this device wants small pictures now, both sent and received. */
+const saving = () => {
+  const { when } = callSaver.get();
+  return when === 'on' || (when === 'auto' && (net?.type === 'cellular' || net?.saveData === true));
+};
 
 /** Ways to pack a picture, the thriftiest first. The newer ones are as sharp with far less data, so they get less of it. */
 const PACKING: [type: string, data: number][] = [
@@ -68,6 +81,15 @@ const PACKING: [type: string, data: number][] = [
 const packing = (type = '') => PACKING.findIndex(([known]) => known === type.toLowerCase());
 /** The thriftiest packing is hard work, which only a quick device can do thirty times a second. */
 const quick = (navigator.hardwareConcurrency ?? 4) >= 8 && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8;
+/** Packings that the phone's own video chip does, which costs far less battery and heat than working them out. */
+const byChip = new Set<string>();
+const handheld = isApp || /Android|iPhone|iPad/.test(navigator.userAgent);
+for (const [type] of PACKING) {
+  navigator.mediaCapabilities
+    ?.encodingInfo({ type: 'webrtc', video: { contentType: type, width: 1280, height: 720, bitrate: 1_500_000, framerate: 30 } })
+    .then((can) => can.supported && can.powerEfficient && byChip.add(type))
+    .catch(() => undefined);
+}
 /** A device that can't keep up sends fewer pictures, so that each one stays sharp. */
 const PACES = [30, 20, 15];
 let pace = 0;
@@ -79,8 +101,9 @@ function choosePacking(line: RTCRtpTransceiver) {
     const sends = new Set(RTCRtpSender.getCapabilities('video')?.codecs.map((codec) => `${codec.mimeType} ${codec.sdpFmtpLine}`.toLowerCase()));
     const wanted = (RTCRtpReceiver.getCapabilities('video')?.codecs ?? [])
       // What isn't a packing mends lost pieces, and stays.
-      .filter((codec) => packing(codec.mimeType) < 0 || (sends.has(`${codec.mimeType} ${codec.sdpFmtpLine}`.toLowerCase()) && (packing(codec.mimeType) > 0 || (quick && links.size < 3))))
-      .map((codec, at) => ({ codec, at, rank: packing(codec.mimeType) < 0 ? PACKING.length : packing(codec.mimeType) }))
+      .filter((codec) => packing(codec.mimeType) < 0 || (sends.has(`${codec.mimeType} ${codec.sdpFmtpLine}`.toLowerCase()) && (packing(codec.mimeType) > 0 || byChip.has('video/av1') || (quick && links.size < 3))))
+      // On a phone, what its chip does comes first.
+      .map((codec, at) => ({ codec, at, rank: packing(codec.mimeType) < 0 ? 2 * PACKING.length : packing(codec.mimeType) + (handheld && byChip.size && !byChip.has(codec.mimeType.toLowerCase()) ? PACKING.length : 0) }))
       .sort((a, b) => a.rank - b.rank || a.at - b.at)
       .map(({ codec }) => codec);
     if (wanted.some((codec) => packing(codec.mimeType) >= 0)) line.setCodecPreferences(wanted);
@@ -115,6 +138,16 @@ function startSharp(sdp: string) {
     .join('\r\n');
 }
 
+/** Says nothing while nobody speaks, instead of sending silence. Most of a conversation is listening. */
+function restInSilence(sdp: string) {
+  const voice = /^a=rtpmap:(\d+) opus\//im.exec(sdp)?.[1];
+  if (!voice) return sdp;
+  return sdp
+    .split('\r\n')
+    .map((line) => (line.startsWith(`a=fmtp:${voice} `) && !line.includes('usedtx') ? `${line};usedtx=1` : line))
+    .join('\r\n');
+}
+
 interface Link {
   id: string;
   pc: RTCPeerConnection;
@@ -130,6 +163,8 @@ interface Link {
   nudge: number;
   mic: boolean;
   camera: boolean;
+  /** They want small pictures. */
+  saving: boolean;
   state: Peer['state'];
   /** One thing at a time, in the order it arrived. */
   work: Promise<unknown>;
@@ -153,20 +188,49 @@ let ear: { context: AudioContext; track: MediaStreamTrack; analyser: AnalyserNod
 let listening: number | undefined;
 let listened = 0;
 
+/** What the call really sends and gets, for whoever wants to look. Null while nobody does. */
+export const callDetails = createStore<{ rows: [string, string][] | null }>({ rows: null });
+let detailed = false;
+let sums: { at: number; up: number; down: number; voice: number } | null = null;
+export function showCallDetails(on: boolean) {
+  detailed = on;
+  sums = null;
+  callDetails.set({ rows: on ? [] : null });
+  if (on) measure();
+}
+
 const sameKeys = (a: Record<string, boolean>, b: Record<string, boolean>) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => b[key]);
 
 /** Looks at each connection now and then: a long way round or many lost pieces make a call choppy. */
 async function measure() {
   const weak: Record<string, boolean> = {};
   let busy = false;
+  const seen = { up: 0, down: 0, voice: 0, sends: [] as string[], gets: [] as string[], works: '', held: '', way: '', delay: 0, lost: 0, got: 0 };
   await Promise.all(
     [...links.values()].map(async (link) => {
       if (link.state !== 'live') return;
       let lost = 0;
       let got = 0;
       let delay = 0;
-      (await link.pc.getStats()).forEach((report) => {
+      const stats = await link.pc.getStats();
+      stats.forEach((report) => {
         if (report.type === 'outbound-rtp' && report.kind === 'video' && report.qualityLimitationReason === 'cpu') busy = true;
+        if (detailed) {
+          if (report.type === 'transport') {
+            seen.up += report.bytesSent ?? 0;
+            seen.down += report.bytesReceived ?? 0;
+          } else if (report.type === 'outbound-rtp' && report.kind === 'audio') seen.voice += report.bytesSent ?? 0;
+          else if (report.type === 'outbound-rtp' && report.kind === 'video' && report.frameWidth) {
+            seen.sends.push(`${report.frameWidth}×${report.frameHeight} at ${Math.round(report.framesPerSecond ?? 0)}`);
+            seen.works = `${String(stats.get(report.codecId)?.mimeType ?? '').replace('video/', '')}, ${report.powerEfficientEncoder ? 'by the chip' : 'worked out'} (${report.encoderImplementation ?? '?'})`;
+            if (report.qualityLimitationReason && report.qualityLimitationReason !== 'none') seen.held = report.qualityLimitationReason === 'cpu' ? 'This device is too busy' : report.qualityLimitationReason === 'bandwidth' ? 'The line is too slow' : String(report.qualityLimitationReason);
+          } else if (report.type === 'inbound-rtp' && report.kind === 'video' && report.frameWidth) seen.gets.push(`${report.frameWidth}×${report.frameHeight}`);
+          else if (report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded') {
+            const types = [stats.get(report.localCandidateId)?.candidateType, stats.get(report.remoteCandidateId)?.candidateType];
+            seen.way = types.includes('relay') ? 'Passed on by the server' : 'Straight to each other';
+            seen.delay = Math.max(seen.delay, report.currentRoundTripTime ?? 0);
+          }
+        }
         if (report.type === 'inbound-rtp') {
           lost += report.packetsLost ?? 0;
           got += report.packetsReceived ?? 0;
@@ -175,10 +239,32 @@ async function measure() {
       const before = counted.get(link.id) ?? { lost, got };
       counted.set(link.id, { lost, got });
       const all = lost - before.lost + got - before.got;
+      seen.lost += lost - before.lost;
+      seen.got += got - before.got;
       if (delay > 0.6 || (all > 20 && (lost - before.lost) / all > 0.08)) weak[link.id] = true;
     })
   ).catch(() => undefined);
   if (calls.get().active && !sameKeys(weak, voices.get().weak)) voices.set({ weak });
+  if (detailed && calls.get().active) {
+    const now = performance.now();
+    const rate = (bytes: number, was: number) => (sums ? `${Math.round(((bytes - was) * 8) / (now - sums.at))} kbps` : '…');
+    const up = rate(seen.up, sums?.up ?? 0);
+    const down = rate(seen.down, sums?.down ?? 0);
+    const hour = sums ? Math.round((((seen.up - sums.up + seen.down - sums.down) / (now - sums.at)) * 3600) / 1000) : 0;
+    const rows: [string, string][] = [
+      ['Sending', up],
+      ['Getting', down],
+      ['An hour like this', sums ? `${hour} MB` : '…'],
+      ['Voice', rate(seen.voice, sums?.voice ?? 0)],
+    ];
+    if (seen.sends.length) rows.push(['My picture', [...new Set(seen.sends)].join(', ')], ['Packed as', seen.works]);
+    if (seen.gets.length) rows.push(['Their picture', [...new Set(seen.gets)].join(', ')]);
+    if (seen.held) rows.push(['Held back by', seen.held]);
+    if (pace) rows.push(['Slowed to', `${PACES[pace]} pictures a second`]);
+    rows.push(['Less data', saving() ? 'On' : [...links.values()].some((link) => link.saving) ? 'On for them' : 'Off'], ['Way', seen.way || '…'], ['Delay', `${Math.round(seen.delay * 1000)} ms`], ['Lost', seen.got + seen.lost ? `${((seen.lost / (seen.got + seen.lost)) * 100).toFixed(1)}%` : '0%']);
+    sums = { at: now, up: seen.up, down: seen.down, voice: seen.voice };
+    callDetails.set({ rows });
+  }
   // Too much work for this device, three looks in a row.
   slowFor = busy ? slowFor + 1 : 0;
   if (slowFor >= 3 && pace < PACES.length - 1) {
@@ -292,13 +378,14 @@ const signal = (to: string, data: Record<string, unknown>) => {
 const tellState = (to?: string) => {
   const { active } = calls.get();
   if (!active) return;
-  for (const id of to ? [to] : links.keys()) signal(id, { state: { mic: active.mic, camera: active.camera } });
+  for (const id of to ? [to] : links.keys()) signal(id, { state: { mic: active.mic, camera: active.camera, saving: saving() } });
 };
 
 function limitPicture() {
-  const wanted = pictureFor(links.size);
-  for (const { video } of links.values()) {
+  const mine = saving();
+  for (const { video, saving: theirs } of links.values()) {
     if (!video) continue;
+    const wanted = (mine || theirs ? smallPictureFor : pictureFor)(links.size);
     const settings = video.getParameters();
     if (!settings.encodings?.length) continue;
     const [, data = 1] = PACKING[packing(settings.codecs?.[0]?.mimeType)] ?? [];
@@ -321,7 +408,7 @@ function drop(id: string) {
 function connectTo(id: string, asked: boolean) {
   drop(id);
   const pc = new RTCPeerConnection({ iceServers: ice });
-  const link: Link = { id, pc, asked, stream: new MediaStream(), audio: null, video: null, waiting: [], ready: false, nudge: 0, mic: true, camera: false, state: 'joining', work: Promise.resolve() };
+  const link: Link = { id, pc, asked, stream: new MediaStream(), audio: null, video: null, waiting: [], ready: false, nudge: 0, mic: true, camera: false, saving: false, state: 'joining', work: Promise.resolve() };
   links.set(id, link);
   // An offer or its answer can get lost on the way, and then nothing would ever happen. So it is asked for again.
   link.nudge = window.setInterval(() => (pc.connectionState === 'failed' || (asked && pc.signalingState === 'have-local-offer')) && mend(link), 10_000);
@@ -374,7 +461,7 @@ function mend(link: Link) {
 }
 
 /** Only between two: a room full shares the line, and each picture is small anyway. */
-const sharp = (sdp: string) => (links.size < 2 ? startSharp(sdp) : sdp);
+const sharp = (sdp: string) => restInSilence(links.size < 2 ? startSharp(sdp) : sdp);
 
 async function flush(link: Link) {
   link.ready = true;
@@ -418,9 +505,13 @@ function hear(from: string, data: Record<string, unknown>) {
     if (link.ready) link.pc.addIceCandidate(candidate).catch(() => undefined);
     else link.waiting.push(candidate);
   } else if (data.state && typeof data.state === 'object') {
-    const { mic, camera: on } = data.state as { mic?: unknown; camera?: unknown };
+    const { mic, camera: on, saving: small } = data.state as { mic?: unknown; camera?: unknown; saving?: unknown };
     link.mic = mic !== false;
     link.camera = on === true;
+    if (link.saving !== (small === true)) {
+      link.saving = small === true;
+      limitPicture();
+    }
     show();
   } else if (data.mend && link.asked) ask(link, true);
 }
@@ -434,11 +525,24 @@ const WHY: Partial<Record<CallOver, (name: string) => string>> = {
   elsewhere: () => 'You’re on a call on another device',
 };
 
+/** Wi-Fi came or went, or the setting changed: everyone hears which size is wanted now. */
+function resize() {
+  tellState();
+  limitPicture();
+}
+net?.addEventListener?.('change', resize);
+export function setCallSaver(when: Saver) {
+  write('hike-call-saver', when);
+  callSaver.set({ when });
+  resize();
+}
+
 /** Lets go of the camera, the microphone and everyone in the call. */
 function finish(words = '') {
   const { active } = calls.get();
   if (!active) return;
   clearTimeout(giveUp);
+  if (detailed) showCallDetails(false);
   [...links.keys()].forEach(drop);
   stopListening();
   microphone?.stop();
