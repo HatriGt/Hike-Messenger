@@ -1,15 +1,17 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronDown, Maximize2, Mic, MicOff, Minimize2, Phone, PhoneOff, SignalLow, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, Maximize2, Mic, MicOff, Minimize2, Phone, PhoneOff, SignalLow, SwitchCamera, UserPlus, Video, VideoOff, X } from 'lucide-react';
 import { shake } from '../haptics';
 import { useBack } from '../hooks/useBack';
 import { useDarkTop } from '../hooks/useDarkTop';
+import { useFriends } from '../hooks/useFriends';
 import { session } from '../services/account';
-import { calls, declineCall, flipCamera, hangUp, joinCall, showCall, toggleCamera, toggleMic, voices, type ActiveCall, type Peer } from '../services/calls';
+import { addToCall, calls, declineCall, flipCamera, hangUp, joinCall, MOST_IN_CALL, showCall, toggleCamera, toggleMic, voices, type ActiveCall, type Peer } from '../services/calls';
 import { contactIn, firstNameOf } from '../services/chat';
 import { live, type CallInfo } from '../services/live';
 import { colorFor, isTouch, motionOk } from '../utils';
 import Avatar from './Avatar';
+import PickPeople from './PickPeople';
 import { PalPicture } from './StickerPal';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -192,9 +194,12 @@ interface Seat {
   mic: boolean;
   state: Peer['state'];
   mirrored?: boolean;
+  /** Their phone rings. They aren't here yet. */
+  ringing?: boolean;
 }
 
 const seatOf = (peer: Peer): Seat => ({ id: peer.id, stream: peer.stream, camera: peer.camera && peer.stream.getVideoTracks().length > 0, mic: peer.mic, state: peer.state });
+const waitingSeat = (id: string): Seat => ({ id, stream: null, camera: false, mic: true, state: 'live', ringing: true });
 const mySeat = (call: ActiveCall): Seat => ({ id: '', stream: call.local, camera: call.camera && !!call.local, mic: call.mic, state: 'live', mirrored: call.front });
 
 /**
@@ -210,7 +215,7 @@ const Tile: React.FC<{ seat: Seat; size: 'big' | 'tile' | 'small'; onTap?: () =>
   const first = me ? 'You' : name.split(' ')[0];
   const loud = voices.use((state) => (me ? state.me : !!state.loud[seat.id])) && seat.mic;
   const weak = voices.use((state) => !!state.weak[seat.id]);
-  const note = seat.state === 'lost' ? 'Reconnecting…' : seat.state === 'joining' ? 'Connecting…' : '';
+  const note = seat.ringing ? 'Ringing…' : seat.state === 'lost' ? 'Reconnecting…' : seat.state === 'joining' ? 'Connecting…' : '';
   // With only one other person there is no doubt who is who, so the name shows only when there is something to say.
   // My own state is on the buttons below.
   const chip = size === 'tile' || (size === 'big' && !me && (!!note || !seat.mic || weak));
@@ -232,14 +237,15 @@ const Tile: React.FC<{ seat: Seat; size: 'big' | 'tile' | 'small'; onTap?: () =>
         </>
       ) : (
         <span className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ background: `radial-gradient(120% 85% at 50% 38%, color-mix(in oklab, ${colorFor(name)}, #0b1622 52%), #0b1622 78%)` }}>
-          <span className={`rounded-full transition-shadow duration-300 ${loud ? 'call-voice' : ''}`}>
+          <span className={`relative rounded-full transition-shadow duration-300 ${loud ? 'call-voice' : ''}`}>
+            {seat.ringing && [0, 1].map((ring) => <span key={ring} aria-hidden className="call-ring absolute inset-0 rounded-full border-2 border-white/60" style={{ animationDelay: `${ring * 1.05}s` }} />)}
             <Avatar name={name} photoURL={photoURL} className={size === 'big' ? 'h-32 w-32 text-5xl' : size === 'tile' ? 'call-face' : 'h-12 w-12 text-lg'} />
           </span>
           {size === 'big' && <span className="max-w-[80%] truncate text-2xl font-semibold">{name}</span>}
         </span>
       )}
 
-      {note && <span aria-hidden className="absolute inset-0 bg-black/45" />}
+      {note && <span aria-hidden className={`absolute inset-0 ${seat.ringing ? 'bg-black/25' : 'bg-black/45'}`} />}
       {/* The edge lights up for whoever is talking. */}
       {size === 'tile' && <span aria-hidden className={`call-loud pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-200 ${loud ? 'opacity-100' : 'opacity-0'}`} />}
 
@@ -284,7 +290,7 @@ const Everyone: React.FC<{ seats: Seat[]; onPick: (id: string) => void }> = ({ s
   return (
     <div ref={ref} className="flex min-h-0 w-full flex-1 flex-wrap content-center justify-center">
       {seats.map((seat) => (
-        <div key={seat.id} className="p-[3px] [container-type:size]" style={{ width: `${100 / columns}%`, height: `${100 / rows}%` }}>
+        <div key={seat.id} className="call-cell p-[3px] transition-[width,height] duration-500 ease-out-expo [container-type:size]" style={{ width: `${100 / columns}%`, height: `${100 / rows}%` }}>
           <Tile seat={seat} size="tile" onTap={() => onPick(seat.id)} />
         </div>
       ))}
@@ -318,18 +324,109 @@ const Listening: React.FC<{ peer: Peer }> = ({ peer }) => {
   );
 };
 
+/** Whose phones ring for a call, other than mine and those who are in it. */
+function useRinging(call: ActiveCall | null) {
+  const info = calls.use((state) => (call ? state.known[call.id] : undefined));
+  const myId = session.use((state) => state.user?.id ?? '');
+  return useMemo(() => (info?.ringing ?? []).filter((id) => id !== myId && !call?.peers.some((peer) => peer.id === id)), [info, myId, call?.peers]);
+}
+
+/** The face and the name a call goes by: its group, or the one person it is with right now. */
+function useFace(call: ActiveCall, ringing: string[]) {
+  const group = live.use((state) => !!state.chats?.[call.chat]?.group);
+  const id = group ? call.chat : call.peers.length === 1 ? call.peers[0].id : !call.peers.length && ringing.length ? ringing[0] : call.chat;
+  return live.use((state) => contactIn(state, id));
+}
+
+/** Everyone I chat with who isn't in the call, to ring some of them into it. Comes up from below on a phone, in from the side on a desk. */
+const AddPeople: React.FC<{ taken: string[]; room: number; onClose: () => void }> = ({ taken, room, onClose }) => {
+  const friends = useFriends().filter((friend) => !taken.includes(friend.id));
+  const [picked, setPicked] = useState<string[]>([]);
+  const [leaving, setLeaving] = useState(false);
+  const sheet = useRef<HTMLElement>(null);
+  const done = useRef(onClose);
+  done.current = onClose;
+  // Leaves the way it came, where things may move.
+  const close = useRef(() => (motionOk() ? setLeaving(true) : done.current())).current;
+  useBack(true, close);
+  useEffect(() => sheet.current?.focus(), []);
+  const names = picked.map(firstNameOf);
+  return (
+    <div
+      className="absolute inset-0 z-30"
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        // Typing a name mustn't mute the call.
+        e.stopPropagation();
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        close();
+      }}
+    >
+      <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className={`absolute inset-0 h-full w-full cursor-default bg-black/55 ${leaving ? 'call-shade-out' : 'call-shade'}`} />
+      <section
+        ref={sheet}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="Add people to the call"
+        onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onClose()}
+        className={`${leaving ? 'call-sheet-out' : 'call-sheet'} absolute inset-x-0 bottom-0 flex max-h-[88%] flex-col rounded-t-[1.75rem] bg-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5 text-ink shadow-lift outline-none sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-3 sm:max-h-[calc(100%-1.5rem)] sm:w-[22rem] sm:rounded-3xl sm:pt-4`}
+      >
+        <span aria-hidden className="mx-auto mb-2.5 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />
+        <header className="mb-3 flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-xl font-semibold">Add people</h3>
+            <p className="text-sm text-muted">{room > 0 ? 'Their phones ring. They’re in as soon as they answer.' : 'This call is full.'}</p>
+          </div>
+          <button type="button" onClick={close} aria-label="Close" title="Close" className="-mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition duration-200 ease-out-expo hover:bg-soft active:scale-90">
+            <X size={22} />
+          </button>
+        </header>
+        {friends.length ? (
+          <PickPeople people={friends} picked={picked} onPicked={setPicked} none="" most={room} />
+        ) : (
+          <div className="flex flex-col items-center gap-3 py-6 text-center">
+            <PalPicture className="h-28" />
+            <p className="max-w-[16rem] text-muted">Everyone you chat with is already here. Say hi to someone new, then ring them in.</p>
+          </div>
+        )}
+        {friends.length > 0 && (
+          <button
+            type="button"
+            className="primary-button mt-auto w-full gap-2 sm:mt-4"
+            disabled={!picked.length}
+            onClick={() => {
+              addToCall(picked);
+              close();
+            }}
+          >
+            <Phone size={18} /> {!picked.length ? 'Pick who to ring' : picked.length === 1 ? `Ring ${names[0]}` : picked.length === 2 ? `Ring ${names[0]} and ${names[1]}` : `Ring ${picked.length} people`}
+          </button>
+        )}
+      </section>
+    </div>
+  );
+};
+
 const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
-  const contact = live.use((state) => contactIn(state, call.chat));
   const group = live.use((state) => state.chats?.[call.chat]?.group ?? null);
   const lasted = useLasted(call.liveAt);
   const { peers, local } = call;
+  const ringing = useRinging(call);
+  const contact = useFace(call, ringing);
+  // Once the call is going, whoever is still being rung has a place among the others.
+  const guests = peers.length ? ringing : [];
   const waiting = call.state !== 'live' || !peers.length;
-  const status = call.state === 'starting' ? 'Starting…' : call.state === 'ringing' ? (group && call.liveAt ? 'Waiting for others…' : 'Ringing…') : call.state === 'joining' ? 'Connecting…' : peers.some((peer) => peer.state === 'lost') ? 'Reconnecting…' : lasted;
-  const many = peers.length > 1;
+  const status = call.state === 'starting' ? 'Starting…' : call.state === 'ringing' ? (call.liveAt && (group || !ringing.length) ? 'Waiting for others…' : 'Ringing…') : call.state === 'joining' ? 'Connecting…' : peers.some((peer) => peer.state === 'lost') ? 'Reconnecting…' : lasted;
+  const many = peers.length + guests.length > 1;
   const pictures = many || peers.some((peer) => peer.camera) || (call.camera && !!local);
-  const who = group ? ['You', ...peers.map((peer) => firstNameOf(peer.id))].join(', ') : '';
+  const who = group || many ? ['You', ...peers.map((peer) => firstNameOf(peer.id))].join(', ') : '';
   const me = mySeat(call);
-  const seats = [...peers.map(seatOf), me];
+  const seats = [...peers.map(seatOf), ...guests.map(waitingSeat), me];
+  const [adding, setAdding] = useState(false);
+  const room = MOST_IN_CALL - 1 - peers.length - ringing.length;
 
   // With two people, a tap on my own small picture makes it the large one. In a group, a tap on anyone does.
   const [swapped, setSwapped] = useState(false);
@@ -340,7 +437,7 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
   }, [local]);
 
   // The buttons step aside while everyone is just watching and talking. Any move brings them back.
-  const calm = pictures && !waiting;
+  const calm = pictures && !waiting && !adding;
   const [awake, setAwake] = useState(true);
   const [poked, setPoked] = useState(0);
   const lastPoke = useRef(0);
@@ -439,7 +536,7 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
       )}
 
       {/* My own picture, in whichever corner it is least in the way. */}
-      {pictures && peers.length === 1 && local && (
+      {pictures && !many && peers.length === 1 && local && (
         <Floating label={swapped ? 'Show them large' : 'Show yourself large'} top={bars ? 72 : 12} bottom={bars ? 112 : 16} onTap={() => setSwapped(!swapped)} className="h-40 w-28 overflow-hidden rounded-2xl bg-black shadow-lift ring-1 ring-white/25 sm:h-36 sm:w-48">
           <Tile seat={swapped ? seatOf(peers[0]) : me} size="small" />
         </Floating>
@@ -450,15 +547,20 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
           <ChevronDown size={26} />
         </button>
         <p className="min-w-0 flex-1 pt-1 text-center" role="status">
-          {(peers.length > 0 || waiting) && <span className={`block truncate font-semibold ${peers.length && pictures ? 'text-lg' : 'sr-only'}`}>{contact.displayName}</span>}
+          {(peers.length > 0 || waiting) && <span className={`block truncate font-semibold ${peers.length && pictures ? 'text-lg' : 'sr-only'}`}>{many && !group ? 'Group call' : contact.displayName}</span>}
           <span className="block truncate text-sm tabular-nums text-white/85">{many || (group && !waiting) ? `${status} · ${who}` : status}</span>
         </p>
-        {canFill ? (
-          <button type="button" onClick={(e) => fill(e.currentTarget)} className="brand-button" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}>
-            {full ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
+        {call.state !== 'starting' ? (
+          <button type="button" onClick={() => setAdding(true)} className="brand-button" aria-label="Add people" title={room > 0 ? 'Add people' : 'This call is full'}>
+            <UserPlus size={22} />
           </button>
         ) : (
           <span className="w-11 shrink-0" />
+        )}
+        {canFill && (
+          <button type="button" onClick={(e) => fill(e.currentTarget)} className="brand-button" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}>
+            {full ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
+          </button>
         )}
       </header>
 
@@ -490,15 +592,21 @@ const Talking: React.FC<{ call: ActiveCall }> = ({ call }) => {
           </button>
         </div>
       </footer>
+
+      {adding && <AddPeople taken={[...peers.map((peer) => peer.id), ...ringing]} room={Math.max(0, room)} onClose={() => setAdding(false)} />}
     </div>
   );
 };
 
 /** Someone is calling. The pal holds up the phone. */
 const Incoming: React.FC<{ call: CallInfo }> = ({ call }) => {
-  const caller = live.use((state) => contactIn(state, call.from));
+  const from = live.use((state) => contactIn(state, call.from));
   const chat = live.use((state) => contactIn(state, call.chat));
-  const group = call.chat !== call.from;
+  const group = live.use((state) => !!state.chats?.[call.chat]?.group);
+  // Rung into a call that is going on: the face is the one who rang, whoever began it.
+  const caller = group ? from : chat;
+  const others = call.people.filter((id) => id !== call.chat);
+  const asks = group ? `is calling ${chat.displayName}` : !others.length ? 'is calling you' : `wants you in a call with ${others.length > 2 ? `${others.length} others` : others.map(firstNameOf).join(' and ')}`;
   // The phone shakes with each ring, where it can.
   useEffect(() => {
     shake();
@@ -514,7 +622,7 @@ const Incoming: React.FC<{ call: CallInfo }> = ({ call }) => {
       <h2 className="mt-5 max-w-full truncate text-3xl font-semibold outline-none" data-first tabIndex={-1}>
         {caller.displayName}
       </h2>
-      <p className="mt-1 max-w-full truncate text-lg text-white/90">{group ? `is calling ${chat.displayName}` : 'is calling you'}</p>
+      <p className="mt-1 max-w-full truncate text-lg text-white/90">{asks}</p>
       <PalPicture className="call-pal mt-auto h-40 min-h-0 shrink" />
       <div className="mt-4 flex w-full max-w-[22rem] gap-3">
         <button type="button" onClick={() => declineCall(call.id)} className="hang-up inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-lg font-semibold text-white transition duration-200 ease-spring active:scale-95">
@@ -530,7 +638,7 @@ const Incoming: React.FC<{ call: CallInfo }> = ({ call }) => {
 
 /** The call while the rest of Hike is in use. A tap brings it back. */
 const Small: React.FC<{ call: ActiveCall }> = ({ call }) => {
-  const contact = live.use((state) => contactIn(state, call.chat));
+  const contact = useFace(call, useRinging(call));
   const lasted = useLasted(call.liveAt);
   const loud = voices.use((state) => state.loud);
   const time = call.state === 'live' ? lasted : 'Calling…';
@@ -556,7 +664,8 @@ const CallScreen: React.FC = () => {
   const active = calls.use((state) => state.active);
   const incoming = calls.use((state) => state.incoming);
   const said = calls.use((state) => state.said);
-  const pictures = !!active && (active.camera || active.peers.some((peer) => peer.camera) || active.peers.length > 1);
+  const ringing = useRinging(active);
+  const pictures = !!active && (active.camera || active.peers.some((peer) => peer.camera) || active.peers.length + (active.peers.length ? ringing.length : 0) > 1);
   return (
     <>
       {active?.peers.map((peer) => <Voice key={peer.id} stream={peer.stream} />)}

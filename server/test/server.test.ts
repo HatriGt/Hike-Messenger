@@ -1536,7 +1536,15 @@ test('calls: unanswered, declined, and only between people who chat', async () =
   say(back, { type: 'call-join', id: mine });
   const again = await back.next('call-joined');
   assert.deepEqual([again.again, again.people], [true, [bob.id]]);
-  say(back, { type: 'call-leave', id: mine });
+  // So can a phone that changed networks, whose old connection still looks alive from here.
+  const moved = await live(ann);
+  say(moved, { type: 'call-join', id: mine });
+  assert.equal((await moved.next('call-joined')).again, true);
+  assert.equal((await back.next('call-over', (e) => e.id === mine)).reason, 'elsewhere');
+  say(back, { type: 'call-signal', id: mine, to: bob.id, data: { offer: 'old connection' } });
+  say(moved, { type: 'call-signal', id: mine, to: bob.id, data: { offer: 'v=1' } });
+  assert.deepEqual((await bobLive.next('call-signal', (e) => e.id === mine)).data, { offer: 'v=1' });
+  say(moved, { type: 'call-leave', id: mine });
   await bobLive.next('call-over', (e) => e.id === mine);
 
   await bob.call('PUT', `/api/chats/${ann.id}/settings`, { blocked: true });
@@ -1580,4 +1588,56 @@ test('calls: a group rings everyone, and goes on while two are in it', async () 
   await catLive.next('call-over');
   const line = await callLine(catLive);
   assert.deepEqual([line.video, line.who.sort(), line.seconds > 0], [true, [ann.id, bob.id, cat.id].sort(), true]);
+});
+
+test('calls: more people are rung into a call that is going on', async () => {
+  const { ann, bob } = await pals();
+  const cat = await join_('Cat');
+  const dan = await join_('Dan');
+  const eve = await join_('Eve');
+  for (const friend of [cat, dan]) {
+    await send(ann, friend.id, 'hi');
+    await send(friend, ann.id, 'hi');
+  }
+  const [annLive, bobLive, catLive, danLive, eveLive] = [await live(ann), await live(bob), await live(cat), await live(dan), await live(eve)];
+
+  const id = randomUUID();
+  say(annLive, { type: 'call-start', id, to: bob.id, video: true });
+  await bobLive.next('call');
+  // Nobody from outside the call can bring people in.
+  say(catLive, { type: 'call-add', id, people: [dan.id] });
+  say(bobLive, { type: 'call-join', id });
+  await bobLive.next('call-joined');
+
+  // Ann chats with Cat and Dan, not with Eve. Bob knows none of them.
+  say(annLive, { type: 'call-add', id, people: [cat.id, dan.id, eve.id, bob.id, ann.id] });
+  const rung = (await catLive.next('call')).call;
+  assert.deepEqual([rung.chat, rung.ringing.sort(), rung.people.sort()], [ann.id, [cat.id, dan.id].sort(), [ann.id, bob.id].sort()]);
+  assert.equal((await catLive.next('contact', (e) => e.contact.id === bob.id)).contact.lastSeen, null, 'a stranger in the call gets a name and a face');
+  assert.equal((await bobLive.next('contact', (e) => e.contact.id === cat.id)).contact.displayName, 'Cat');
+  assert.equal((await bobLive.next('call', (e) => e.call.ringing.length === 2)).call.chat, ann.id, 'for the first two it stays their own call');
+  assert.equal(eveLive.events.some((event) => event.type === 'call'), false);
+
+  say(danLive, { type: 'call-leave', id });
+  assert.deepEqual((await annLive.next('call', (e) => e.call.ringing.length === 1 && e.call.people.length === 2)).call.ringing, [cat.id]);
+  say(catLive, { type: 'call-join', id });
+  assert.deepEqual((await catLive.next('call-joined')).people.sort(), [ann.id, bob.id].sort());
+  say(catLive, { type: 'call-signal', id, to: bob.id, data: { offer: 'v=0' } });
+  assert.equal((await bobLive.next('call-signal')).from, cat.id);
+  // A connection that comes back in the middle still knows who the strangers are.
+  const back = (await (await live(bob)).next('snapshot')).contacts.find((contact: { id: string }) => contact.id === cat.id);
+  assert.deepEqual([back?.displayName, back?.lastSeen], ['Cat', null]);
+
+  // The one it began with can go. The others talk on.
+  say(bobLive, { type: 'call-leave', id });
+  assert.deepEqual((await catLive.next('call', (e) => e.call.people.length === 2 && !e.call.people.includes(bob.id))).call.people.sort(), [ann.id, cat.id].sort());
+  assert.equal(catLive.events.some((event) => event.type === 'call-over'), false);
+  // Someone who said no can be rung again.
+  say(annLive, { type: 'call-add', id, people: [dan.id] });
+  assert.deepEqual((await danLive.next('call', (e) => e.call.ringing.includes(dan.id) && e.call.people.length === 2)).call.chat, ann.id);
+  say(annLive, { type: 'call-leave', id });
+  await catLive.next('call-over');
+  const line = await callLine(catLive);
+  assert.deepEqual([line.video, line.who.sort(), line.seconds > 0], [true, [ann.id, bob.id, cat.id].sort(), true]);
+  assert.equal((await callLine(danLive)).seconds, 0);
 });

@@ -65,6 +65,8 @@ export type CallEvent =
   | { type: 'call-joined'; id: string; people: string[]; ice: RTCIceServer[]; again?: boolean }
   | { type: 'call-signal'; id: string; from: string; data: Record<string, unknown> }
   | { type: 'call-over'; id: string; reason: CallOver; join?: string }
+  /** People I tried to bring into my call who are talking to someone else. */
+  | { type: 'call-added'; id: string; busy: string[] }
   /** Everything that is going on, each time the connection comes back. */
   | { type: 'calls'; calls: CallInfo[] }
   | { type: 'signed-out' };
@@ -367,6 +369,7 @@ function handle(event: LiveEvent) {
     case 'call-joined':
     case 'call-signal':
     case 'call-over':
+    case 'call-added':
       tellCalls(event);
       break;
     case 'typing':

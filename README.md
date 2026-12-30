@@ -188,7 +188,7 @@ The database changes in `server/migrations` run by themselves at every start. Me
 
 ### Calls
 
-Voice and video calls go straight from one device to the other, and in a group from everyone to everyone, up to 8 people. The server only helps them find each other, over the same live connection that carries messages. Nothing of a call is stored except the line "Voice call, 4 min" in the chat.
+Voice and video calls go straight from one device to the other, and in a group from everyone to everyone, up to 8 people. The server only helps them find each other, over the same live connection that carries messages. Nothing of a call is stored except the line "Voice call, 4 min" in the chat. Anyone in a call can ring more people into it, from the people they chat with. Those who have never chatted get each other's name and picture for it, and nothing more.
 
 On the same Wi-Fi that works as it is. Between different networks, and on most mobile ones, the devices can't reach each other, and a relay has to pass the call on. `compose.yml` has one, [coturn](https://github.com/coturn/coturn):
 

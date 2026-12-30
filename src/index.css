@@ -1289,6 +1289,51 @@ input.group-name:not([type='file']) {
   background: linear-gradient(115deg, #19b5ff, #0091ea);
   box-shadow: 0 8px 16px -8px rgb(0 145 234 / 0.8);
 }
+/* More people for a call: a sheet from below on a phone, a panel from the side on a desk. */
+@keyframes call-sheet-in {
+  from {
+    transform: translate(var(--sheet-x, 0), var(--sheet-y, 100%));
+  }
+}
+@keyframes call-sheet-out {
+  to {
+    transform: translate(var(--sheet-x, 0), var(--sheet-y, 100%));
+  }
+}
+@keyframes call-shade-out {
+  to {
+    opacity: 0;
+  }
+}
+.call-sheet {
+  animation: call-sheet-in 440ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.call-sheet-out {
+  animation: call-sheet-out 230ms cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
+}
+@media (min-width: 640px) {
+  .call-sheet,
+  .call-sheet-out {
+    --sheet-x: calc(100% + 1rem);
+    --sheet-y: 0;
+  }
+}
+.call-shade {
+  animation: fade-in 300ms ease-out;
+}
+.call-shade-out {
+  animation: call-shade-out 230ms ease-in forwards;
+}
+/* Someone new among the pictures. */
+@keyframes call-cell {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+.call-cell {
+  animation: call-cell 460ms var(--glide);
+}
 /* A call that is put away: a face that floats over the app, lit while someone talks. */
 .call-bubble {
   box-shadow:

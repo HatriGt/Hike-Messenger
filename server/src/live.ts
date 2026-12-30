@@ -3,7 +3,7 @@ import type { Context } from './app.ts';
 import { SIGNED_OUT, type Client } from './hub.ts';
 import { audience, chatIdFor, isBlocked, isGroup, listChats, listStars } from './messages.ts';
 import { findSession, sessionId } from './sessions.ts';
-import { contactIds, listContacts, toContact, type UserRow } from './users.ts';
+import { contactIds, listContacts, toContact, toStranger, type UserRow } from './users.ts';
 
 const PING_EVERY = 30_000;
 
@@ -72,6 +72,12 @@ export async function liveRoutes(app: FastifyInstance, { db, hub, calls, require
 
       async function sendSnapshot() {
         const [contacts, chats, starred] = await Promise.all([listContacts(db, user.id), listChats(db, user.id), listStars(db, user.id)]);
+        // People rung into a call they are in keep their names when the connection comes back.
+        const unknown = calls.peopleFor(user.id).filter((id) => !contacts.some((contact) => contact.id === id));
+        if (unknown.length) {
+          const { rows } = await db.query<UserRow>('select * from users where id = any($1) and deleted_at is null', [unknown]);
+          contacts.push(...rows.map(toStranger));
+        }
         socket.send(JSON.stringify({ type: 'snapshot', contacts, chats, starred, calls: calls.listFor(user.id) }));
         client.queue?.forEach((data) => socket.send(data));
         client.queue = null;

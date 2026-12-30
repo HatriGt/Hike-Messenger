@@ -53,8 +53,8 @@ export const calls = createStore<CallState>({ known: {}, active: null, incoming:
 /** A sharp picture from the camera. What is sent of it depends on how many people it goes to. */
 const camera = (front: boolean): MediaTrackConstraints => ({ facingMode: front ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } });
 const MICROPHONE: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-/** The picture each person gets, by how many others there are: all of it for one, smaller for a room full. */
-const pictureFor = (others: number) => (others <= 1 ? { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 } : others <= 3 ? { maxBitrate: 900_000, scaleResolutionDownBy: 1.5 } : { maxBitrate: 450_000, scaleResolutionDownBy: 2 });
+/** The picture each person gets, by how many others there are: all of it for one, smaller and a little less often for a room full, which a phone has to send to each of them. */
+const pictureFor = (others: number) => (others <= 1 ? { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 } : others <= 3 ? { maxBitrate: 900_000, scaleResolutionDownBy: 1.5, maxFramerate: 30 } : { maxBitrate: 450_000, scaleResolutionDownBy: 2, maxFramerate: 20 });
 
 interface Link {
   id: string;
@@ -67,6 +67,8 @@ interface Link {
   /** Addresses that arrived before the connection knew what to do with them. */
   waiting: RTCIceCandidateInit[];
   ready: boolean;
+  /** Asks again while it has not got through. */
+  nudge: number;
   mic: boolean;
   camera: boolean;
   state: Peer['state'];
@@ -221,7 +223,7 @@ function limitPicture() {
     if (!video) continue;
     const settings = video.getParameters();
     if (!settings.encodings?.length) continue;
-    Object.assign(settings.encodings[0], wanted, { maxFramerate: 30 });
+    Object.assign(settings.encodings[0], wanted);
     video.setParameters(settings).catch(() => undefined);
   }
 }
@@ -230,6 +232,7 @@ function drop(id: string) {
   const link = links.get(id);
   if (!link) return;
   links.delete(id);
+  clearInterval(link.nudge);
   link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = null;
   link.pc.close();
 }
@@ -237,8 +240,10 @@ function drop(id: string) {
 function connectTo(id: string, asked: boolean) {
   drop(id);
   const pc = new RTCPeerConnection({ iceServers: ice });
-  const link: Link = { id, pc, asked, stream: new MediaStream(), audio: null, video: null, waiting: [], ready: false, mic: true, camera: false, state: 'joining', work: Promise.resolve() };
+  const link: Link = { id, pc, asked, stream: new MediaStream(), audio: null, video: null, waiting: [], ready: false, nudge: 0, mic: true, camera: false, state: 'joining', work: Promise.resolve() };
   links.set(id, link);
+  // An offer or its answer can get lost on the way, and then nothing would ever happen. So it is asked for again.
+  link.nudge = window.setInterval(() => (pc.connectionState === 'failed' || (asked && pc.signalingState === 'have-local-offer')) && mend(link), 10_000);
   pc.onicecandidate = ({ candidate }) => candidate && signal(id, { candidate: candidate.toJSON() });
   pc.ontrack = ({ track }) => {
     link.stream.addTrack(track);
@@ -384,6 +389,9 @@ function handle(event: CallEvent) {
       const { call } = event;
       setKnown({ ...known, [call.id]: call });
       if (active?.id !== call.id) break;
+      // Someone who was rung while we talked didn't come.
+      const stayedAway = (known[call.id]?.ringing ?? []).filter((id) => id !== myId() && !call.ringing.includes(id) && !call.people.includes(id));
+      if (stayedAway.length && active.liveAt && call.people.length > 1) say(`${stayedAway.map(nameOf).join(', ')} didn’t join`);
       [...links.keys()].filter((id) => !call.people.includes(id)).forEach(drop);
       // Alone again, in a group that others may still join.
       const alone = call.people.length < 2;
@@ -414,6 +422,9 @@ function handle(event: CallEvent) {
     }
     case 'call-signal':
       if (active?.id === event.id) hear(event.from, event.data);
+      break;
+    case 'call-added':
+      if (active?.id === event.id && event.busy.length) say(`${event.busy.map(nameOf).join(', ')} ${event.busy.length > 1 ? 'are' : 'is'} on another call`);
       break;
     case 'call-over':
       forget(event.id);
@@ -489,6 +500,15 @@ export function hangUp() {
 }
 
 export const showCall = (small: boolean) => change({ small });
+
+/** As many as can see and hear each other at once. The server has the last word. */
+export const MOST_IN_CALL = 8;
+
+/** Rings more people into the call I'm in. */
+export function addToCall(people: string[]) {
+  const { active } = calls.get();
+  if (active && people.length) tellCall({ type: 'call-add', id: active.id, people });
+}
 
 export function toggleMic() {
   const { active } = calls.get();
