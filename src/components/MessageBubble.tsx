@@ -318,7 +318,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             ) : kind === 'location' ? (
               <PlaceCard text={text} />
             ) : file && kind === 'voice' ? (
-              <VoiceNote file={file} wave={text} />
+              <VoiceNote id={message.id} file={file} wave={text} from={mine ? undefined : message.uid} sentAt={message.createdAt}>
+                {meta}
+              </VoiceNote>
             ) : file && kind === 'file' ? (
               <Document file={file} />
             ) : (
@@ -344,7 +346,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, mine, status, gr
             {bare ? (
               meta
             ) : (
-              !timeInside && (meta || kind === 'location') && (
+              !timeInside && kind !== 'voice' && (meta || kind === 'location') && (
                 <span className={kind === 'text' ? 'float-right ml-3 mt-1.5' : `flex items-center justify-end ${framed ? 'gap-2 px-2.5 pb-1 pt-1' : ''}`}>
                   {kind === 'location' && <span className="mr-auto text-[0.9rem] font-medium">{mine ? 'My location' : 'Their location'}</span>}
                   {meta}

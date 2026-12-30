@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isApp } from '../phone/is';
-import { Check, Keyboard, Mic, Paperclip, Smile, Trash2, WifiOff, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronUp, Keyboard, Lock, LockOpen, Mic, Paperclip, Smile, Trash2, WifiOff, X } from 'lucide-react';
 import { answersTo } from '../answers';
+import { bump, shake, tap } from '../haptics';
 import { useBack } from '../hooks/useBack';
 import { useNow } from '../hooks/useNow';
 import { useStickersFor } from '../hooks/useStickersFor';
@@ -244,6 +245,97 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
   useEffect(() => {
     if (seconds >= LONGEST) handleVoice();
   }, [seconds, handleVoice]);
+
+  // Held down, the microphone records. Letting go sends, a pull to the left throws it away, a pull upwards keeps it going with the hands free.
+  const CANCEL_AT = 120;
+  const LOCK_AT = 84;
+  const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
+  const [pull, setPull] = useState({ x: 0, y: 0 });
+  const [gone, setGone] = useState<'' | 'binned' | 'sent'>('');
+  const [hint, setHint] = useState(false);
+  const sendVoiceNow = useRef(handleVoice);
+  sendVoiceNow.current = handleVoice;
+  const letGo = useRef<(() => void) | null>(null);
+  /** Where the finger last had it, to fly off from. */
+  const spot = useRef({ x: 0, y: 0 });
+  useEffect(() => () => letGo.current?.(), []);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(false), 2400);
+    return () => clearTimeout(timer);
+  }, [hint]);
+  useEffect(() => {
+    if (!gone) return;
+    const timer = setTimeout(() => setGone(''), gone === 'binned' ? 900 : 320);
+    return () => clearTimeout(timer);
+  }, [gone]);
+
+  const hold = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button || letGo.current || recording) return;
+    e.preventDefault();
+    // The finger may wander off the button, which is about to be hidden.
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    const box = e.currentTarget.getBoundingClientRect();
+    const from = { x: e.clientX, y: e.clientY, at: e.timeStamp, id: e.pointerId, finger: e.pointerType !== 'mouse' };
+    closePanel();
+    onError('');
+    setHint(false);
+    setGone('');
+    setPull({ x: 0, y: 0 });
+    setHeld((spot.current = { x: box.left + box.width / 2, y: box.top + box.height / 2 }));
+    tap();
+    start();
+
+    const done = (how: 'send' | 'bin' | 'lock' | 'tap') => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', lost);
+      window.removeEventListener('blur', lost);
+      letGo.current = null;
+      setHeld(null);
+      if (how === 'send') {
+        setGone('sent');
+        sendVoiceNow.current();
+      } else if (how === 'bin') {
+        cancel();
+        setGone('binned');
+        shake();
+      } else if (how === 'tap') {
+        cancel();
+        setHint(true);
+      } else bump();
+    };
+    const move = (now: PointerEvent) => {
+      if (now.pointerId !== from.id) return;
+      const x = Math.min(0, now.clientX - from.x);
+      const y = Math.min(0, now.clientY - from.y);
+      // One way or the other, never both.
+      const next = -x >= -y ? { x, y: 0 } : { x: 0, y };
+      if (-next.x >= CANCEL_AT) done('bin');
+      else if (-next.y >= LOCK_AT) done('lock');
+      else {
+        spot.current = { x: box.left + box.width / 2 + next.x, y: box.top + box.height / 2 + next.y };
+        setPull(next);
+      }
+    };
+    // A quick tap wasn't meant to record: a mouse then records with the hands free, a finger is told how it works.
+    // Timed by when the screen was touched, as a busy phone hears of it late.
+    const up = (now: PointerEvent) => {
+      if (now.pointerId !== from.id) return;
+      const lasted = now.timeStamp - from.at;
+      done(from.finger ? (lasted < 700 ? 'tap' : 'send') : lasted < 350 ? 'lock' : 'send');
+    };
+    const lost = () => done('bin');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', lost);
+    window.addEventListener('blur', lost);
+    letGo.current = () => done('bin');
+  };
+  const loud = Math.min(1, (levels?.[levels.length - 1] ?? 0) * 9);
+  const toBin = Math.min(1, -pull.x / CANCEL_AT);
+  const toLock = Math.min(1, -pull.y / LOCK_AT);
+
   useEffect(() => {
     if (!recording) return;
     const escape = (e: KeyboardEvent) => e.key === 'Escape' && cancel();
@@ -399,8 +491,26 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
               <ReplyBar reply={(editing ?? replying)!} myUid={myUid} editing={!!editing} onClose={() => (editing ? stopEditing() : onReplying(null))} />
             </div>
           )}
-          {levels && (
-            <div className="fade-in flex min-h-[2.75rem] items-center gap-2">
+          {held && (
+            <div className="relative flex min-h-[2.75rem] items-center gap-2 overflow-hidden pl-3">
+              {toBin > 0.35 ? <Trash2 size={21} className="shrink-0 text-danger transition-transform duration-150" style={{ transform: `scale(${0.9 + toBin * 0.5})` }} /> : <span className="recording mx-[0.3125rem] h-2.5 w-2.5 shrink-0 rounded-full bg-danger" />}
+              <span role="timer" aria-label="Recording" className="w-10 shrink-0 tabular-nums">
+                {formatLength(seconds)}
+              </span>
+              <span aria-hidden className="voice-slide flex flex-1 items-center justify-center gap-0.5 pr-16 text-[0.9375rem] font-medium" style={{ transform: `translateX(${pull.x * 0.55}px)`, opacity: 1 - toBin * 1.15 }}>
+                <ChevronLeft size={18} className="voice-slide-arrow" /> Slide to cancel
+              </span>
+            </div>
+          )}
+          {gone === 'binned' && (
+            <div aria-hidden className="flex min-h-[2.75rem] items-center pl-3">
+              <span className="voice-binned text-danger">
+                <Trash2 size={22} />
+              </span>
+            </div>
+          )}
+          {levels && !held && (
+            <div className="voice-locked flex min-h-[2.75rem] items-center gap-2">
               <button type="button" onClick={cancel} className="icon-button text-danger" aria-label="Delete recording" title="Delete recording">
                 <Trash2 size={21} />
               </button>
@@ -416,7 +526,7 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
               </span>
             </div>
           )}
-          <div className={`min-h-[2.75rem] items-end ${recording ? 'hidden' : 'flex'}`}>
+          <div className={`min-h-[2.75rem] items-end ${recording || held || gone === 'binned' ? 'hidden' : 'flex'}`}>
           {toggleButton('stickers', <StickerFace size={24} />, 'Send a sticker')}
           <textarea
             ref={inputRef}
@@ -448,17 +558,26 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
           {!ready && canRecord() && (
             <button
               type="button"
-              className="icon-button w-10"
+              className="icon-button relative w-10 touch-none select-none [-webkit-touch-callout:none]"
               disabled={!canSend}
-              onClick={() => {
+              onPointerDown={hold}
+              onContextMenu={(e) => e.preventDefault()}
+              // The keyboard has nothing to hold down, so it records with the hands free.
+              onClick={(e) => {
+                if (e.detail) return;
                 closePanel();
                 onError('');
                 start();
               }}
               aria-label="Record a voice message"
-              title="Record a voice message"
+              title="Hold to record, release to send"
             >
               <Mic size={22} />
+              {hint && (
+                <span role="status" className="pop-in pointer-events-none absolute bottom-[calc(100%+0.625rem)] right-[-0.5rem] w-max rounded-2xl bg-ink px-3.5 py-2 text-sm font-medium text-surface shadow-lift">
+                  Hold to record, release to send
+                </span>
+              )}
             </button>
           )}
           </div>
@@ -485,6 +604,24 @@ const Composer: React.FC<ComposerProps> = ({ myUid, contactId, contactName, onli
           {editing ? <Check key="save" size={24} className="pop-in" /> : ready || recording ? <SendIcon key="send" size={25} className="pop-in" /> : <span key="nudge" className="pop-in"><NudgeIcon key={pokes} size={34} tapped={pokes > 0} /></span>}
         </button>
       </form>
+      {(held || gone === 'sent') && (
+        // What the finger holds: the microphone grown large, with the voice ringing around it, and above it the lock.
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-[60]">
+          {held && (
+            <span className="voice-rail absolute flex w-11 flex-col items-center gap-1 rounded-full bg-surface pb-2 pt-2.5 text-muted shadow-lift ring-1 ring-line" style={{ left: held.x - 22, top: held.y - 168 - toLock * 10, height: 92 - toLock * 34, opacity: toBin > 0.2 ? 0 : 1 }}>
+              {toLock > 0.6 ? <Lock size={20} className="text-link" /> : <LockOpen size={20} />}
+              <ChevronUp size={18} className="voice-rail-arrow" style={{ opacity: 1 - toLock }} />
+            </span>
+          )}
+          <span className={`absolute flex h-[5.25rem] w-[5.25rem] items-center justify-center ${held ? 'voice-held' : 'voice-sent'}`} style={held ? { left: held.x - 42 + pull.x, top: held.y - 42 + pull.y } : { left: spot.current.x - 42, top: spot.current.y - 42 }}>
+            <span className="voice-ring absolute inset-0 rounded-full" style={{ transform: `scale(${1 + loud * 0.75})` }} />
+            <span className="voice-ring absolute inset-0 rounded-full opacity-60" style={{ transform: `scale(${1 + loud * 0.38})` }} />
+            <span className={`my-bubble relative flex h-full w-full items-center justify-center rounded-full text-white shadow-lift transition-[filter,transform] duration-150 ${toBin > 0.6 ? 'scale-90 grayscale' : ''}`}>
+              <Mic size={32} />
+            </span>
+          </span>
+        </div>
+      )}
       {panel === 'attach' && (
         <AttachPanel
           camera={isTouch()}

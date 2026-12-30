@@ -49,6 +49,8 @@ export function useRecorder(onError: (message: string) => void) {
     turn.current++;
     const now = session.current;
     session.current = null;
+    // A microphone that is still being asked for is no longer wanted.
+    turn.current++;
     setLevels(null);
     if (!now) return null;
     clearInterval(now.timer);
